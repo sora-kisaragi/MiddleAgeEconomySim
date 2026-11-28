@@ -20,14 +20,11 @@ public:
     Agent() : id(std::nullopt), money(0) {}
     virtual ~Agent() = default; // Add virtual destructor for polymorphic classes
 
-    void addMoney(int64_t amount) {
-        if (amount > 0 && money > std::numeric_limits<int64_t>::max() - amount) {
-            throw std::overflow_error("Money addition would cause overflow");
-        }
-        if (amount < 0 && money < std::numeric_limits<int64_t>::min() - amount) {
-            throw std::underflow_error("Money subtraction would cause underflow");
-        }
-        money += amount;
+    std::int64_t cash() const {
+        return runtime_goods ? runtime_goods->cash(id.value()) : money;
+    }
+    void addMoney(int64_t) {
+        throw std::logic_error("cash changes require registered counterparties");
     }
 
     // Transfer nonnegative funds only when both balances can be updated safely.

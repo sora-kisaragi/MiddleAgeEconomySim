@@ -139,7 +139,7 @@ public:
         }
         
         int64_t total_salary = per_worker_salary * workers;
-        if (money < total_salary) {
+        if (cash() < total_salary) {
             throw std::runtime_error("Insufficient funds for worker payment");
         }
         

@@ -16,8 +16,8 @@ TEST(ProductIdentityTest, WrongSellerProduct_PreservesCashStockAndDailyPrice) {
     bakery.price = 50;
     bakery.stock = 10;
     EXPECT_FALSE(market.transact(&buyer, &bakery, "grain", 1));
-    EXPECT_EQ(buyer.money, 1000);
-    EXPECT_EQ(bakery.money, 0);
+    EXPECT_EQ(buyer.cash(), 1000);
+    EXPECT_EQ(bakery.cash(), 0);
     EXPECT_EQ(bakery.stock, 10);
     EXPECT_EQ(market.getStock("grain"), 10);
     EXPECT_EQ(market.getStock("bread"), 10);
@@ -39,8 +39,8 @@ TEST(ProductIdentityTest, MismatchedUnknownProduct_DoesNotRegisterOrListIt) {
         EXPECT_EQ(market.getPrice("grain"), 0);
         EXPECT_EQ(market.getStock("grain"), 0);
         EXPECT_EQ(seller.goodsStock(), 10);
-        EXPECT_EQ(buyer.money, 1000);
-        EXPECT_EQ(seller.money, 0);
+        EXPECT_EQ(buyer.cash(), 1000);
+        EXPECT_EQ(seller.cash(), 0);
     }
 }
 TEST(ProductIdentityTest, EmptyProductName_IsRejectedAtMarketEntries) {
@@ -56,7 +56,7 @@ TEST(ProductIdentityTest, EmptyProductName_IsRejectedAtMarketEntries) {
     EXPECT_EQ(market.getPrice(""), 0);
     EXPECT_EQ(market.getStock(""), 0);
     EXPECT_EQ(seller.goodsStock(), 10);
-    EXPECT_EQ(buyer.money, 1000);
+    EXPECT_EQ(buyer.cash(), 1000);
 }
 TEST(ProductIdentityTest, MatchingUnicodeProduct_TradesNormally) {
     OwnedMarket market;
@@ -67,8 +67,8 @@ TEST(ProductIdentityTest, MatchingUnicodeProduct_TradesNormally) {
     seller.stock = 10;
     seller.price = 5;
     EXPECT_TRUE(market.transact(&buyer, &seller, "小麦", 2));
-    EXPECT_EQ(buyer.money, 90);
-    EXPECT_EQ(seller.money, 10);
+    EXPECT_EQ(buyer.cash(), 90);
+    EXPECT_EQ(seller.cash(), 10);
     EXPECT_EQ(seller.goodsStock(), 8);
     EXPECT_EQ(market.getStock("小麦"), 8);
 }

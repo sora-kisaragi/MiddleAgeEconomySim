@@ -14,7 +14,8 @@ TEST(RuntimeGoodsTest, ActualDailyPathOwnsGoodsAndListingsAreOnlyReferences) {
     setup.products.insert(wheat);
     setup.balances.emplace(std::make_pair(farm, wheat), economy::Quantity(5));
     auto goods = std::make_shared<RuntimeGoods>(registry, setup,
-        std::map<std::string, economy::ProductId>{{"小麦", wheat}});
+        std::map<std::string, economy::ProductId>{{"小麦", wheat}},
+        std::map<economy::AccountId,economy::Money>{{registry.accountFor(person).id,economy::Money(100)}});
     std::vector<Person> people(1);
     people[0].id = person; people[0].money = 100; people[0].runtime_goods = goods;
     std::vector<Business> businesses(1);
@@ -31,6 +32,7 @@ TEST(RuntimeGoodsTest, ActualDailyPathOwnsGoodsAndListingsAreOnlyReferences) {
     EXPECT_EQ(market.getStock("小麦"), 5);
     EXPECT_EQ(business.goodsStock(), 5);
     Government government; LoanProvider lender; std::vector<TradeRoute> routes;
+    government.runtime_goods = goods; lender.runtime_goods = goods;
     government.id = registry.actorByKey("government").id;
     lender.id = registry.actorByKey("lender").id;
     for (int day = 0; day < 3; ++day) {
@@ -39,7 +41,7 @@ TEST(RuntimeGoodsTest, ActualDailyPathOwnsGoodsAndListingsAreOnlyReferences) {
         EXPECT_EQ(goods->balance(person, "小麦"), 0);
         EXPECT_EQ(market.getStock("小麦"), 6 + day);
         EXPECT_EQ(business.goodsStock(), 6 + day);
-        EXPECT_EQ(people[0].money + business.money, 100);
+        EXPECT_EQ(people[0].cash() + business.cash(), 100);
     }
     std::map<economy::ActorId, std::int64_t> reconstructed{{farm,5}, {person,0}};
     const auto history = goods->history();
@@ -73,7 +75,9 @@ TEST(RuntimeGoodsTest, ProcessingAndFailedPurchasePreserveOwnerBalancesAndCash) 
     setup.recipes.emplace("bread", economy::ProcessingRecipe{{{wheat, economy::Quantity(2)}},
         {{bread, economy::Quantity(3)}}, economy::Quantity(1)});
     auto goods = std::make_shared<RuntimeGoods>(registry, setup,
-        std::map<std::string, economy::ProductId>{{"小麦",wheat},{"パン",bread}});
+        std::map<std::string, economy::ProductId>{{"小麦",wheat},{"パン",bread}},
+        std::map<economy::AccountId,economy::Money>{{registry.accountFor(owner).id,economy::Money(9)},
+        {registry.accountFor(registry.actorByKey("government").id).id,economy::Money(91)}});
     goods->beginDay();
     ASSERT_TRUE(goods->process(mill, "bread", 1));
     EXPECT_FALSE(goods->process(mill, "bread", 2));
@@ -85,12 +89,12 @@ TEST(RuntimeGoodsTest, ProcessingAndFailedPurchasePreserveOwnerBalancesAndCash) 
     Business seller; seller.id = mill; seller.runtime_goods = goods; seller.product = "パン";
     Market market; market.bindGoods(goods); market.registerProduct("パン", 10); market.listOwner(seller);
     EXPECT_FALSE(market.transact(&buyer, &seller, "パン", 1));
-    EXPECT_EQ(buyer.money, 9); EXPECT_EQ(seller.money, 0);
+    EXPECT_EQ(buyer.cash(), 9); EXPECT_EQ(seller.cash(), 0);
     EXPECT_EQ(goods->balance(owner, "パン"), 0);
     EXPECT_EQ(goods->balance(mill, "パン"), 3);
-    buyer.money = 100;
+    ASSERT_TRUE(goods->transfer(registry.actorByKey("government").id, owner, 91));
     ASSERT_TRUE(market.transact(&buyer, &seller, "パン", 1));
-    EXPECT_EQ(buyer.money, 90); EXPECT_EQ(seller.money, 10);
+    EXPECT_EQ(buyer.cash(), 90); EXPECT_EQ(seller.cash(), 10);
     ASSERT_TRUE(buyer.removeInventoryItem("パン"));
     ASSERT_TRUE(goods->move(mill, "パン", 1, economy::GoodsFlowKind::Disposal));
     EXPECT_EQ(market.getStock("パン"), 1);
@@ -119,7 +123,7 @@ TEST(RuntimeGoodsTest, RetiredUnboundExecutionCannotMutateGoodsOrCash) {
     std::vector<Person> people{person}; std::vector<Business> businesses{business};
     Government government; LoanProvider lender; std::vector<TradeRoute> routes;
     EXPECT_FALSE(simulateDay(people,businesses,market,government,lender,routes));
-    EXPECT_EQ(people[0].money,100); EXPECT_EQ(businesses[0].money,0);
+    EXPECT_EQ(people[0].cash(),100); EXPECT_EQ(businesses[0].cash(),0);
     EXPECT_EQ(businesses[0].stock,10);
     EXPECT_EQ(people[0].inventory,(std::vector<std::string>{"小麦"}));
     EXPECT_EQ(market.getStock("小麦"),0);
@@ -138,13 +142,14 @@ TEST(RuntimeGoodsTest, RecipientOverflowRollsBackMarketCashAndBothOwners) {
     setup.balances.emplace(std::make_pair(buyerId,wheat),economy::Quantity(std::numeric_limits<std::int64_t>::max()));
     setup.balances.emplace(std::make_pair(sellerId,wheat),economy::Quantity(5));
     auto goods=std::make_shared<RuntimeGoods>(registry,setup,
-        std::map<std::string,economy::ProductId>{{"小麦",wheat}});
+        std::map<std::string,economy::ProductId>{{"小麦",wheat}},
+        std::map<economy::AccountId,economy::Money>{{registry->accountFor(buyerId).id,economy::Money(100)}});
     goods->beginDay();
     Person buyer; buyer.id=buyerId; buyer.runtime_goods=goods; buyer.money=100;
     Business seller; seller.id=sellerId; seller.product="小麦"; seller.runtime_goods=goods;
     Market market; market.bindGoods(goods); market.registerProduct("小麦",10); market.listOwner(seller);
     ASSERT_FALSE(market.transact(&buyer,&seller,"小麦",1));
-    EXPECT_EQ(buyer.money,100); EXPECT_EQ(seller.money,0);
+    EXPECT_EQ(buyer.cash(),100); EXPECT_EQ(seller.cash(),0);
     EXPECT_EQ(seller.goodsStock(),5); EXPECT_EQ(market.getStock("小麦"),5);
     EXPECT_EQ(goods->balance(buyerId,"小麦"),std::numeric_limits<std::int64_t>::max());
     EXPECT_TRUE(goods->history().empty()); EXPECT_TRUE(goods->audit());
@@ -181,7 +186,8 @@ TEST(RuntimeGoodsTest, BoundMarketValidatesInvalidInputsWithoutFixturePrechecks)
     economy::GoodsSetup setup;
     setup.products={grain}; setup.balances.emplace(std::make_pair(sellerId,grain),economy::Quantity(5));
     auto goods=std::make_shared<RuntimeGoods>(registry,setup,
-        std::map<std::string,economy::ProductId>{{"grain",grain}});
+        std::map<std::string,economy::ProductId>{{"grain",grain}},
+        std::map<economy::AccountId,economy::Money>{{registry->accountFor(buyerId).id,economy::Money(100)}});
     goods->beginDay();
     Person buyer; buyer.id=buyerId; buyer.runtime_goods=goods; buyer.money=100;
     Business seller; seller.id=sellerId; seller.runtime_goods=goods; seller.product="grain";
@@ -189,7 +195,7 @@ TEST(RuntimeGoodsTest, BoundMarketValidatesInvalidInputsWithoutFixturePrechecks)
     const auto unchanged = [&]() {
         EXPECT_EQ(goods->balance(sellerId,"grain"),5);
         EXPECT_EQ(goods->balance(buyerId,"grain"),0);
-        EXPECT_EQ(seller.money,0); EXPECT_EQ(buyer.money,100);
+        EXPECT_EQ(seller.cash(),0); EXPECT_EQ(buyer.cash(),100);
         EXPECT_TRUE(goods->history().empty()); EXPECT_TRUE(goods->audit());
     };
     for(int quantity:{0,-1}) {
@@ -199,16 +205,15 @@ TEST(RuntimeGoodsTest, BoundMarketValidatesInvalidInputsWithoutFixturePrechecks)
     EXPECT_FALSE(market.transact(&buyer,nullptr,"grain",1)); unchanged();
     EXPECT_FALSE(market.transact(&buyer,&seller,"bread",1)); unchanged();
     EXPECT_FALSE(market.transact(&buyer,&seller,"",1)); unchanged();
-    buyer.money=9;
-    EXPECT_FALSE(market.transact(&buyer,&seller,"grain",1)); EXPECT_EQ(buyer.money,9);
-    buyer.money=-1;
-    EXPECT_FALSE(market.transact(&buyer,&seller,"grain",1)); EXPECT_EQ(buyer.money,-1);
-    buyer.money=100; seller.money=-1;
-    EXPECT_FALSE(market.transact(&buyer,&seller,"grain",1)); EXPECT_EQ(seller.money,-1);
-    seller.money=std::numeric_limits<std::int64_t>::max();
-    EXPECT_FALSE(market.transact(&buyer,&seller,"grain",1));
-    EXPECT_EQ(seller.money,std::numeric_limits<std::int64_t>::max());
-    seller.money=0; unchanged();
+    // Initial input fields cannot alter frozen cash after binding.
+    buyer.money=-1; seller.money=std::numeric_limits<std::int64_t>::max();
+    EXPECT_EQ(buyer.cash(),100); EXPECT_EQ(seller.cash(),0);
+    EXPECT_THROW(buyer.addMoney(1),std::logic_error);
+    const auto governmentId=registry->actorByKey("government").id;
+    ASSERT_TRUE(goods->transfer(buyerId,governmentId,91));
+    EXPECT_FALSE(market.transact(&buyer,&seller,"grain",1)); EXPECT_EQ(buyer.cash(),9);
+    ASSERT_TRUE(goods->transfer(governmentId,buyerId,91));
+    unchanged();
     EXPECT_FALSE(market.transact(&buyer,&seller,"grain",6)); unchanged();
     buyer.id.reset();
     EXPECT_FALSE(market.transact(&buyer,&seller,"grain",1)); buyer.id=buyerId; unchanged();
@@ -217,7 +222,7 @@ TEST(RuntimeGoodsTest, BoundMarketValidatesInvalidInputsWithoutFixturePrechecks)
     Market unlisted; unlisted.bindGoods(goods); unlisted.registerProduct("grain",10);
     EXPECT_FALSE(unlisted.transact(&buyer,&seller,"grain",1)); unchanged();
     ASSERT_TRUE(market.transact(&buyer,&seller,"grain",1));
-    EXPECT_EQ(buyer.money,90); EXPECT_EQ(seller.money,10);
+    EXPECT_EQ(buyer.cash(),90); EXPECT_EQ(seller.cash(),10);
     EXPECT_EQ(goods->balance(buyerId,"grain"),1); EXPECT_EQ(goods->balance(sellerId,"grain"),4);
     EXPECT_TRUE(goods->audit());
 }

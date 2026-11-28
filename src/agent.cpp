@@ -3,14 +3,12 @@
 #include <iostream>
 
 bool Agent::transferMoneyTo(Agent* recipient, int64_t amount) {
-    if (!recipient || recipient == this || amount < 0 || money < amount || recipient->money < 0 ||
-        recipient->money > std::numeric_limits<int64_t>::max() - amount) {
-        return false;
+    if (runtime_goods || (recipient && recipient->runtime_goods)) {
+        if (!recipient || !runtime_goods || runtime_goods != recipient->runtime_goods || !id || !recipient->id)
+            return false;
+        return runtime_goods->transfer(*id, *recipient->id, amount);
     }
-    // Both arithmetic operations are valid before either balance is changed.
-    addMoney(-amount);
-    recipient->addMoney(amount);
-    return true;
+    return false; // Unbound objects are initialization drafts, not executable accounts.
 }
 
 bool Agent::directTrade(Agent* other, const std::string& item, int quantity, int64_t price) {

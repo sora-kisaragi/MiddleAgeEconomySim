@@ -1,3 +1,4 @@
+#include "../cash_fixture.h"
 #include <gtest/gtest.h>
 #include "agent/government.h"
 #include "agent/person.h"
@@ -34,39 +35,43 @@ protected:
 };
 
 TEST_F(GovernmentTest, CollectTax_FromPerson) {
+    bindCash({government,citizen,business});
     bool result = government->collectTax(citizen);
     
     EXPECT_TRUE(result);
     // 1000の10% = 100が徴収される
-    EXPECT_EQ(citizen->money, 900);
-    EXPECT_EQ(government->money, 1100);
+    EXPECT_EQ(citizen->cash(), 900);
+    EXPECT_EQ(government->cash(), 1100);
 }
 
 TEST_F(GovernmentTest, CollectTax_FromBusiness) {
+    bindCash({government,citizen,business});
     bool result = government->collectTax(business);
     
     EXPECT_TRUE(result);
     // 2000の10% = 200が徴収される
-    EXPECT_EQ(business->money, 1800);
-    EXPECT_EQ(government->money, 1200);
+    EXPECT_EQ(business->cash(), 1800);
+    EXPECT_EQ(government->cash(), 1200);
 }
 
 TEST_F(GovernmentTest, CollectTax_InsufficientFunds) {
     citizen->money = 50; // 極めて少額に設定
+    bindCash({government,citizen,business});
     bool result = government->collectTax(citizen);
     
     EXPECT_FALSE(result);
-    EXPECT_EQ(citizen->money, 50); // 変化なし
-    EXPECT_EQ(government->money, 1000); // 変化なし
+    EXPECT_EQ(citizen->cash(), 50); // 変化なし
+    EXPECT_EQ(government->cash(), 1000); // 変化なし
 }
 
 TEST_F(GovernmentTest, ImplementPolicy_Subsidy) {
     std::string policy = "subsidy";
+    bindCash({government,citizen,business});
     bool result = government->implementPolicy(policy, business);
     
     EXPECT_TRUE(result);
-    EXPECT_EQ(business->money, 2100); // 補助金100が追加
-    EXPECT_EQ(government->money, 900); // treasuryの代わりにmoneyを使用
+    EXPECT_EQ(business->cash(), 2100); // 補助金100が追加
+    EXPECT_EQ(government->cash(), 900); // treasuryの代わりにmoneyを使用
 }
 
 TEST_F(GovernmentTest, ImplementPolicy_PriceControl) {
@@ -74,6 +79,7 @@ TEST_F(GovernmentTest, ImplementPolicy_PriceControl) {
     business->product = "grain";
     business->price = 100;
     
+    bindCash({government,citizen,business});
     bool result = government->implementPolicy(policy, business);
     
     EXPECT_TRUE(result);
@@ -85,6 +91,7 @@ TEST_F(GovernmentTest, UpdateApprovalRating) {
     government->approval_rating = 50.0f;
     
     // 政策実施による承認率の変化をテスト
+    bindCash({government,citizen,business});
     EXPECT_TRUE(government->implementPolicy("subsidy", business));
     float after_subsidy = government->approval_rating;
     EXPECT_GT(after_subsidy, 50.0f); // 補助金支給で承認率上昇

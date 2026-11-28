@@ -39,7 +39,13 @@ inline bool runOwnedDay(std::vector<Person>& people, std::vector<Business>& busi
                 auto it=setup.balances.find(key);
                 setup.balances.insert_or_assign(key,(it==setup.balances.end()?economy::Quantity(0):it->second).add(economy::Quantity(1)));
             }
-            auto goods=std::make_shared<RuntimeGoods>(registry,setup,products);
+            std::map<economy::AccountId,economy::Money> cash;
+            for(std::size_t i=0;i<people.size();++i) cash.emplace(registry->accountFor(registry->actorByKey("person"+std::to_string(i)).id).id,economy::Money(people[i].money));
+            for(std::size_t i=0;i<businesses.size();++i) cash.emplace(registry->accountFor(registry->actorByKey("business"+std::to_string(i)).id).id,economy::Money(businesses[i].money));
+            cash.emplace(registry->accountFor(registry->actorByKey("government").id).id,economy::Money(government.money));
+            cash.emplace(registry->accountFor(registry->actorByKey("lender").id).id,economy::Money(lender.money));
+            auto goods=std::make_shared<RuntimeGoods>(registry,setup,products,cash);
+            government.runtime_goods=goods; lender.runtime_goods=goods;
             for(std::size_t i=0;i<businesses.size();++i) {
                 businesses[i].id=registry->actorByKey("business"+std::to_string(i)).id;
                 businesses[i].runtime_goods=goods;

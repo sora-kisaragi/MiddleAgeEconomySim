@@ -17,6 +17,12 @@ struct CashPayment {
     Money amount;
 };
 
+struct PaidGoods {
+    ActorId seller;
+    ProductId product;
+    Quantity quantity;
+};
+
 // Identity and request_hash are supplied by the trusted simulation driver.
 // Full payload equality is also checked, so reusing a hash cannot hide changes.
 struct CashTransferCommand {
@@ -28,6 +34,7 @@ struct CashTransferCommand {
     std::optional<ActorId> controller_person_id;
     AccountId source_account;
     std::vector<CashPayment> payments;
+    std::optional<PaidGoods> goods = std::nullopt;
 };
 
 struct ProcessingRecipe {
@@ -105,7 +112,7 @@ using SettlementFaultProbe = std::function<void(SettlementStage)>;
 
 // Single-writer, in-memory command boundary. Registry lifetime must exceed the
 // service's; a trusted driver owns both and can add/close actors between calls.
-// Cash here is the sole balance for this new path, not a mirror of Agent.money.
+// Cash is the sole runtime balance. Agent.money is Day 0 input, never a mirror.
 class SettlementService {
 public:
     SettlementService(const ActorRegistry& registry,

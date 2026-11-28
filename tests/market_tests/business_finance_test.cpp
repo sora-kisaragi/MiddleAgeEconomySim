@@ -8,7 +8,7 @@ TEST(BusinessFinanceTest, Payroll_WithoutWorkers_ThrowsBeforeDivision) {
     for (int workers : {0, -1}) {
         business.workers = workers;
         EXPECT_THROW(business.payWorkers(10), std::runtime_error);
-        EXPECT_EQ(business.money, 100);
+        EXPECT_EQ(business.cash(), 100);
     }
 }
 
@@ -19,7 +19,7 @@ TEST(BusinessFinanceTest, Sale_RecipientOverflow_PreservesStockAndMoney) {
     business.price = 1;
     EXPECT_THROW(business.sell(1), std::logic_error);
     EXPECT_EQ(business.stock, 10);
-    EXPECT_EQ(business.money, std::numeric_limits<int64_t>::max());
+    EXPECT_EQ(business.cash(), std::numeric_limits<int64_t>::max());
 }
 
 TEST(BusinessFinanceTest, Sale_MultiplicationOverflow_PreservesStockAndMoney) {
@@ -28,7 +28,7 @@ TEST(BusinessFinanceTest, Sale_MultiplicationOverflow_PreservesStockAndMoney) {
     business.price = std::numeric_limits<int64_t>::max();
     EXPECT_THROW(business.sell(2), std::logic_error);
     EXPECT_EQ(business.stock, 10);
-    EXPECT_EQ(business.money, 0);
+    EXPECT_EQ(business.cash(), 0);
 }
 
 TEST(BusinessFinanceTest, Sale_NegativePublicPrice_IsRejected) {
@@ -37,7 +37,7 @@ TEST(BusinessFinanceTest, Sale_NegativePublicPrice_IsRejected) {
     business.price = -1;
     EXPECT_THROW(business.sell(1), std::logic_error);
     EXPECT_EQ(business.stock, 10);
-    EXPECT_EQ(business.money, 0);
+    EXPECT_EQ(business.cash(), 0);
 }
 
 TEST(BusinessFinanceTest, Sale_MaximumRevenueNeedsCounterparty) {
@@ -46,7 +46,7 @@ TEST(BusinessFinanceTest, Sale_MaximumRevenueNeedsCounterparty) {
     business.price = std::numeric_limits<int64_t>::max();
     EXPECT_THROW(business.sell(1), std::logic_error);
     EXPECT_EQ(business.stock, 1);
-    EXPECT_EQ(business.money, 0);
+    EXPECT_EQ(business.cash(), 0);
 }
 
 TEST(BusinessFinanceTest, Sale_ZeroPriceNeedsCounterparty) {
@@ -55,5 +55,5 @@ TEST(BusinessFinanceTest, Sale_ZeroPriceNeedsCounterparty) {
     business.price = 0;
     EXPECT_THROW(business.sell(1), std::logic_error);
     EXPECT_EQ(business.stock, 1);
-    EXPECT_EQ(business.money, 0);
+    EXPECT_EQ(business.cash(), 0);
 }

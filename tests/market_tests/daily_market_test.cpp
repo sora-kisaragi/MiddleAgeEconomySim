@@ -131,8 +131,8 @@ TEST(DailyMarketTest, Transactions_UseOpeningPriceAndAccumulateDemand) {
     market.sell("grain", 100, 100);
     ASSERT_TRUE(market.transact(&buyer, &seller, "grain", 50));
     ASSERT_TRUE(market.transact(&buyer, &seller, "grain", 50));
-    EXPECT_EQ(buyer.money, 0);
-    EXPECT_EQ(seller.money, 10000);
+    EXPECT_EQ(buyer.cash(), 0);
+    EXPECT_EQ(seller.cash(), 10000);
     EXPECT_EQ(seller.goodsStock(), 0);
     market.clearDaily();
     EXPECT_EQ(market.getPrice("grain"), 100);
@@ -148,7 +148,7 @@ TEST(DailyMarketTest, Transaction_StockShortage_RecordsAffordableDemand) {
     seller.price = 100;
     market.sell("grain", 100, 100);
     EXPECT_FALSE(market.transact(&buyer, &seller, "grain", 200));
-    EXPECT_EQ(buyer.money, 20000);
+    EXPECT_EQ(buyer.cash(), 20000);
     EXPECT_EQ(seller.goodsStock(), 100);
     market.clearDaily();
     EXPECT_EQ(market.getPrice("grain"), 110);

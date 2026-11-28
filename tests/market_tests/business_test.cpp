@@ -79,7 +79,7 @@ TEST(BusinessTest, SaleRequiresCounterparty) {
     for (int quantity : {0,-1,50,101}) {
         EXPECT_THROW(business.sell(quantity), std::logic_error);
         EXPECT_EQ(business.stock,100);
-        EXPECT_EQ(business.money,0);
+        EXPECT_EQ(business.cash(),0);
     }
 }
 
@@ -87,7 +87,7 @@ TEST(BusinessTest, SaleRequiresCounterparty) {
 TEST(BusinessTest, WorkerPayment) {
     Business business;
     business.setWorkers(10);
-    business.addMoney(10000);
+    business.money=10000;
     
     // 不正な給与での支払い試行
     EXPECT_THROW(business.payWorkers(0), std::invalid_argument);
@@ -96,9 +96,9 @@ TEST(BusinessTest, WorkerPayment) {
     // 資金不足での支払い試行
     EXPECT_THROW(business.payWorkers(2000), std::runtime_error);
     
-    // 正常な支払い
-    EXPECT_NO_THROW(business.payWorkers(500));
-    EXPECT_EQ(business.money, 5000);  // 10000 - (500 * 10)
+    // 相手口座のない旧給与APIは実行しない
+    EXPECT_THROW(business.payWorkers(500),std::logic_error);
+    EXPECT_EQ(business.cash(), 10000);  // 相手不在のため資金を減らさない
     
     // 大量支払い時のオーバーフローチェック
     Business large_business;

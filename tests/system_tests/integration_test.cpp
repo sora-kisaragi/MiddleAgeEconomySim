@@ -1,3 +1,4 @@
+#include "../cash_fixture.h"
 #include "../owned_day_fixture.h"
 #include "../owned_market_fixture.h"
 #include <gtest/gtest.h>
@@ -123,8 +124,8 @@ TEST_F(EconomicSimulationIntegrationTest, PersonBusinessInteraction) {
     bool transaction_success = market->transact(&farmer, &farm, "小麦", 5);
     
     EXPECT_TRUE(transaction_success);
-    EXPECT_LT(farmer.money, initial_farmer_money);
-    EXPECT_GT(farm.money, initial_farm_money);
+    EXPECT_LT(farmer.cash(), initial_farmer_money);
+    EXPECT_GT(farm.cash(), initial_farm_money);
 }
 
 TEST_F(EconomicSimulationIntegrationTest, GovernmentTaxCollection) {
@@ -134,11 +135,12 @@ TEST_F(EconomicSimulationIntegrationTest, GovernmentTaxCollection) {
     int initial_government_money = government->money;
     int initial_merchant_money = merchant.money;
     
+    bindCash({government,&merchant});
     bool tax_collected = government->collectTax(&merchant);
     
     EXPECT_TRUE(tax_collected);
-    EXPECT_GT(government->money, initial_government_money);
-    EXPECT_LT(merchant.money, initial_merchant_money);
+    EXPECT_GT(government->cash(), initial_government_money);
+    EXPECT_LT(merchant.cash(), initial_merchant_money);
 }
 
 TEST_F(EconomicSimulationIntegrationTest, LoanProviderService) {
@@ -148,11 +150,12 @@ TEST_F(EconomicSimulationIntegrationTest, LoanProviderService) {
     int initial_loan_provider_money = loan_provider->money;
     int initial_farmer_money = farmer.money;
     
+    bindCash({loan_provider,&farmer});
     bool loan_granted = loan_provider->provideLoan(&farmer, 200);
     
     EXPECT_TRUE(loan_granted);
-    EXPECT_LT(loan_provider->money, initial_loan_provider_money);
-    EXPECT_GT(farmer.money, initial_farmer_money);
+    EXPECT_LT(loan_provider->cash(), initial_loan_provider_money);
+    EXPECT_GT(farmer.cash(), initial_farmer_money);
 }
 
 TEST_F(EconomicSimulationIntegrationTest, AgentToAgentDirectTrade) {
@@ -166,16 +169,16 @@ TEST_F(EconomicSimulationIntegrationTest, AgentToAgentDirectTrade) {
     bool trade_success = farmer.directTrade(&merchant, "tools", 2, 50);
     
     EXPECT_FALSE(trade_success);
-    EXPECT_EQ(farmer.money, 200);
-    EXPECT_EQ(merchant.money, 300);
+    EXPECT_EQ(farmer.cash(), 200);
+    EXPECT_EQ(merchant.cash(), 300);
 }
 
 TEST_F(EconomicSimulationIntegrationTest, MultipleAgentEconomicCycle) {
     Market runtime;
     const auto total = [&]() {
-        std::int64_t amount = government->money + loan_provider->money;
-        for (const auto& person : people) amount += person.money;
-        for (const auto& business : businesses) amount += business.money;
+        std::int64_t amount = government->cash() + loan_provider->cash();
+        for (const auto& person : people) amount += person.cash();
+        for (const auto& business : businesses) amount += business.cash();
         return amount;
     };
     const auto before = total();
@@ -183,7 +186,7 @@ TEST_F(EconomicSimulationIntegrationTest, MultipleAgentEconomicCycle) {
     EXPECT_EQ(total(),before);
     EXPECT_GT(runtime.getStock("小麦"),0);
     for(const auto& person:people) {
-        EXPECT_GE(person.money,0);
+        EXPECT_GE(person.cash(),0);
         EXPECT_TRUE(person.runtime_goods->audit());
         EXPECT_EQ(person.runtime_goods->balance(*person.id,"小麦"),0);
     }
@@ -199,9 +202,9 @@ TEST_F(EconomicSimulationIntegrationTest, TradeRouteExistence) {
 TEST_F(EconomicSimulationIntegrationTest, SystemStabilityAfterManyOperations) {
     Market runtime;
     const auto total = [&]() {
-        std::int64_t amount = government->money + loan_provider->money;
-        for(const auto& person:people) amount += person.money;
-        for(const auto& business:businesses) amount += business.money;
+        std::int64_t amount = government->cash() + loan_provider->cash();
+        for(const auto& person:people) amount += person.cash();
+        for(const auto& business:businesses) amount += business.cash();
         return amount;
     };
     const auto initial = total();
@@ -209,9 +212,9 @@ TEST_F(EconomicSimulationIntegrationTest, SystemStabilityAfterManyOperations) {
         ASSERT_TRUE(runOwnedDay(people,businesses,runtime,*government,*loan_provider,trade_routes));
         EXPECT_EQ(total(),initial);
         EXPECT_GT(runtime.getStock("小麦"),0);
-        EXPECT_GE(government->money,0);
+        EXPECT_GE(government->cash(),0);
         for(const auto& person:people) {
-            EXPECT_GE(person.money,0);
+            EXPECT_GE(person.cash(),0);
             EXPECT_TRUE(person.runtime_goods->audit());
         }
     }

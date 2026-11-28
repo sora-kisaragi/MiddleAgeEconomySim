@@ -6,13 +6,63 @@
 class RuntimeGoods {
 public:
     RuntimeGoods(std::shared_ptr<const economy::ActorRegistry> registry, economy::GoodsSetup setup,
-                 std::map<std::string, economy::ProductId> products)
+                 std::map<std::string, economy::ProductId> products,
+                 std::map<economy::AccountId, economy::Money> cash = {})
         : registry_owner_(std::move(registry)), registry_(requireRegistry(registry_owner_)), products_(std::move(products)),
-          service_(registry_, {}, {}, setup), opening_(std::move(setup.balances)) { validateProducts(setup.products); }
+          service_(registry_, cash, {}, setup), opening_(std::move(setup.balances)) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
     RuntimeGoods(const economy::ActorRegistry& registry, economy::GoodsSetup setup,
-                 std::map<std::string, economy::ProductId> products)
+                 std::map<std::string, economy::ProductId> products,
+                 std::map<economy::AccountId, economy::Money> cash = {})
         : registry_(registry), products_(std::move(products)),
-          service_(registry, {}, {}, setup), opening_(std::move(setup.balances)) { validateProducts(setup.products); }
+          service_(registry, cash, {}, setup), opening_(std::move(setup.balances)) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
+    std::int64_t cash(economy::ActorId actor) const {
+        return service_.balance(registry_.accountFor(actor).id).value();
+    }
+    std::int64_t totalCash() const { return service_.totalCash().value(); }
+    std::int64_t initialCash() const { return initial_cash_.value(); }
+    bool transfer(economy::ActorId from, economy::ActorId to, std::int64_t amount) {
+        if (amount < 0 || from == to) return false;
+        try {
+            const auto& actor = registry_.actor(from);
+            const auto controller = actor.kind == economy::ActorKind::Person
+                ? std::optional<economy::ActorId>(from) : actor.owner_person_id;
+            const auto source = registry_.accountFor(from).id;
+            const auto recipient = registry_.accountFor(to).id;
+            if (amount == 0) return actor.active && registry_.actor(to).active;
+            const economy::CashTransferCommand command{economy::CommandId(++command_),
+                std::string(64, 'a'), service_.stateVersion(), economy::GameTime(day_, 6, ++sequence_),
+                from, controller, source, {{recipient, economy::Money(amount)}}, {}};
+            return service_.execute(command).status == economy::SettlementStatus::Succeeded;
+        } catch (const std::out_of_range&) { return false; }
+    }
+    bool transferMany(economy::ActorId from,
+                      const std::vector<std::pair<economy::ActorId,std::int64_t>>& recipients) {
+        if (recipients.empty()) return false;
+        try {
+            std::vector<economy::CashPayment> payments;
+            for (const auto& row : recipients) {
+                if (row.second <= 0) return false;
+                payments.push_back({registry_.accountFor(row.first).id, economy::Money(row.second)});
+            }
+            const auto& actor=registry_.actor(from);
+            const auto controller=actor.kind==economy::ActorKind::Person
+                ? std::optional<economy::ActorId>(from):actor.owner_person_id;
+            const economy::CashTransferCommand command{economy::CommandId(++command_),
+                std::string(64,'a'),service_.stateVersion(),economy::GameTime(day_,6,++sequence_),
+                from,controller,registry_.accountFor(from).id,payments,{}};
+            return service_.execute(command).status==economy::SettlementStatus::Succeeded;
+        } catch(const std::out_of_range&) { return false; }
+    }
+    bool purchase(economy::ActorId buyer, economy::ActorId seller, const std::string& product,
+                  std::int64_t quantity, std::int64_t cost) {
+        if (quantity <= 0 || cost <= 0) return false;
+        const economy::CashTransferCommand command{economy::CommandId(++command_),
+            std::string(64, 'a'), service_.stateVersion(), economy::GameTime(day_, 6, ++sequence_),
+            buyer, buyer, registry_.accountFor(buyer).id,
+            {{registry_.accountFor(seller).id, economy::Money(cost)}},
+            economy::PaidGoods{seller, products_.at(product), economy::Quantity(quantity)}};
+        return service_.execute(command).status == economy::SettlementStatus::Succeeded;
+    }
     bool isActiveBusiness(economy::ActorId actor) const {
         const auto& record = registry_.actor(actor);
         return record.active && record.kind == economy::ActorKind::Business;
@@ -47,6 +97,7 @@ public:
         return service_.execute(command).status == economy::SettlementStatus::Succeeded;
     }
     bool audit() const {
+        if (!(service_.totalCash() == initial_cash_)) return false;
         std::map<std::pair<economy::ActorId, economy::ProductId>, std::int64_t> balances;
         for (const auto& row : opening_) balances.emplace(row.first, row.second.value());
         for (const auto& entry : service_.goodsHistory()) {
@@ -86,5 +137,6 @@ private:
     std::map<std::string, economy::ProductId> products_;
     economy::SettlementService service_;
     const std::map<std::pair<economy::ActorId, economy::ProductId>, economy::Quantity> opening_;
+    economy::Money initial_cash_{0};
     std::uint64_t day_ = 0, sequence_ = 0, command_ = 0;
 };

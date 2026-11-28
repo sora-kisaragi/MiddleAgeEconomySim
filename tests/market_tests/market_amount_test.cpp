@@ -26,8 +26,8 @@ TEST(MarketAmountTest, Transact_Uses64BitCost) {
     seller.stock = 2;
     seller.price = std::numeric_limits<int>::max();
     ASSERT_TRUE(market.transact(&buyer, &seller, "grain", 2));
-    EXPECT_EQ(buyer.money, 0);
-    EXPECT_EQ(seller.money, cost);
+    EXPECT_EQ(buyer.cash(), 0);
+    EXPECT_EQ(seller.cash(), cost);
     EXPECT_EQ(seller.goodsStock(), 0);
     EXPECT_EQ(market.getStock("grain"), 0);
 }
@@ -42,8 +42,8 @@ TEST(MarketAmountTest, Transact_RecipientOverflow_DoesNotChangeBalancesOrMarket)
     seller.stock = 1;
     seller.price = 100;
     EXPECT_FALSE(market.transact(&buyer, &seller, "grain", 1));
-    EXPECT_EQ(buyer.money, 100);
-    EXPECT_EQ(seller.money, std::numeric_limits<int64_t>::max());
+    EXPECT_EQ(buyer.cash(), 100);
+    EXPECT_EQ(seller.cash(), std::numeric_limits<int64_t>::max());
     EXPECT_EQ(seller.goodsStock(), 1);
     EXPECT_EQ(market.getPrice("grain"), 0);
     EXPECT_EQ(market.getStock("grain"), 0);
@@ -96,7 +96,7 @@ TEST(MarketAmountTest, RegisterProduct_InvalidPrice_PreservesExistingProduct) {
 TEST(MarketAmountTest, MultipleSellerOffers_StockOverflow_IsRejected) {
     OwnedMarket market;
     Person buyer;
-    buyer.money = std::numeric_limits<int64_t>::max();
+    buyer.money = 10000000000LL;
     Business first;
     first.product = "grain";
     Business second;
@@ -107,6 +107,6 @@ TEST(MarketAmountTest, MultipleSellerOffers_StockOverflow_IsRejected) {
     EXPECT_FALSE(market.transact(&buyer, &first, "grain", std::numeric_limits<int>::max()));
     EXPECT_FALSE(market.transact(&buyer, &second, "grain", 1));
     EXPECT_EQ(market.getStock("grain"), std::numeric_limits<int>::max() - 1);
-    EXPECT_EQ(buyer.money, std::numeric_limits<int64_t>::max());
+    EXPECT_EQ(buyer.cash(), 10000000000LL);
     EXPECT_EQ(second.stock, std::numeric_limits<int>::max());
 }

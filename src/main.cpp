@@ -141,7 +141,16 @@ int main(int argc, char* argv[]) {
         const auto before = it == goods_setup.balances.end() ? economy::Quantity(0) : it->second;
         goods_setup.balances.insert_or_assign(key, before.add(economy::Quantity(1)));
     }
-    auto runtime_goods = std::make_shared<RuntimeGoods>(actor_registry, goods_setup, product_ids);
+    std::map<economy::AccountId, economy::Money> opening_cash;
+    const auto allocate = [&](const Agent& agent) {
+        if (!opening_cash.emplace(actor_registry.accountFor(agent.id.value()).id, economy::Money(agent.money)).second)
+            throw std::invalid_argument("duplicate initial cash allocation");
+    };
+    for (const auto& person : people) allocate(person);
+    for (const auto& business : businesses) allocate(business);
+    allocate(government); allocate(loan_provider);
+    auto runtime_goods = std::make_shared<RuntimeGoods>(actor_registry, goods_setup, product_ids, opening_cash);
+    government.runtime_goods = runtime_goods; loan_provider.runtime_goods = runtime_goods;
     for (auto& business : businesses) { business.runtime_goods = runtime_goods; business.stock = 0; }
     for (auto& person : people) { person.runtime_goods = runtime_goods; person.inventory.clear(); }
     market.bindGoods(runtime_goods);
@@ -157,9 +166,9 @@ int main(int argc, char* argv[]) {
     PriceIndex price_index(market, basket);
 
     auto total_money = [&]() {
-        int64_t total = government.money + loan_provider.money;
-        for (const auto& person : people) total += person.money;
-        for (const auto& business : businesses) total += business.money;
+        int64_t total = government.cash() + loan_provider.cash();
+        for (const auto& person : people) total += person.cash();
+        for (const auto& business : businesses) total += business.cash();
         return total;
     };
     std::cout << "開始時の総資金: " << total_money() << "コイン\n";
@@ -189,8 +198,8 @@ int main(int argc, char* argv[]) {
             Person& merchant = people[1];
 
 
-            std::cout << "取引前 - " << farmer.name << ": " << farmer.money << "コイン, "
-                     << merchant.name << ": " << merchant.money << "コイン\n";
+            std::cout << "取引前 - " << farmer.name << ": " << farmer.cash() << "コイン, "
+                     << merchant.name << ": " << merchant.cash() << "コイン\n";
 
             // 農夫が商人から道具を購入
             bool trade_success = farmer.directTrade(&merchant, "道具", 2, 25);
@@ -198,8 +207,8 @@ int main(int argc, char* argv[]) {
                 std::cout << "取引成功！\n";
             }
 
-            std::cout << "取引後 - " << farmer.name << ": " << farmer.money << "コイン, "
-                     << merchant.name << ": " << merchant.money << "コイン\n";
+            std::cout << "取引後 - " << farmer.name << ": " << farmer.cash() << "コイン, "
+                     << merchant.name << ": " << merchant.cash() << "コイン\n";
         }
 
         // 融資システムの実例
@@ -209,14 +218,14 @@ int main(int argc, char* argv[]) {
             Person& lender = people[1];
 
 
-            std::cout << "融資前 - 借り手: " << borrower.money << "コイン, 貸し手: " << lender.money << "コイン\n";
+            std::cout << "融資前 - 借り手: " << borrower.cash() << "コイン, 貸し手: " << lender.cash() << "コイン\n";
 
             bool loan_success = borrower.requestLoan(&lender, 100, 5.0f);
             if (loan_success) {
                 std::cout << "融資成功！\n";
             }
 
-            std::cout << "融資後 - 借り手: " << borrower.money << "コイン, 貸し手: " << lender.money << "コイン\n";
+            std::cout << "融資後 - 借り手: " << borrower.cash() << "コイン, 貸し手: " << lender.cash() << "コイン\n";
         }
 
         // サービス提供の実例
@@ -226,16 +235,16 @@ int main(int argc, char* argv[]) {
             Person& client = people[0];
 
 
-            std::cout << "サービス提供前 - 提供者: " << service_provider.money
-                     << "コイン, 顧客: " << client.money << "コイン\n";
+            std::cout << "サービス提供前 - 提供者: " << service_provider.cash()
+                     << "コイン, 顧客: " << client.cash() << "コイン\n";
 
             bool service_success = service_provider.provideService(&client, "相談サービス", 75);
             if (service_success) {
                 std::cout << "サービス提供成功！\n";
             }
 
-            std::cout << "サービス提供後 - 提供者: " << service_provider.money
-                     << "コイン, 顧客: " << client.money << "コイン\n";
+            std::cout << "サービス提供後 - 提供者: " << service_provider.cash()
+                     << "コイン, 顧客: " << client.cash() << "コイン\n";
         }
 
     }
@@ -243,10 +252,10 @@ int main(int argc, char* argv[]) {
     // 最終結果表示
     std::cout << "\n=== シミュレーション結果 ===\n";
     for (const auto& person : people) {
-        std::cout << person.name << " - 所持金: " << person.money 
+        std::cout << person.name << " - 所持金: " << person.cash() 
                  << "コイン, 満足度: " << person.satisfaction << "\n";
     }
-    std::cout << "政府最終資金: " << government.money << "コイン\n";
+    std::cout << "政府最終資金: " << government.cash() << "コイン\n";
     std::cout << "政府最終支持率: " << government.approval_rating << "%\n";
     std::cout << "終了時の総資金: " << total_money() << "コイン\n";
     

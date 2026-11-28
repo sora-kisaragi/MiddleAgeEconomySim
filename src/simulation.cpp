@@ -27,6 +27,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
             if (!runtime_ids.insert(*business.id).second) throw std::invalid_argument("duplicate runtime actor");
         }
         const auto validateInstitution = [&](const Agent& agent, economy::ActorKind kind) {
+            if (!market.usesGoods(agent.runtime_goods)) throw std::invalid_argument("unbound institution cash");
             if (!agent.id) throw std::invalid_argument("unregistered institution");
             people.front().runtime_goods->validateActor(*agent.id, kind);
             if (!runtime_ids.insert(*agent.id).second) throw std::invalid_argument("duplicate institution actor");
@@ -95,7 +96,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     // 政府による税収
     std::cout << "\n=== 政府活動 ===\n";
     for (auto& person : people) {
-        if (person.money > 100) {  // 所持金が100以上の場合のみ課税
+        if (person.cash() > 100) {  // 所持金が100以上の場合のみ課税
             bool tax_collected = government.collectTax(&person);
             if (tax_collected) {
                 std::cout << person.name << "から税金を徴収しました。\n";
@@ -109,11 +110,11 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         auto& employer = businesses[person_index % businesses.size()];
         // Phase 1 assigns employers by position; wages are transfers from their cash.
         if (person.daily_income > 0 && person.provideService(&employer, "労働", person.daily_income)) {
-            std::cout << person.name << "が" << person.daily_income << "コインの収入を得ました。所持金: " << person.money << "\n";
+            std::cout << person.name << "が" << person.daily_income << "コインの収入を得ました。所持金: " << person.cash() << "\n";
         }
         
         // 融資の検討（所持金が少ない場合）
-        if (person.money < 50) {
+        if (person.cash() < 50) {
             bool loan_granted = loan_provider.provideLoan(&person, 100);
             if (loan_granted) {
                 std::cout << person.name << "が100コインの融資を受けました。\n";
@@ -123,7 +124,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         // 消費活動（例：食料を購入）
         const std::string food = "小麦";
         try {
-            if (market.getPrice(food) > 0 && person.money >= market.getPrice(food)) {
+            if (market.getPrice(food) > 0 && person.cash() >= market.getPrice(food)) {
                 auto seller = std::find_if(businesses.begin(), businesses.end(), [&](const Business& business) {
                     return business.product == food && business.goodsStock() > 0;
                 });
@@ -157,7 +158,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     }
     
     // 政府の政策実施
-    if (government.money > 500) {
+    if (government.cash() > 500) {
         std::cout << "\n=== 政府政策 ===\n";
         // 補助金政策の例（各業者の业种に基づいて）
         for (auto& business : businesses) {
@@ -191,10 +192,11 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         }
     }
     
-    std::cout << "政府の資金: " << government.money << "コイン\n";
+    std::cout << "政府の資金: " << government.cash() << "コイン\n";
     std::cout << "政府の支持率: " << government.approval_rating << "%\n";
     
     
+    if (!people.front().runtime_goods->audit()) throw std::logic_error("daily cash/goods audit failed");
     return true;
     } catch (const std::exception& e) {
         std::cerr << "シミュレーション中に重大なエラーが発生しました: " << e.what() << "\n";

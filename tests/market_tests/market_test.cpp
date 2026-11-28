@@ -91,8 +91,8 @@ TEST_F(MarketTest, Transaction_Success) {
     bool result = market->transact(buyer, seller, "grain", quantity);
     
     EXPECT_TRUE(result);
-    EXPECT_EQ(buyer->money, 1500 - (price * quantity));
-    EXPECT_EQ(seller->money, 1000 + (price * quantity));
+    EXPECT_EQ(buyer->cash(), 1500 - (price * quantity));
+    EXPECT_EQ(seller->cash(), 1000 + (price * quantity));
     EXPECT_EQ(seller->goodsStock(), 490);
 }
 
@@ -101,8 +101,8 @@ TEST_F(MarketTest, Transaction_InsufficientFunds) {
     bool result = market->transact(buyer, seller, "grain", 10);
     
     EXPECT_FALSE(result);
-    EXPECT_EQ(buyer->money, 50); // 変化なし
-    EXPECT_EQ(seller->money, 1000); // 変化なし
+    EXPECT_EQ(buyer->cash(), 50); // 変化なし
+    EXPECT_EQ(seller->cash(), 1000); // 変化なし
     EXPECT_EQ(seller->goodsStock(), 500); // 変化なし
 }
 
@@ -110,8 +110,8 @@ TEST_F(MarketTest, Transaction_InsufficientStock) {
     bool result = market->transact(buyer, seller, "grain", 600); // 在庫以上の量
     
     EXPECT_FALSE(result);
-    EXPECT_EQ(buyer->money, 1500); // 変化なし
-    EXPECT_EQ(seller->money, 1000); // 変化なし
+    EXPECT_EQ(buyer->cash(), 1500); // 変化なし
+    EXPECT_EQ(seller->cash(), 1000); // 変化なし
     EXPECT_EQ(seller->goodsStock(), 500); // 変化なし
 }
 
