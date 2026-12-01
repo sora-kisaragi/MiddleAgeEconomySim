@@ -88,12 +88,26 @@ public:
         }
     }
     bool originateLoan(economy::ActorId lender, economy::ActorId borrower, std::int64_t amount,
-                       std::int64_t rate_basis_points) {
-        if (amount <= 0 || rate_basis_points < 0) return false;
+                       std::int64_t rate_basis_points, std::int64_t grace_days = 7) {
+        if (amount <= 0 || rate_basis_points < 0 || grace_days < 0) return false;
         const economy::LoanOriginationCommand command{economy::CommandId(++command_),std::string(64,'a'),
             service_.stateVersion(),economy::GameTime(day_,6,++sequence_),lender,{},borrower,
-            economy::Money(amount),rate_basis_points};
+            economy::Money(amount),rate_basis_points,grace_days};
         return service_.execute(command).status == economy::SettlementStatus::Succeeded;
+    }
+    void repayDueLoans() {
+        std::set<economy::ActorId> borrowers;
+        for (const auto& loan : service_.loans()) if (loan.state != economy::LoanState::Repaid &&
+            loan.state != economy::LoanState::WrittenOff && day_ >= loan.due_day) borrowers.insert(loan.borrower);
+        for (const auto borrower : borrowers) {
+            const auto& actor=registry_.actor(borrower);
+            const auto controller=actor.kind==economy::ActorKind::Person
+                ? std::optional<economy::ActorId>(borrower) : actor.owner_person_id;
+            const economy::LoanRepaymentCommand command{economy::CommandId(++command_),std::string(64,'a'),
+                service_.stateVersion(),economy::GameTime(day_,10,++sequence_),borrower,controller};
+            if (service_.execute(command).status != economy::SettlementStatus::Succeeded)
+                throw std::runtime_error("daily loan repayment rejected");
+        }
     }
     std::vector<economy::LoanRecord> loans() const { return service_.loans(); }
     std::vector<economy::LoanEntry> loanHistory() const { return service_.loanHistory(); }

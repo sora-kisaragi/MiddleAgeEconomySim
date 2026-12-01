@@ -85,10 +85,10 @@ classDiagram
     }
     
     class LoanProvider {
-        vector~Loan~ active_loans
-        float base_interest_rate
+        vector~LoanRecord~ activeLoans()
+        int64 contract_rate_basis_points
         void provideLoan(Agent* borrower)
-        void collectInterest()
+        int64 grace_days
     }
     
     class Government {
@@ -153,14 +153,23 @@ classDiagram
 
 ```mermaid
 classDiagram
-    class Loan {
-        int lender_id
-        int borrower_id
-        int amount
-        float interest_rate
-        int days_remaining
-        int payment_schedule
-        bool defaulted
+    class LoanRecord {
+        LoanId id
+        ActorId lender
+        ActorId borrower
+        Money original_principal
+        Money principal
+        Money accrued_interest
+        int64 rate_basis_points
+        uint64 start_day
+        uint64 due_day
+        LoanState state
+        int64 grace_days
+        Money total_interest_accrued
+        Money principal_repaid
+        Money interest_repaid
+        Money principal_written_off
+        Money interest_written_off
     }
 ```
 
@@ -1061,9 +1070,43 @@ LoanAccrualCommandは貸手の契約全体を一つの候補で更新する。Ru
 現行の貸付呼出位置は旧日次のphase6で、正式な資金準備phase2への移動は#55/#71で扱う。
 
 LoanProviderはcontract_rate_basis_points（既定500）でprovideLoanを実行し、activeLoans()は
-正本から返す値コピー。変更可能なactive_loansとfloat base_interest_rate、未実装の借手探索を
+正本から返す値コピー。変更可能なactive_loansとint64 contract_rate_basis_points、未実装の借手探索を
 使う旧collectInterestを撤去した。Agent.requestLoan(float)は拒否のみとし、整数の
 requestLoanBasisPointsは同じ共通貸付入口へ接続する。送金だけで借入を装う旧経路はない。
 
 実31日日次fixtureで貸付当日0・31日目満期・小額利息の総額5・現金総額不変を確認する。
 元利返済・延滞・免責・借入停止は#53、永続化は#56、利益/税の結合は後続Issueの範囲。
+
+
+## 2026-12-01 元利返済・延滞・免責（#53）
+
+LoanRecordはActive/Due/Overdue/Repaid/WrittenOffを持つ。開始s=1なら期日31、延滞32、
+標準grace_days=7の最終回収38。grace_daysは契約作成時に固定し、負値や期日+猶予の
+時刻上限超過を拒否する。猶予0では期日当日の回収後に判定する。実行期間終了だけでは
+免責せず、期日前の回収も拒否する。全状態遷移をLoanEntryのStateChangedに前後状態付きで残す。
+
+LoanRepaymentCommandのactorは契約上の借手で、その口座だけから支払う。事業主が
+controllerでも家計口座を自動利用しない。廃業した事業も登録簿・口座は保持し、その借手の
+返済は許可して、廃業による債務の消滅を防ぐ。同一借手の対象契約を期日・LoanId順で並べ、
+期日以後の手元現金を未払利息→元本の順に回収する。貸手への送金、残債、累計回収、履歴と
+結果を一つの候補で公開する。候補/公開例外・再送で重複回収や片側成立は起こさない。
+
+総発生利息total_interest_accruedと未払accrued_interestを分離する。累積式の新規発生額は
+前回総発生額との差で求め、回収済み利息を翌日再計上しない。満期後に追加利息や複利はない。
+返済入口も当日までの利息/状態を確定するため、日初の呼出しが抜けた場合でも元利を過少回収しない。
+
+最終回収後に残元本/未払利息があればWrittenOffへ移し、元利別の免責額を記録して両側の
+残債を0にする。この免責は現金を移動しない。貸手損失と借手免除は同じLoanRecordの
+principal_written_off/interest_written_offから導出する。元本は
+P0=累計元本回収+累計元本免責+残元本、利息は総発生=累計利息回収+累計利息免責+未払利息を
+毎成功コマンドで整数一致検査する。元利を合算してから処理せず、それぞれ64bit上限を守る。
+
+延滞残債がある間と免責後の当該run中は新規借入を拒否する。免責による借入停止は永久で、
+返済済み契約があるだけでは停止しない。判定は保存された契約とゲーム日から導出し、別の
+可変な借入資格コピーを持たない。
+
+RuntimeGoods.repayDueLoansを実simulateDayの生活/生産/政府支出後・日末監査前へ接続する。
+借手ActorId順にphase10で実行する。同じ借手内では期日/LoanId順。activeLoans()は未完済/未免責の
+契約コピーを返し、RuntimeGoods.loans()は完済/免責も含む履歴参照用の全レコードを返す。
+正式な12段階の全面結合は#55/#71、永続化は#56の範囲。実39日日次fixtureで31/32/38境界と
+延滞後の新規借入拒否を確認する。

@@ -104,7 +104,7 @@ TEST_F(LoanLedgerTest, AccrualExceptionAndDuplicateSameDayNeverDuplicateInterest
     EXPECT_EQ(s.execute(c).status,SettlementStatus::Succeeded);
     const LoanAccrualCommand again{CommandId(3),std::string(64,'a'),2,GameTime(31,1,3),lender,{}};
     EXPECT_EQ(s.execute(again).status,SettlementStatus::Succeeded);
-    EXPECT_EQ(s.loanHistory().size(),2U); EXPECT_EQ(s.totalCash(),Money(1000));
+    EXPECT_EQ(s.loanHistory().size(),3U); EXPECT_EQ(s.totalCash(),Money(1000));
 }
 
 TEST_F(LoanLedgerTest, MaximumPrincipalValidInterestAndUpperBoundRejectionAreExact) {
@@ -153,10 +153,12 @@ TEST(LoanRuntimeTest, ActualDailyLoanOriginationAndNextDayInterestUseOneContract
         ASSERT_TRUE(runOwnedDay(people,businesses,market,government,lender,routes));
         const auto contracts=lender.activeLoans();ASSERT_EQ(contracts.size(),1U);
         EXPECT_EQ(contracts[0].borrower,*people[0].id);EXPECT_EQ(contracts[0].lender,*lender.id);
-        EXPECT_EQ(contracts[0].accrued_interest.value(),100*500*(day-1)/300000);
+        EXPECT_EQ(contracts[0].total_interest_accrued.value(),100*500*(day-1)/300000);
         EXPECT_EQ(people[0].runtime_goods->totalCash(),1000);
     }
     EXPECT_EQ(lender.activeLoans()[0].state,LoanState::Due);
-    EXPECT_EQ(lender.activeLoans()[0].accrued_interest,Money(5));
-    EXPECT_EQ(lender.cash(),900);
+    EXPECT_EQ(lender.activeLoans()[0].total_interest_accrued,Money(5));
+    EXPECT_EQ(lender.activeLoans()[0].interest_repaid,Money(5));
+    EXPECT_EQ(lender.activeLoans()[0].accrued_interest,Money(0));
+    EXPECT_EQ(lender.cash(),969);
 }
