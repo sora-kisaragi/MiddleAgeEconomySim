@@ -18,6 +18,11 @@ public:
     std::int64_t cash(economy::ActorId actor) const {
         return service_.balance(registry_.accountFor(actor).id).value();
     }
+    economy::Money inventoryBookValue(economy::ActorId actor,const std::string& product) const {return service_.inventoryBookValue(actor,products_.at(product));}
+    economy::AccountingTotals accounting(economy::ActorId actor) const {return service_.accounting(actor);}
+    std::vector<economy::AccountingEntry> accountingHistory() const {return service_.accountingHistory();}
+    std::vector<economy::CostEntry> costHistory() const {return service_.costHistory();}
+    std::int64_t netCashFlow(economy::ActorId actor) const {return service_.netCashFlow(actor);}
     std::int64_t totalCash() const { return service_.totalCash().value(); }
     std::int64_t initialCash() const { return initial_cash_.value(); }
     bool transfer(economy::ActorId from, economy::ActorId to, std::int64_t amount) {

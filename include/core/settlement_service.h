@@ -6,6 +6,7 @@
 #include "market/purchase_intent.h"
 #include "core/labor.h"
 #include "core/fiscal.h"
+#include "core/accounting.h"
 
 #include <functional>
 #include <map>
@@ -237,6 +238,8 @@ struct GoodsSetup {
     std::vector<ToolRecord> tools;
     std::map<ProductId,Quantity> food_units;
     std::map<ActorId,Quantity> worker_capacity; // optional explicit Day1 owner-work bootstrap
+    std::map<std::pair<ActorId,ProductId>,Money> book_values; // non-tool opening inventory, default 0
+    std::map<ToolId,ToolWearBasis> tool_wear_bases; // required for opening used tools with nonzero value
 };
 
 struct GoodsProcessingCommand {
@@ -309,7 +312,7 @@ struct PurchaseOrderHistoryEntry {
 
 // Test-only fault injection at candidate mutation and publication boundaries.
 // A probe must not mutate the registry or call execute recursively.
-enum class SettlementStage { AfterDebit, AfterCredit, BeforePublish, AfterInput, AfterOutput };
+enum class SettlementStage { AfterDebit, AfterCredit, BeforePublish, AfterInput, AfterOutput, AfterAccounting };
 using SettlementFaultProbe = std::function<void(SettlementStage)>;
 
 // Single-writer, in-memory command boundary. Registry lifetime must exceed the
@@ -380,6 +383,11 @@ public:
     Quantity goodsBalance(ActorId actor, ProductId product) const;
     Quantity availableLabor(ActorId actor) const;
 
+    Money inventoryBookValue(ActorId actor,ProductId product) const;
+    AccountingTotals accounting(ActorId actor) const;
+    std::vector<AccountingEntry> accountingHistory() const;
+    std::vector<CostEntry> costHistory() const;
+    std::int64_t netCashFlow(ActorId actor) const;
     Money balance(AccountId account) const;
     Money totalCash() const;
     std::uint64_t stateVersion() const noexcept;
@@ -395,6 +403,7 @@ private:
     const FiscalSetup fiscal_setup_;
     bool executing_ = false;
 
+    void applyAccounting(State& candidate,CommandId command_id,const GameTime& time);
     void probe(SettlementStage stage) const;
     template <typename Command>
     SettlementResult executeCommand(const Command& command);

@@ -148,6 +148,12 @@ struct SettlementService::State {
         SettlementResult result;
     };
     std::map<AccountId, Money> cash;
+    std::map<AccountId,Money> opening_cash;
+    std::map<std::pair<ActorId,ProductId>,Money> inventory_cost;
+    std::map<ToolId,ToolWearBasis> tool_wear_bases;
+    std::map<ActorId,AccountingTotals> accounting_totals;
+    std::vector<AccountingEntry> accounting_history;
+    std::vector<CostEntry> cost_history;
     std::map<std::pair<ActorId, ProductId>, Quantity> goods;
     std::map<std::tuple<std::uint64_t,ActorId,ActorId>,LaborSlot> labor_slots;
     std::map<std::pair<std::uint64_t,ActorId>,Quantity> capacities;
@@ -266,6 +272,22 @@ struct SettlementService::State {
         // Observation counters must also fit before the asset candidate is published.
         if(quote!=quotes.end()) demand(quote->second.product,command.time.day);
     }
+    Quantity quantity(ActorId actor,ProductId product,const GoodsSetup& setup) const {
+        if(setup.tool_products.count(product)) {
+            std::int64_t count=0;for(const auto& row:tools)if(row.second.owner==actor && row.second.product==product &&
+                row.second.state!=ToolState::Disposed)count=checkedAdd(count,1);
+            return Quantity(count);
+        }
+        const auto found=goods.find({actor,product});return found==goods.end()?Quantity(0):found->second;
+    }
+    Money cost(ActorId actor,ProductId product,const GoodsSetup& setup) const {
+        if(setup.tool_products.count(product)) {
+            Money sum(0);for(const auto& row:tools)if(row.second.owner==actor && row.second.product==product && row.second.state!=ToolState::Disposed)
+                sum=sum.add(row.second.book_value);
+            return sum;
+        }
+        const auto found=inventory_cost.find({actor,product});return found==inventory_cost.end()?Money(0):found->second;
+    }
     Money initial_total{0};
     std::uint64_t version = 0;
     std::optional<GameTime> last_time;
@@ -282,6 +304,192 @@ struct SettlementService::State {
         return sum;
     }
 };
+
+void SettlementService::applyAccounting(State& next,CommandId command_id,const GameTime& time) {
+    std::map<ActorId,std::vector<std::int64_t>> profit_changes,cash_changes;
+    const auto profitActor=[&](ActorId actor) {
+        const auto kind=registry_.actor(actor).kind;return kind==ActorKind::Business || kind==ActorKind::Lender;
+    };
+    const auto post=[&](ActorId actor,AccountingKind kind,Money amount,std::int64_t delta=0) {
+        auto& totals=next.accounting_totals[actor];
+        Money* field=nullptr;
+        switch(kind) {
+        case AccountingKind::Sale:field=&totals.sales;break;
+        case AccountingKind::CostOfSales:field=&totals.cost_of_sales;break;
+        case AccountingKind::Wage:field=&totals.wages;break;
+        case AccountingKind::Wear:field=&totals.wear;break;
+        case AccountingKind::InventoryLoss:field=&totals.inventory_loss;break;
+        case AccountingKind::InterestExpense:field=&totals.interest_expense;break;
+        case AccountingKind::InterestIncome:field=&totals.interest_income;break;
+        case AccountingKind::BusinessSubsidy:field=&totals.subsidies;break;
+        case AccountingKind::ForgivenPrincipal:field=&totals.forgiven_principal;break;
+        case AccountingKind::ForgivenInterest:field=&totals.forgiven_interest;break;
+        case AccountingKind::BadDebtPrincipal:field=&totals.bad_debt_principal;break;
+        case AccountingKind::BadDebtInterest:field=&totals.bad_debt_interest;break;
+        case AccountingKind::Distribution:field=&totals.distributions;break;
+        case AccountingKind::OperatingCash:break;
+        }
+        if(field)*field=field->add(amount);
+        if(!profitActor(actor))delta=0;
+        profit_changes[actor].push_back(delta);
+        next.accounting_history.push_back({command_id,time,actor,kind,amount,delta,0});
+    };
+    const auto cash=[&](ActorId actor,std::int64_t amount) {cash_changes[actor].push_back(amount);};
+    const auto costEntry=[&](ActorId actor,ProductId product,CostEntryKind kind,Quantity quantity,Money cost,
+                             std::optional<ToolId> tool=std::nullopt) {
+        next.cost_history.push_back({command_id,time,actor,product,kind,quantity,cost,tool});
+    };
+    const auto take=[&](ActorId actor,ProductId product,Quantity quantity) {
+        const auto key=std::make_pair(actor,product);
+        const auto cost=next.cost(actor,product,goods_setup_);
+        const auto owned=state_->quantity(actor,product,goods_setup_);
+        const auto removed=proportionalCost(cost,quantity,owned);
+        next.inventory_cost.insert_or_assign(key,cost.subtract(removed));
+        return removed;
+    };
+    const auto add=[&](ActorId actor,ProductId product,Money cost) {
+        const auto key=std::make_pair(actor,product);
+        next.inventory_cost.insert_or_assign(key,next.cost(actor,product,goods_setup_).add(cost));
+    };
+    const bool traded=next.trades.size()!=state_->trades.size();
+    if(traded) {
+        const auto& trade=next.trades.back();Money cost(0);
+        if(goods_setup_.tool_products.count(trade.product)) {
+            for(const auto id:trade.tool_ids)cost=cost.add(state_->tools.at(id).book_value);
+        } else {
+            cost=take(trade.seller,trade.product,trade.quantity);
+            add(trade.buyer,trade.product,trade.amount);
+        }
+        costEntry(trade.seller,trade.product,CostEntryKind::Sale,trade.quantity,cost);
+        costEntry(trade.buyer,trade.product,CostEntryKind::Purchase,trade.quantity,trade.amount);
+        // A sale is one compound profit delta; its separate cost metric has no
+        // second profit delta. This permits a maximum-value zero-margin sale.
+        post(trade.seller,AccountingKind::Sale,trade.amount,trade.amount.value()-cost.value());
+        post(trade.seller,AccountingKind::CostOfSales,cost);
+        cash(trade.seller,trade.amount.value());cash(trade.buyer,-trade.amount.value());
+    } else {
+        std::vector<const GoodsEntry*> inputs,outputs;
+        for(auto i=state_->goods_history.size();i<next.goods_history.size();++i) {
+            const auto& entry=next.goods_history[i];
+            if(entry.kind==GoodsEntryKind::Input)inputs.push_back(&entry);
+            if(entry.kind==GoodsEntryKind::Production)outputs.push_back(&entry);
+        }
+        if(!inputs.empty()) {
+            Money material(0);Quantity total_units(0);
+            for(const auto* input:inputs) {
+                const auto cost=take(input->actor_id,input->product_id,input->quantity);material=material.add(cost);
+                costEntry(input->actor_id,input->product_id,CostEntryKind::MaterialInput,input->quantity,cost);
+            }
+            for(const auto* output:outputs)total_units=total_units.add(output->quantity);
+            auto remaining_cost=material;auto remaining_units=total_units;
+            for(const auto* output:outputs) {
+                const auto share=proportionalCost(remaining_cost,output->quantity,remaining_units);
+                remaining_cost=remaining_cost.subtract(share);remaining_units=remaining_units.subtract(output->quantity);
+                if(goods_setup_.tool_products.count(output->product_id)) {
+                    std::vector<ToolId> created;
+                    for(auto i=state_->tool_history.size();i<next.tool_history.size();++i) {
+                        const auto& event=next.tool_history[i];const auto& tool=next.tools.at(event.tool_id);
+                        if(event.kind==ToolEntryKind::Created && tool.owner==output->actor_id && tool.product==output->product_id)created.push_back(tool.id);
+                    }
+                    if(created.size()!=static_cast<std::uint64_t>(output->quantity.value()))throw std::logic_error("tool output cost count mismatch");
+                    for(std::size_t i=0;i<created.size();++i)next.tools.at(created[i]).book_value=Money(share.value()/output->quantity.value()+
+                        (static_cast<std::int64_t>(i)<share.value()%output->quantity.value()?1:0));
+                } else add(output->actor_id,output->product_id,share);
+                costEntry(output->actor_id,output->product_id,CostEntryKind::Production,output->quantity,share);
+            }
+        } else {
+            for(auto i=state_->goods_history.size();i<next.goods_history.size();++i) {
+                const auto& entry=next.goods_history[i];
+                if(entry.kind==GoodsEntryKind::Production) {
+                    costEntry(entry.actor_id,entry.product_id,CostEntryKind::Production,entry.quantity,Money(0));
+                } else if(entry.kind==GoodsEntryKind::Delivery) {
+                    Money transferred(0);
+                    if(goods_setup_.tool_products.count(entry.product_id)) {
+                        for(auto j=state_->tool_history.size();j<next.tool_history.size();++j) {
+                            const auto& event=next.tool_history[j];
+                            if(event.kind==ToolEntryKind::Transferred && event.owner_before==entry.actor_id)
+                                transferred=transferred.add(state_->tools.at(event.tool_id).book_value);
+                        }
+                    } else transferred=take(entry.actor_id,entry.product_id,entry.quantity);
+                    const auto recipient=std::find_if(next.goods_history.begin()+static_cast<std::ptrdiff_t>(state_->goods_history.size()),
+                        next.goods_history.end(),[&](const auto& e){return e.kind==GoodsEntryKind::Receipt && e.product_id==entry.product_id;});
+                    if(recipient==next.goods_history.end())throw std::logic_error("cost transfer missing receipt");
+                    if(!goods_setup_.tool_products.count(entry.product_id))add(recipient->actor_id,entry.product_id,transferred);
+                    costEntry(entry.actor_id,entry.product_id,CostEntryKind::TransferOut,entry.quantity,transferred);
+                    costEntry(recipient->actor_id,entry.product_id,CostEntryKind::TransferIn,entry.quantity,transferred);
+                } else if((entry.kind==GoodsEntryKind::Consumption || entry.kind==GoodsEntryKind::Disposal) &&
+                          !goods_setup_.tool_products.count(entry.product_id)) {
+                    const auto cost=take(entry.actor_id,entry.product_id,entry.quantity);
+                    costEntry(entry.actor_id,entry.product_id,entry.kind==GoodsEntryKind::Disposal?CostEntryKind::Disposal:CostEntryKind::Consumption,
+                        entry.quantity,cost);
+                    post(entry.actor_id,AccountingKind::InventoryLoss,cost,-cost.value());
+                }
+            }
+        }
+    }
+    for(auto i=state_->tool_history.size();i<next.tool_history.size();++i) {
+        const auto& event=next.tool_history[i];auto& tool=next.tools.at(event.tool_id);
+        if(event.kind==ToolEntryKind::Created || event.kind==ToolEntryKind::Transferred) {
+            next.tool_wear_bases.insert_or_assign(tool.id,ToolWearBasis{tool.book_value,Money(0)});
+        } else if(event.kind==ToolEntryKind::Worn) {
+            auto& basis=next.tool_wear_bases.at(tool.id);
+            const auto used=tool.initial_durability.subtract(tool.remaining_durability);
+            const auto charged=proportionalCost(basis.original_cost,used,tool.initial_durability);
+            const auto expense=charged.subtract(basis.charged);basis.charged=charged;
+            tool.book_value=basis.original_cost.subtract(charged);
+            post(tool.owner,AccountingKind::Wear,expense,-expense.value());
+            costEntry(tool.owner,tool.product,CostEntryKind::Wear,
+                event.durability_before.subtract(event.durability_after),expense,tool.id);
+        }
+    }
+    for(auto i=state_->income_history.size();i<next.income_history.size();++i) {
+        const auto& income=next.income_history[i];
+        if(income.kind==IncomeKind::Wage) {
+            post(income.payer,AccountingKind::Wage,income.gross,-income.gross.value());
+            cash(income.payer,-income.gross.value());cash(income.recipient,income.net.value());
+            cash(registry_.institution(ActorKind::Government),income.tax.value());
+        } else post(income.payer,AccountingKind::Distribution,income.gross);
+    }
+    for(auto i=state_->spending_history.size();i<next.spending_history.size();++i) {
+        const auto& entry=next.spending_history[i];
+        if(entry.kind==SpendingKind::PublicWage)continue; // salary already counted once
+        cash(registry_.institution(ActorKind::Government),-entry.paid.value());cash(entry.recipient,entry.paid.value());
+        if(entry.kind==SpendingKind::BusinessSubsidy)post(entry.recipient,AccountingKind::BusinessSubsidy,entry.paid,entry.paid.value());
+    }
+    for(auto i=state_->loan_history.size();i<next.loan_history.size();++i) {
+        const auto& entry=next.loan_history[i];const auto& loan=next.loans.at(entry.loan_id);
+        if(entry.kind==LoanEntryKind::InterestAccrued) {
+            post(loan.borrower,AccountingKind::InterestExpense,entry.interest_delta,-entry.interest_delta.value());
+            post(loan.lender,AccountingKind::InterestIncome,entry.interest_delta,entry.interest_delta.value());
+        } else if(entry.kind==LoanEntryKind::InterestRepaid) {
+            cash(loan.borrower,-entry.interest_delta.value());cash(loan.lender,entry.interest_delta.value());
+        } else if(entry.kind==LoanEntryKind::WrittenOff) {
+            post(loan.borrower,AccountingKind::ForgivenPrincipal,entry.principal);
+            post(loan.borrower,AccountingKind::ForgivenInterest,entry.interest_delta);
+            post(loan.lender,AccountingKind::BadDebtPrincipal,entry.principal,-entry.principal.value());
+            post(loan.lender,AccountingKind::BadDebtInterest,entry.interest_delta,-entry.interest_delta.value());
+        }
+    }
+    for(const auto& row:profit_changes) {
+        auto terms=row.second;terms.push_back(next.accounting_totals[row.first].profit);
+        next.accounting_totals[row.first].profit=exactSignedSum(terms);
+    }
+    for(const auto& row:cash_changes) {
+        const auto delta=exactSignedSum(row.second);auto& total=next.accounting_totals[row.first];
+        total.operating_cash_flow=exactSignedSum({total.operating_cash_flow,delta});
+        next.accounting_history.push_back({command_id,time,row.first,AccountingKind::OperatingCash,
+            Money(delta<0?-delta:delta),0,delta});
+    }
+    std::map<std::pair<ActorId,ProductId>,Money> tool_totals;
+    for(const auto& row:next.tools)if(row.second.state!=ToolState::Disposed) {
+        const auto key=std::make_pair(row.second.owner,row.second.product);
+        const auto found=tool_totals.find(key);const auto prior=found==tool_totals.end()?Money(0):found->second;
+        tool_totals.insert_or_assign(key,prior.add(row.second.book_value));
+    }
+    for(const auto& row:next.accounting_totals)row.second.undistributedProfit();
+    for(const auto& row:next.inventory_cost)if(!next.quantity(row.first.first,row.first.second,goods_setup_).value() && row.second.value())
+        throw std::logic_error("empty inventory retains a cost balance");
+}
 
 SettlementService::SettlementService(const ActorRegistry& registry,
                                    const std::map<AccountId, Money>& initial_cash,
@@ -366,6 +574,30 @@ SettlementService::SettlementService(const ActorRegistry& registry,
         state_->labor_slots.emplace(std::make_tuple(1,owner,employer.id),
             LaborSlot{owner,employer.id,1,row.second,row.second,Quantity(0),Quantity(0),Money(0)});
     }
+    state_->opening_cash=initial_cash;
+    for(const auto& row:initial_cash)state_->accounting_totals[registry_.account(row.first).owner_actor_id].opening_capital=row.second;
+    for(const auto& row:goods_setup_.book_values) {
+        registry_.actor(row.first.first);
+        if(!goods_setup_.products.count(row.first.second) || goods_setup_.tool_products.count(row.first.second) ||
+            !state_->quantity(row.first.first,row.first.second,goods_setup_).value())
+            throw std::invalid_argument("opening inventory cost needs non-tool owned stock");
+        state_->inventory_cost.emplace(row);
+        auto& capital=state_->accounting_totals[row.first.first].opening_capital;capital=capital.add(row.second);
+    }
+    for(const auto& row:goods_setup_.tool_wear_bases)if(!state_->tools.count(row.first))throw std::invalid_argument("unknown tool wear basis");
+    for(const auto& row:state_->tools) {
+        const auto& tool=row.second;const auto input=goods_setup_.tool_wear_bases.find(tool.id);
+        ToolWearBasis basis{tool.book_value,Money(0)};
+        if(input!=goods_setup_.tool_wear_bases.end())basis=input->second;
+        else if(tool.remaining_durability.value()!=tool.initial_durability.value() && tool.book_value.value())
+            throw std::invalid_argument("opening used tool needs original wear basis");
+        const auto used=tool.initial_durability.subtract(tool.remaining_durability);
+        if(basis.charged.value()>basis.original_cost.value() || !(proportionalCost(basis.original_cost,used,tool.initial_durability)==basis.charged) ||
+            !(basis.original_cost.subtract(basis.charged)==tool.book_value))throw std::invalid_argument("inconsistent opening wear basis");
+        state_->tool_wear_bases.emplace(tool.id,basis);
+        auto& capital=state_->accounting_totals[tool.owner].opening_capital;capital=capital.add(tool.book_value);
+    }
+
 }
 
 SettlementService::~SettlementService() = default;
@@ -374,6 +606,20 @@ void SettlementService::probe(SettlementStage stage) const {
     if (fault_probe_) fault_probe_(stage);
 }
 
+Money SettlementService::inventoryBookValue(ActorId actor,ProductId product) const {
+    registry_.actor(actor);if(!goods_setup_.products.count(product))throw std::out_of_range("unknown cost product");
+    return state_->cost(actor,product,goods_setup_);
+}
+AccountingTotals SettlementService::accounting(ActorId actor) const {
+    registry_.actor(actor);const auto found=state_->accounting_totals.find(actor);
+    return found==state_->accounting_totals.end()?AccountingTotals{}:found->second;
+}
+std::vector<AccountingEntry> SettlementService::accountingHistory() const {return state_->accounting_history;}
+std::vector<CostEntry> SettlementService::costHistory() const {return state_->cost_history;}
+std::int64_t SettlementService::netCashFlow(ActorId actor) const {
+    const auto account=registry_.accountFor(actor).id;const auto opening=state_->opening_cash.find(account);
+    return checkedSignedAdd(state_->balance(account).value(),-(opening==state_->opening_cash.end()?0:opening->second.value()));
+}
 Money SettlementService::balance(AccountId account) const {
     registry_.account(account);
     return state_->balance(account);
@@ -1306,6 +1552,9 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             probe(SettlementStage::AfterCredit);
         }
     }
+    try {applyAccounting(*candidate,command.command_id,command.time);}
+    catch(const std::overflow_error&) {return reject(SettlementReason::AmountOverflow);}
+    probe(SettlementStage::AfterAccounting);
     for(const auto& row:candidate->income_tax) {
         const auto expected=splitIncomeTax(Money(0),Money(0),row.second.income,fiscal_setup_.tax_basis_points);
         if(!(expected.cumulative_tax==row.second.tax))throw std::logic_error("cumulative income tax invariant failed");
