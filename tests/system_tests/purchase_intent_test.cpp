@@ -181,6 +181,7 @@ TEST_F(PurchaseIntentTest, PreparedDecisionOrderCrossesGatewayIntoTheSameBounded
 TEST_F(PurchaseIntentTest, MarketObservesReplacementAndCancellationWithoutAlternativeDemandInflation) {
     auto runtime=std::make_shared<RuntimeGoods>(registry,setup(0,0),std::map<std::string,ProductId>{{"bread",bread},{"wheat",wheat}},
         std::map<AccountId,Money>{{registry.accountFor(home).id,Money(30)}});runtime->beginDay();
+    ASSERT_TRUE(runtime->startLaborDay({{home,Quantity(1)},{registry.actorByKey("other").id,Quantity(1)}}));
     Person buyer;buyer.id=home;buyer.runtime_goods=runtime;
     Business sellerA,sellerB;sellerA.id=a;sellerA.product="bread";sellerA.runtime_goods=runtime;
     sellerB.id=b;sellerB.product="wheat";sellerB.runtime_goods=runtime;
@@ -195,6 +196,7 @@ TEST_F(PurchaseIntentTest, MarketObservesReplacementAndCancellationWithoutAltern
     market.updatePrice("wheat");EXPECT_GT(market.getPrice("wheat"),5);
     // An old Agent entry point still updates the same intent. Price observation
     // must refresh its projection even when this Market did not execute the fill.
+    ASSERT_TRUE(runtime->ownerWork(a));
     ASSERT_TRUE(runtime->move(a,"bread",1,GoodsFlowKind::Production));
     ASSERT_TRUE(buyer.directTrade(&sellerA,"bread",1,10));
     market.updatePrice("wheat");EXPECT_EQ(market.getPrice("wheat"),5);

@@ -20,10 +20,16 @@ public:
         goods = std::make_shared<RuntimeGoods>(registry, setup, products,
             std::map<economy::AccountId,economy::Money>{{registry->accountFor(registry->actorByKey("buyer").id).id, economy::Money(std::numeric_limits<std::int64_t>::max()/2)}});
         bindGoods(goods); goods->beginDay();
+        if(!goods->startLaborDay({{registry->actorByKey("buyer").id,economy::Quantity(std::numeric_limits<std::int64_t>::max())}}))
+            throw std::runtime_error("market fixture capacity rejected");
         buyer.id = registry->actorByKey("buyer").id; buyer.runtime_goods = goods;
         buyer.money = std::numeric_limits<std::int64_t>::max()/2;
     }
-    void clearDaily() { Market::clearDaily(); goods->beginDay(); }
+    void clearDaily() {
+        Market::clearDaily();goods->beginDay();
+        if(!goods->startLaborDay({{registry->actorByKey("buyer").id,economy::Quantity(std::numeric_limits<std::int64_t>::max())}}))
+            throw std::runtime_error("market fixture capacity rejected");
+    }
     bool sell(const std::string& product, int quantity, int quote) {
         if (product.empty() || !products.count(product) || quantity <= 0 || quote <= 0 ||
             getStock(product) > std::numeric_limits<int>::max()-quantity) return false;
@@ -33,6 +39,7 @@ public:
             seller.id = registry->actorByKey("seller" + std::to_string(next++)).id;
             seller.product = product; seller.price = quote; seller.runtime_goods = goods;
         }
+        if (!goods->ownerWork(*seller.id)) return false;
         if (!goods->move(*seller.id, product, quantity, economy::GoodsFlowKind::Production)) return false;
         listOwner(seller); noteAdditionalSupply(product, quantity); return true;
     }
@@ -75,6 +82,7 @@ public:
                 const auto fromSupply = std::min<std::int64_t>(available, business->stock);
                 if (fromSupply) goods->move(*it->second.id, business->product, fromSupply, economy::GoodsFlowKind::Transfer, business->id);
                 if (business->stock > fromSupply) {
+                    if(!goods->ownerWork(*business->id)) return false;
                     goods->move(*business->id, business->product, business->stock-fromSupply, economy::GoodsFlowKind::Production);
                     noteAdditionalSupply(product,business->stock-fromSupply);
                 }

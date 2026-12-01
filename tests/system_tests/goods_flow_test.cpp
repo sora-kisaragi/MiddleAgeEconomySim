@@ -15,9 +15,11 @@ protected:
     ActorId mill = registry.actorByKey("mill").id;
     ProductId wheat{1}, bread{2};
     GoodsSetup setup() const {
-        return {{wheat, bread}, {{"bread", {{{wheat, Quantity(2)}},
+        GoodsSetup value{{wheat, bread}, {{"bread", {{{wheat, Quantity(2)}},
             {{bread, Quantity(3)}}, Quantity(1)}}},
             {{{mill, wheat}, Quantity(10)}}, {{mill, Quantity(5)}}};
+        value.worker_capacity.emplace(person,Quantity(5));
+        return value;
     }
     GoodsFlowCommand flow(std::uint64_t id, std::uint64_t version,
                           GoodsFlowKind kind, ActorId actor, ProductId product,
@@ -43,7 +45,7 @@ TEST_F(GoodsFlowTest, ReconstructsWholeLifecycleFromOpeningAndCommittedEntries) 
     EXPECT_EQ(s.goodsBalance(mill, bread), Quantity(1));
     EXPECT_EQ(s.goodsBalance(person, bread), Quantity(1));
     EXPECT_EQ(s.totalCash(), Money(100));
-    EXPECT_EQ(s.availableLabor(mill), Quantity(3));
+    EXPECT_EQ(s.availableLabor(mill), Quantity(2));
     const auto history = s.goodsHistory();
     ASSERT_EQ(history.size(), 7U);
     // Independent signed replay, including absent opening rows.

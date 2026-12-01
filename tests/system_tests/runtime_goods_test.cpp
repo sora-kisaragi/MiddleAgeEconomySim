@@ -64,7 +64,7 @@ TEST(RuntimeGoodsTest, ActualDailyPathOwnsGoodsAndListingsAreOnlyReferences) {
     EXPECT_EQ(people[0].cash(),cash_before);
     EXPECT_EQ(business.cash(),seller_before);
     ASSERT_TRUE(goods->lastTradeResult());
-    EXPECT_EQ(goods->lastTradeResult()->reason,economy::SettlementReason::IntentLimit);
+    EXPECT_EQ(goods->lastTradeResult()->reason,economy::SettlementReason::InvalidTime);
     EXPECT_TRUE(goods->audit());
 }
 
@@ -81,6 +81,7 @@ TEST(RuntimeGoodsTest, ProcessingAndFailedPurchasePreserveOwnerBalancesAndCash) 
     setup.products = {wheat, bread};
     setup.balances.emplace(std::make_pair(mill, wheat), economy::Quantity(4));
     setup.labor.emplace(mill, economy::Quantity(3));
+    setup.worker_capacity.emplace(owner,economy::Quantity(3));
     setup.recipes.emplace("bread", economy::ProcessingRecipe{{{wheat, economy::Quantity(2)}},
         {{bread, economy::Quantity(3)}}, economy::Quantity(1)});
     auto goods = std::make_shared<RuntimeGoods>(registry, setup,

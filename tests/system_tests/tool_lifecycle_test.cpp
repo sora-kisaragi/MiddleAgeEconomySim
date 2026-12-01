@@ -24,6 +24,7 @@ protected:
         s.tools.push_back({ToolId(7), shop, tool_product,Quantity(3),Quantity(3),Money(11)});
         s.balances.emplace(std::make_pair(shop,wood),Quantity(4));
         s.labor.emplace(shop,Quantity(2));
+        s.worker_capacity.emplace(owner,Quantity(2));
         s.recipes.emplace("tool",ProcessingRecipe{{{wood,Quantity(2)}},{{tool_product,Quantity(1)}},Quantity(1)});
         return s;
     }
@@ -173,12 +174,12 @@ TEST_F(ToolLifecycleTest, ProductionProcessingAndTransfersUseTheSameToolIdsAndGo
 }
 
 TEST_F(ToolLifecycleTest, RuntimeAdapterUsesRealDailyProductionAndMarketWithDerivedToolCounts) {
-    auto config=setup();
+    auto config=setup();config.labor.clear();config.worker_capacity.clear();
     auto runtime=std::make_shared<RuntimeGoods>(registry,config,
         std::map<std::string,ProductId>{{"道具",tool_product},{"小麦",wood}},
         std::map<AccountId,Money>{{registry.accountFor(buyer).id,Money(100)}});
-    std::vector<Person> people(1); people[0].id=buyer; people[0].runtime_goods=runtime;
-    people[0].daily_income=0;
+    std::vector<Person> people(2); people[0].id=buyer; people[0].runtime_goods=runtime;
+    people[0].daily_income=0;people[1].id=owner;people[1].runtime_goods=runtime;people[1].daily_income=0;
     std::vector<Business> businesses(1); businesses[0].id=shop; businesses[0].runtime_goods=runtime;
     businesses[0].product="道具"; businesses[0].daily_production=1; businesses[0].price=10;
     Government government; government.id=registry.actorByKey("government").id; government.runtime_goods=runtime;
@@ -187,6 +188,7 @@ TEST_F(ToolLifecycleTest, RuntimeAdapterUsesRealDailyProductionAndMarketWithDeri
     ASSERT_TRUE(simulateDay(people,businesses,market,government,lender,routes));
     EXPECT_EQ(businesses[0].goodsStock(),2);
     EXPECT_EQ(runtime->tools().size(),2U);
+    runtime->beginDay(); // explicit API interaction on the next day after day-end close
     ASSERT_TRUE(market.transact(&people[0],&businesses[0],"道具",1));
     EXPECT_EQ(runtime->tools()[0].owner,buyer);
     EXPECT_EQ(runtime->balance(buyer,"道具"),1);
