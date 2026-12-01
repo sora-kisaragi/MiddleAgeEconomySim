@@ -151,7 +151,8 @@ int main(int argc, char* argv[]) {
     for (const auto& person : people) allocate(person);
     for (const auto& business : businesses) allocate(business);
     allocate(government); allocate(loan_provider);
-    auto runtime_goods = std::make_shared<RuntimeGoods>(actor_registry, goods_setup, product_ids, opening_cash);
+    auto runtime_goods = std::make_shared<RuntimeGoods>(actor_registry, goods_setup, product_ids, opening_cash,
+        economy::FiscalSetup{static_cast<std::int64_t>(government.tax_rate)*100});
     government.runtime_goods = runtime_goods; loan_provider.runtime_goods = runtime_goods;
     for (auto& business : businesses) { business.runtime_goods = runtime_goods; business.stock = 0; }
     for (auto& person : people) { person.runtime_goods = runtime_goods; person.inventory.clear(); }

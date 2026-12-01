@@ -46,7 +46,7 @@ inline bool runOwnedDay(std::vector<Person>& people, std::vector<Business>& busi
             for(std::size_t i=0;i<businesses.size();++i) cash.emplace(registry->accountFor(registry->actorByKey("business"+std::to_string(i)).id).id,economy::Money(businesses[i].money));
             cash.emplace(registry->accountFor(registry->actorByKey("government").id).id,economy::Money(government.money));
             cash.emplace(registry->accountFor(registry->actorByKey("lender").id).id,economy::Money(lender.money));
-            auto goods=std::make_shared<RuntimeGoods>(registry,setup,products,cash);
+            auto goods=std::make_shared<RuntimeGoods>(registry,setup,products,cash,economy::FiscalSetup{static_cast<std::int64_t>(government.tax_rate)*100});
             government.runtime_goods=goods; lender.runtime_goods=goods;
             for(std::size_t i=0;i<businesses.size();++i) {
                 businesses[i].id=registry->actorByKey("business"+std::to_string(i)).id;

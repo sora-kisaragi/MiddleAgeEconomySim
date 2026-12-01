@@ -12,51 +12,37 @@
 
 class Government : public Agent {
 public:
-    int tax_rate;
+    int tax_rate; // Day0 fixed-rate input; changing this cannot alter a bound runtime
+    std::int64_t daily_budget=1000;
+    std::vector<economy::SpendingRequest> spending_requests;
     float approval_rating;
     std::vector<std::string> policies;
     std::map<std::string, float> sector_subsidies;
 
     Government() : tax_rate(10), approval_rating(50.0f) {}
 
-    bool collectTax(Person* citizen) {
-        return collectTaxFrom(citizen, 100);
+    // Balance taxation is retired. Salary/distribution withhold at settlement.
+    bool collectTax(Person*) {return false;}
+    bool collectTax(Business*) {return false;}
+    bool freezeBudget(const std::vector<Business>& businesses) {
+        if(!runtime_goods || !id)return false;
+        auto plan=spending_requests;
+        for(const auto& business:businesses) {
+            const auto found=sector_subsidies.find(business.sector);
+            if(found==sector_subsidies.end())continue;
+            const auto amount=found->second;
+            if(!std::isfinite(amount) || amount<0 || static_cast<double>(amount)>=9223372036854775808.0 || !business.id)return false;
+            if(amount>=1)plan.push_back({*business.id,economy::SpendingKind::BusinessSubsidy,economy::Money(static_cast<std::int64_t>(amount)),0});
+        }
+        return runtime_goods->freezeGovernmentBudget(daily_budget,plan);
     }
-
-    bool collectTax(Business* business) {
-        return collectTaxFrom(business, 1000);
-    }
+    bool spendBudget() {return runtime_goods && runtime_goods->spendGovernmentBudget();}
 
     bool implementPolicy(const std::string& policy, Business* target) {
         if (!target) return false;
 
-        if (policy == "subsidy") {
-            auto subsidy = sector_subsidies.find(target->sector);
-            if (subsidy != sector_subsidies.end()) {
-                const float value = subsidy->second;
-                // 2^63 is the first unrepresentable positive int64_t value.
-                if (!std::isfinite(value) || value < 1.0f ||
-                    static_cast<double>(value) >= 9223372036854775808.0) return false;
-                const int64_t amount = static_cast<int64_t>(value);
-                if (cash() < amount || target->cash() > std::numeric_limits<int64_t>::max() - amount) {
-                    return false;
-                }
-                // Allocate history before transferring; allocation failure leaves cash unchanged.
-                policies.push_back(policy);
-                try {
-                    if (!transferMoneyTo(target, amount)) {
-                        policies.pop_back();
-                        return false;
-                    }
-                } catch (...) {
-                    policies.pop_back();
-                    throw;
-                }
-                approval_rating = std::clamp(approval_rating + 5.0f, 0.0f, 100.0f);
-                return true;
-            }
-        }
-        else if (policy == "price_control") {
+        if (policy == "subsidy") return false; // configure a day-start budget plan
+        if (policy == "price_control") {
             if (target->price > 0) {
                 policies.push_back(policy);
                 target->price = (target->price / 10) * 9 + (target->price % 10) * 9 / 10;
@@ -77,18 +63,6 @@ public:
         if (approval_rating > 100.0f) approval_rating = 100.0f;
         if (approval_rating < 0.0f) approval_rating = 0.0f;
     }
-private:
-    bool collectTaxFrom(Agent* payer, int64_t minimum_balance) {
-        if (!payer || payer->cash() <= minimum_balance || tax_rate < 0 || tax_rate > 100) {
-            return false;
-        }
-        const int64_t tax = (payer->cash() / 100) * tax_rate +
-                            (payer->cash() % 100) * tax_rate / 100;
-        if (!payer->transferMoneyTo(this, tax)) return false;
-        approval_rating = std::clamp(approval_rating - 1.0f, 0.0f, 100.0f);
-        return true;
-    }
-
 };
 
 #endif // GOVERNMENT_H
