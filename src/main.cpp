@@ -131,6 +131,8 @@ int main(int argc, char* argv[]) {
     product_ids = economy::assignStableIds<economy::ProductTag>(product_names);
     economy::GoodsSetup goods_setup;
     for (const auto& row : product_ids) goods_setup.products.insert(row.second);
+    if(product_ids.count("小麦")) goods_setup.food_units.emplace(product_ids.at("小麦"),economy::Quantity(1));
+    if(product_ids.count("パン")) goods_setup.food_units.emplace(product_ids.at("パン"),economy::Quantity(2));
     for (const auto& business : businesses) {
         goods_setup.balances.emplace(std::make_pair(business.id.value(), product_ids.at(business.product)),
                                      economy::Quantity(business.stock));

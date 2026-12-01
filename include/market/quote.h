@@ -28,6 +28,8 @@ struct TradeRecord {
     Money unit_price;
     Money amount;
     std::vector<ToolId> tool_ids;
+    std::optional<IntentId> intent_id = std::nullopt;
+    std::optional<OrderId> order_id = std::nullopt;
 };
 
 } // namespace economy

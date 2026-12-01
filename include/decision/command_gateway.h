@@ -2,6 +2,7 @@
 
 #include "decision/decision_contract.h"
 #include "core/actor_registry.h"
+#include "core/settlement_service.h"
 
 #include <functional>
 #include <optional>
@@ -27,6 +28,16 @@ struct PreparedOrderCommand {
 
 class CommandGateway {
 public:
+    // The trusted caller supplies the observed intent revision, independently of
+    // policy response text. Settlement rechecks both asset and intent versions.
+    static SettlementResult submitOrder(SettlementService& service,const PreparedOrderCommand& prepared,
+                                         std::uint64_t intent_revision,std::uint64_t quote_price_version) {
+        return service.execute(PurchaseOrderCommand{prepared.command_id,prepared.input_hash,
+            prepared.expected_state_version,prepared.time,prepared.actor_id,prepared.controller_person_id,
+            prepared.order.quote_id,quote_price_version,
+            prepared.order.quantity,prepared.order.max_amount,prepared.order.allow_partial,
+            prepared.order.intent_id,intent_revision});
+    }
     // Caller and transport run IDs, identity, state version and the ID allocator come from the
     // trusted driver/registry, never from the policy response. The allocator
     // runs only after a valid non-PASS candidate and phase are established.

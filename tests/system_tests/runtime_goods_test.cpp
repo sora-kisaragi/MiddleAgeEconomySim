@@ -12,6 +12,7 @@ TEST(RuntimeGoodsTest, ActualDailyPathOwnsGoodsAndListingsAreOnlyReferences) {
     const economy::ProductId wheat(1);
     economy::GoodsSetup setup;
     setup.products.insert(wheat);
+    setup.food_units.emplace(wheat,economy::Quantity(1));
     setup.balances.emplace(std::make_pair(farm, wheat), economy::Quantity(5));
     auto goods = std::make_shared<RuntimeGoods>(registry, setup,
         std::map<std::string, economy::ProductId>{{"小麦", wheat}},
@@ -58,10 +59,12 @@ TEST(RuntimeGoodsTest, ActualDailyPathOwnsGoodsAndListingsAreOnlyReferences) {
     EXPECT_THROW(business.setStock(20), std::logic_error);
     const auto cash_before=people[0].cash();
     const auto seller_before=business.cash();
-    EXPECT_TRUE(people[0].directTrade(&business, "小麦", 1, 5));
-    EXPECT_EQ(goods->balance(person,"小麦"),1);
-    EXPECT_LT(people[0].cash(),cash_before);
-    EXPECT_EQ(cash_before-people[0].cash(),business.cash()-seller_before);
+    EXPECT_FALSE(people[0].directTrade(&business, "小麦", 1, 5));
+    EXPECT_EQ(goods->balance(person,"小麦"),0);
+    EXPECT_EQ(people[0].cash(),cash_before);
+    EXPECT_EQ(business.cash(),seller_before);
+    ASSERT_TRUE(goods->lastTradeResult());
+    EXPECT_EQ(goods->lastTradeResult()->reason,economy::SettlementReason::IntentLimit);
     EXPECT_TRUE(goods->audit());
 }
 

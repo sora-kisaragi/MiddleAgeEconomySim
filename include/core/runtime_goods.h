@@ -8,12 +8,12 @@ public:
     RuntimeGoods(std::shared_ptr<const economy::ActorRegistry> registry, economy::GoodsSetup setup,
                  std::map<std::string, economy::ProductId> products,
                  std::map<economy::AccountId, economy::Money> cash = {})
-        : registry_owner_(std::move(registry)), registry_(requireRegistry(registry_owner_)), products_(std::move(products)),
+        : registry_owner_(std::move(registry)), registry_(requireRegistry(registry_owner_)), products_(std::move(products)), food_units_(setup.food_units),
           service_(registry_, cash, {}, setup), opening_(openingBalances(setup)) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
     RuntimeGoods(const economy::ActorRegistry& registry, economy::GoodsSetup setup,
                  std::map<std::string, economy::ProductId> products,
                  std::map<economy::AccountId, economy::Money> cash = {})
-        : registry_(registry), products_(std::move(products)),
+        : registry_(registry), products_(std::move(products)), food_units_(setup.food_units),
           service_(registry, cash, {}, setup), opening_(openingBalances(setup)) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
     std::int64_t cash(economy::ActorId actor) const {
         return service_.balance(registry_.accountFor(actor).id).value();
@@ -97,8 +97,60 @@ public:
                   std::int64_t quantity, std::int64_t cost) {
         if(quantity<=0 || cost<=0) return false;
         const auto quote=offerFor(buyer,seller,product);
-        return quote && trade(buyer,*quote,quantity,cost).status==economy::SettlementStatus::Succeeded;
+        if(!quote) return false;
+        if(const auto intent=purchaseIntent(buyer,product))
+            return placeOrder(buyer,intent->id,*quote,quantity,cost).status==economy::SettlementStatus::Succeeded;
+        return trade(buyer,*quote,quantity,cost).status==economy::SettlementStatus::Succeeded;
     }
+    bool isFood(const std::string& product) const {
+        const auto it=products_.find(product);
+        return it!=products_.end() && food_units_.count(it->second);
+    }
+    economy::SettlementResult openFoodIntent(economy::ActorId actor,std::int64_t need,
+                                              std::int64_t budget,std::int64_t max_units) {
+        const economy::FoodIntentCommand command{economy::CommandId(++command_),std::string(64,'a'),
+            service_.stateVersion(),economy::GameTime(day_,6,++sequence_),actor,actor,
+            economy::Quantity(need),economy::Money(budget),economy::Quantity(max_units)};
+        return service_.execute(command);
+    }
+    economy::SettlementResult openProductIntent(economy::ActorId actor,const std::string& product,std::int64_t need,
+                                                 std::int64_t budget,std::int64_t max_units) {
+        const auto& record=registry_.actor(actor);
+        const auto controller=record.kind==economy::ActorKind::Person?std::optional<economy::ActorId>(actor):record.owner_person_id;
+        return service_.execute(economy::ProductIntentCommand{economy::CommandId(++command_),std::string(64,'a'),
+            service_.stateVersion(),economy::GameTime(day_,6,++sequence_),actor,controller,
+            economy::Quantity(need),economy::Money(budget),economy::Quantity(max_units),products_.at(product)});
+    }
+    std::optional<economy::PurchaseIntent> purchaseIntent(economy::ActorId actor,const std::string& product) const {
+        if(isFood(product)) if(const auto food=foodIntent(actor)) return food;
+        const auto found=products_.find(product);
+        return found==products_.end()?std::nullopt:service_.productIntent(actor,day_,found->second);
+    }
+    std::optional<economy::PurchaseIntent> foodIntent(economy::ActorId actor) const { return service_.foodIntent(actor,day_); }
+    economy::PurchaseIntent intent(economy::IntentId id) const {return service_.intent(id);}
+    economy::PurchaseOrder order(economy::OrderId id) const {return service_.order(id);}
+    std::int64_t foodDemand(economy::IntentId id) const {return service_.foodDemand(id).value();}
+    std::int64_t intentProductDemand(const std::string& product) const {
+        const auto found=products_.find(product);
+        return found==products_.end()?0:service_.productDemand(found->second,day_).value();
+    }
+    economy::SettlementResult placeOrder(economy::ActorId actor,economy::IntentId intent_id,
+            const economy::Quote& quote,std::int64_t quantity,std::int64_t cap,bool partial=false) {
+        const auto intent=service_.intent(intent_id);
+        const auto& record=registry_.actor(actor);
+        const auto controller=record.kind==economy::ActorKind::Person?std::optional<economy::ActorId>(actor):record.owner_person_id;
+        const economy::PurchaseOrderCommand command{economy::CommandId(++command_),std::string(64,'a'),
+            service_.stateVersion(),economy::GameTime(day_,6,++sequence_),actor,controller,quote.id,quote.price_version,
+            economy::Quantity(quantity),economy::Money(cap),partial,intent_id,intent.revision};
+        const auto result=service_.execute(command);last_trade_result_=result;return result;
+    }
+    economy::SettlementResult cancelOrder(economy::ActorId actor,economy::OrderId order) {
+        const auto& record=registry_.actor(actor);
+        const auto controller=record.kind==economy::ActorKind::Person?std::optional<economy::ActorId>(actor):record.owner_person_id;
+        return service_.execute(economy::CancelPurchaseOrderCommand{economy::CommandId(++command_),std::string(64,'a'),
+            service_.stateVersion(),economy::GameTime(day_,6,++sequence_),actor,controller,order});
+    }
+    std::vector<economy::PurchaseOrderHistoryEntry> orderHistory() const {return service_.orderHistory();}
     std::optional<economy::SettlementResult> lastTradeResult() const { return last_trade_result_; }
     std::vector<economy::TradeRecord> trades() const { return service_.trades(); }
     bool isActiveBusiness(economy::ActorId actor) const {
@@ -112,6 +164,7 @@ public:
             throw std::invalid_argument("runtime actor kind, activity or account mismatch");
         }
     }
+    std::uint64_t currentDay() const noexcept { return day_; }
     void beginDay() {
         if (day_ == static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
             throw std::overflow_error("runtime day exhausted");
@@ -232,6 +285,7 @@ private:
     std::shared_ptr<const economy::ActorRegistry> registry_owner_;
     const economy::ActorRegistry& registry_;
     std::map<std::string, economy::ProductId> products_;
+    const std::map<economy::ProductId,economy::Quantity> food_units_;
     economy::SettlementService service_;
     const std::map<std::pair<economy::ActorId, economy::ProductId>, economy::Quantity> opening_;
     economy::Money initial_cash_{0};

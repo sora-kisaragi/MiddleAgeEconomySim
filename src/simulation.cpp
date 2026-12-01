@@ -121,30 +121,33 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
             }
         }
         
-        // 消費活動（例：食料を購入）
-        const std::string food = "小麦";
-        try {
-            if (market.getPrice(food) > 0 && person.cash() >= market.getPrice(food)) {
-                auto seller = std::find_if(businesses.begin(), businesses.end(), [&](const Business& business) {
-                    return business.product == food && business.goodsStock() > 0;
-                });
-                if (seller == businesses.end()) {
-                    seller = std::find_if(businesses.begin(), businesses.end(), [&](const Business& business) {
-                        return business.product == food;
-                    });
-                }
-                const int cost = market.getPrice(food);
-                if (seller != businesses.end() && market.transact(&person, &*seller, food, 1)) {
-
-                    std::cout << person.name << "が" << food << "を" << cost << "コインで購入しました。\n";
-                }
+        // One daily intent owns the household's food need and purchase budget.
+        // Held food is credited before any shop is searched.
+        const auto opened=person.runtime_goods->openFoodIntent(*person.id,1,person.cash(),1);
+        if(opened.status!=economy::SettlementStatus::Succeeded || !opened.intent_id)
+            throw std::runtime_error("food intent creation rejected");
+        // Phase1 keeps wheat preference; bread is an indivisible alternative.
+        // Both attempts use the same intent, so replacing an unfilled wheat
+        // plan with bread cannot add a second complete food demand.
+        for(const auto& food: {std::string("小麦"),std::string("パン")}) {
+            if(!person.runtime_goods->isFood(food)) continue;
+            if(person.runtime_goods->intent(*opened.intent_id).remainingNeed().value()==0) break;
+            if(market.getPrice(food)<=0 || person.cash()<market.getPrice(food)) continue;
+            auto seller=std::find_if(businesses.begin(),businesses.end(),[&](const Business& business) {
+                return business.product==food && business.goodsStock()>0;
+            });
+            if(seller==businesses.end()) seller=std::find_if(businesses.begin(),businesses.end(),[&](const Business& business) {
+                return business.product==food;
+            });
+            if(seller!=businesses.end() && market.transact(&person,&*seller,food,1)) {
+                const auto paid=person.runtime_goods->lastTradeResult()->amount.value();
+                std::cout << person.name << "が" << food << "を" << paid << "コインで購入しました。\n";
             }
-        } catch (const std::exception& e) {
-            std::cerr << "商品の購入中にエラーが発生: " << e.what() << "\n";
         }
-        
+        const bool ate_wheat=person.runtime_goods->isFood("小麦") && person.removeInventoryItem("小麦");
+        const bool ate_bread=!ate_wheat && person.runtime_goods->isFood("パン") && person.removeInventoryItem("パン");
         // 満足度の更新（簡易版）
-        if (person.removeInventoryItem(food)) {
+        if (ate_wheat || ate_bread) {
             int satisfaction_increase = 10;
             person.setSatisfaction(std::min(100, person.satisfaction + satisfaction_increase));
             std::cout << person.name << "の満足度が" << satisfaction_increase << "ポイント上昇し、" 
