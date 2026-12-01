@@ -1,78 +1,20 @@
 #pragma once
-#ifndef LOAN_PROVIDER_H
-#define LOAN_PROVIDER_H
-
-#include <cmath>
-#include <vector>
 #include "agent.h"
-#include "../market/loan.h"
+#include "market/loan.h"
 
 class LoanProvider : public Agent {
 public:
-    float base_interest_rate;
-    std::vector<Loan> active_loans;
-
-    LoanProvider() : base_interest_rate(0.05f) {}
-
-    bool provideLoan(Agent* borrower, int64_t amount) {
-        if (!borrower || borrower == this || !id.has_value() || !borrower->id.has_value() || amount <= 0 ||
-            !std::isfinite(base_interest_rate) || base_interest_rate < 0) return false;
-        if (cash() < amount || borrower->cash() > std::numeric_limits<int64_t>::max() - amount) {
-            return false;
-        }
-
-        Loan loan;
-        loan.lender_id = id;
-        loan.borrower_id = borrower->id;
-        loan.amount = amount;
-        loan.interest_rate = base_interest_rate;
-        loan.days_remaining = 30;  // 30日の融資期間
-        loan.defaulted = false;
-
-        active_loans.push_back(loan);
-        try {
-            if (!transferMoneyTo(borrower, amount)) {
-                active_loans.pop_back();
-                return false;
-            }
-        } catch (...) {
-            active_loans.pop_back();
-            throw;
-        }
-
-        return true;
+    // Integer basis points for the complete 30-day contract, not a daily rate.
+    std::int64_t contract_rate_basis_points = 500;
+    bool provideLoan(Agent* borrower, std::int64_t amount) {
+        if (!borrower || borrower == this || !id || !borrower->id || !runtime_goods ||
+            borrower->runtime_goods != runtime_goods || amount <= 0 || contract_rate_basis_points < 0) return false;
+        return runtime_goods->originateLoan(*id,*borrower->id,amount,contract_rate_basis_points);
     }
-
-    bool collectInterest() {
-        bool all_collected = true;
-        for (auto& loan : active_loans) {
-            if (loan.defaulted) continue;
-
-            Agent* borrower = loan.borrower_id ? findBorrower(*loan.borrower_id) : nullptr;
-            if (!borrower) {
-                loan.defaulted = true;
-                all_collected = false;
-                continue;
-            }
-
-            int64_t interest = static_cast<int64_t>(loan.amount * loan.interest_rate);
-            if (borrower->cash() < interest) {
-                loan.defaulted = true;
-                all_collected = false;
-                continue;
-            }
-
-            if (!borrower->transferMoneyTo(this, interest)) { all_collected = false; continue; }
-            loan.days_remaining--;
-        }
-        return all_collected;
-    }
-
-private:
-    Agent* findBorrower(economy::ActorId /*borrower_id*/) {
-        // この実装は後で適切なものに置き換える必要がある
-        return nullptr;
+    std::vector<economy::LoanRecord> activeLoans() const {
+        std::vector<economy::LoanRecord> result;
+        if (runtime_goods && id) for (const auto& loan : runtime_goods->loans())
+            if (loan.lender == *id) result.push_back(loan);
+        return result;
     }
 };
-
-#endif // LOAN_PROVIDER_H

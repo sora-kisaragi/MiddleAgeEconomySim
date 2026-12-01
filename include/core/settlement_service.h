@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/actor_registry.h"
+#include "market/loan.h"
 
 #include <functional>
 #include <map>
@@ -11,6 +12,35 @@
 #include <vector>
 
 namespace economy {
+
+struct LoanOriginationCommand {
+    CommandId command_id;
+    std::string request_hash;
+    std::uint64_t expected_state_version;
+    GameTime time;
+    ActorId actor_id; // lender
+    std::optional<ActorId> controller_person_id;
+    ActorId borrower;
+    Money principal;
+    std::int64_t rate_basis_points;
+};
+struct LoanAccrualCommand {
+    CommandId command_id;
+    std::string request_hash;
+    std::uint64_t expected_state_version;
+    GameTime time;
+    ActorId actor_id; // accrues all this lender's contracts atomically
+    std::optional<ActorId> controller_person_id;
+};
+enum class LoanEntryKind { Originated, InterestAccrued };
+struct LoanEntry {
+    CommandId command_id;
+    GameTime time;
+    LoanId loan_id;
+    LoanEntryKind kind;
+    Money principal;
+    Money interest_delta;
+};
 
 struct CashPayment {
     AccountId account_id;
@@ -143,6 +173,7 @@ struct SettlementResult {
     std::uint64_t version_before;
     std::uint64_t version_after;
     Money amount;
+    std::optional<LoanId> loan_id = std::nullopt;
 };
 
 // Test-only fault injection at candidate mutation and publication boundaries.
@@ -168,6 +199,11 @@ public:
 
     SettlementResult execute(const GoodsFlowCommand& command);
     SettlementResult execute(const ToolCommand& command);
+    SettlementResult execute(const LoanOriginationCommand& command);
+    SettlementResult execute(const LoanAccrualCommand& command);
+    LoanRecord loan(LoanId id) const;
+    std::vector<LoanRecord> loans() const;
+    std::vector<LoanEntry> loanHistory() const;
     ToolRecord tool(ToolId id) const;
     std::vector<ToolRecord> tools() const;
     std::vector<ToolEntry> toolHistory() const;

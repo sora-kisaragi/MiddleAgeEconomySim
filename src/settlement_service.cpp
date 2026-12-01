@@ -52,6 +52,16 @@ bool sameRequest(const ToolCommand& lhs, const ToolCommand& rhs) {
         lhs.tool_id == rhs.tool_id && lhs.action == rhs.action && lhs.wear == rhs.wear;
 }
 
+bool sameRequest(const LoanOriginationCommand& lhs, const LoanOriginationCommand& rhs) {
+    return lhs.request_hash == rhs.request_hash && lhs.expected_state_version == rhs.expected_state_version &&
+        lhs.time == rhs.time && lhs.actor_id == rhs.actor_id && lhs.controller_person_id == rhs.controller_person_id &&
+        lhs.borrower == rhs.borrower && lhs.principal == rhs.principal && lhs.rate_basis_points == rhs.rate_basis_points;
+}
+bool sameRequest(const LoanAccrualCommand& lhs, const LoanAccrualCommand& rhs) {
+    return lhs.request_hash == rhs.request_hash && lhs.expected_state_version == rhs.expected_state_version &&
+        lhs.time == rhs.time && lhs.actor_id == rhs.actor_id && lhs.controller_person_id == rhs.controller_person_id;
+}
+
 bool validRequestHash(const std::string& hash) {
     return hash.size() == 64 && std::all_of(hash.begin(), hash.end(), [](char c) {
         return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
@@ -76,7 +86,7 @@ struct ExecutionGuard {
 
 struct SettlementService::State {
     struct Record {
-        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand> command;
+        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand> command;
         SettlementResult result;
     };
     std::map<AccountId, Money> cash;
@@ -86,6 +96,9 @@ struct SettlementService::State {
     std::map<ToolId, ToolRecord> tools;
     std::vector<ToolEntry> tool_history;
     std::uint64_t next_tool = 1;
+    std::map<LoanId, LoanRecord> loans;
+    std::vector<LoanEntry> loan_history;
+    std::uint64_t next_loan = 1;
     Money initial_total{0};
     std::uint64_t version = 0;
     std::optional<GameTime> last_time;
@@ -219,6 +232,15 @@ SettlementResult SettlementService::execute(const GoodsFlowCommand& command) {
 }
 
 SettlementResult SettlementService::execute(const ToolCommand& command) { return executeCommand(command); }
+SettlementResult SettlementService::execute(const LoanOriginationCommand& command) { return executeCommand(command); }
+SettlementResult SettlementService::execute(const LoanAccrualCommand& command) { return executeCommand(command); }
+LoanRecord SettlementService::loan(LoanId id) const { return state_->loans.at(id); }
+std::vector<LoanRecord> SettlementService::loans() const {
+    std::vector<LoanRecord> result;
+    for (const auto& row : state_->loans) result.push_back(row.second);
+    return result;
+}
+std::vector<LoanEntry> SettlementService::loanHistory() const { return state_->loan_history; }
 ToolRecord SettlementService::tool(ToolId id) const { return state_->tools.at(id); }
 std::vector<ToolRecord> SettlementService::tools() const {
     std::vector<ToolRecord> result;
@@ -292,6 +314,9 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
                 }
             } else if constexpr (std::is_same_v<Command, GoodsProcessingCommand>) {
                 if (actor.kind != ActorKind::Business) return SettlementReason::Unauthorized;
+            } else if constexpr (std::is_same_v<Command, LoanOriginationCommand> ||
+                                 std::is_same_v<Command, LoanAccrualCommand>) {
+                if (actor.kind != ActorKind::Lender) return SettlementReason::Unauthorized;
             } else if constexpr (std::is_same_v<Command, GoodsFlowCommand>) {
                 if (command.kind == GoodsFlowKind::Production && actor.kind != ActorKind::Business)
                     return SettlementReason::Unauthorized;
@@ -317,6 +342,7 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
     if (sourceReason != SettlementReason::None) return reject(sourceReason);
 
     Money total(0);
+    std::optional<LoanId> loan_id;
     auto candidate = std::make_unique<State>(*state_);
     const auto recordGoods = [&](ActorId actor, ProductId product,
                                  GoodsEntryKind kind, Quantity quantity) {
@@ -363,7 +389,54 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         }
         return SettlementReason::None;
     };
-    if constexpr (std::is_same_v<Command, ToolCommand>) {
+    if constexpr (std::is_same_v<Command, LoanOriginationCommand>) {
+        if (command.principal.value() == 0 || command.rate_basis_points < 0 || command.borrower == command.actor_id)
+            return reject(SettlementReason::InvalidRequest);
+        AccountId lender_account = registry_.accountFor(command.actor_id).id;
+        std::optional<AccountId> borrower_account;
+        try {
+            const auto& borrower = registry_.actor(command.borrower);
+            if (!borrower.active) return reject(SettlementReason::InactiveActor);
+            if (borrower.kind != ActorKind::Person && borrower.kind != ActorKind::Business)
+                return reject(SettlementReason::Unauthorized);
+            borrower_account = registry_.accountFor(command.borrower).id;
+        } catch (const std::out_of_range&) { return reject(SettlementReason::InvalidReference); }
+        if (state_->balance(lender_account).value() < command.principal.value())
+            return reject(SettlementReason::InsufficientFunds);
+        const auto max = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+        if (command.time.day > max - 30 || candidate->next_loan > max)
+            return reject(SettlementReason::AmountOverflow);
+        try {
+            cumulativeLoanInterest(command.principal, command.rate_basis_points, 30);
+            candidate->cash.insert_or_assign(*borrower_account,
+                candidate->balance(*borrower_account).add(command.principal));
+        } catch (const std::overflow_error&) { return reject(SettlementReason::AmountOverflow); }
+        candidate->cash.insert_or_assign(lender_account,candidate->balance(lender_account).subtract(command.principal));
+        probe(SettlementStage::AfterDebit);
+        loan_id = LoanId(candidate->next_loan++);
+        candidate->loans.emplace(*loan_id, LoanRecord{*loan_id, command.actor_id, command.borrower,
+            command.principal, command.principal, Money(0),command.rate_basis_points,
+            command.time.day,command.time.day+30,command.time.day});
+        candidate->loan_history.push_back({command.command_id,command.time,*loan_id,LoanEntryKind::Originated,
+            command.principal,Money(0)});
+        total = command.principal;
+        probe(SettlementStage::AfterCredit);
+    } else if constexpr (std::is_same_v<Command, LoanAccrualCommand>) {
+        for (auto& row : candidate->loans) {
+            auto& loan = row.second;
+            if (loan.lender != command.actor_id) continue;
+            if (command.time.day < loan.last_accrual_day) return reject(SettlementReason::InvalidTime);
+            const auto interest = cumulativeLoanInterest(loan.original_principal,loan.rate_basis_points,
+                command.time.day - loan.start_day);
+            const auto delta = interest.subtract(loan.accrued_interest);
+            loan.accrued_interest = interest;
+            loan.last_accrual_day = command.time.day;
+            if (command.time.day >= loan.due_day) loan.state = LoanState::Due;
+            if (delta.value()) candidate->loan_history.push_back({command.command_id,command.time,loan.id,
+                LoanEntryKind::InterestAccrued,loan.principal,delta});
+        }
+        probe(SettlementStage::AfterInput);
+    } else if constexpr (std::is_same_v<Command, ToolCommand>) {
         const auto it = candidate->tools.find(command.tool_id);
         if (it == candidate->tools.end()) return reject(SettlementReason::InvalidReference);
         auto& tool = it->second;
@@ -578,7 +651,7 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
     ++candidate->version;
     candidate->last_time.emplace(command.time);
     const SettlementResult result{command.command_id, SettlementStatus::Succeeded,
-        SettlementReason::None, state_->version, candidate->version, total};
+        SettlementReason::None, state_->version, candidate->version, total, loan_id};
     return publish(std::move(candidate), result);
 }
 

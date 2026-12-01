@@ -1,28 +1,46 @@
-#ifndef LOAN_H
-#define LOAN_H
-
-#include <cstdint>
-#include <optional>
+#pragma once
 #include "core/economy_types.h"
 
-struct Loan {
-    std::optional<economy::ActorId> lender_id;   // 貸し手のID
-    std::optional<economy::ActorId> borrower_id; // 借り手のID
-    int64_t amount;          // 融資額
-    float interest_rate;     // 利子率
-    int32_t days_remaining;  // 残り日数
-    int32_t payment_schedule; // 返済スケジュール（日数）
-    bool defaulted;          // デフォルト状態
+namespace economy {
 
-    Loan() :
-        lender_id(std::nullopt),
-        borrower_id(std::nullopt),
-        amount(0),
-        interest_rate(0.0f),
-        days_remaining(0),
-        payment_schedule(0),  // 初期値を0に変更
-        defaulted(false)
-    {}
+enum class LoanState { Active, Due };
+struct LoanRecord {
+    LoanId id;
+    ActorId lender;
+    ActorId borrower;
+    Money original_principal;
+    Money principal;
+    Money accrued_interest;
+    std::int64_t rate_basis_points;
+    std::uint64_t start_day;
+    std::uint64_t due_day;
+    std::uint64_t last_accrual_day;
+    LoanState state = LoanState::Active;
 };
 
-#endif // LOAN_H
+// Exact floor(P*r*k/300000), without floating point or overflowing P*r.
+// Binary long multiplication keeps quotient <= INT64_MAX and remainder < d.
+// A too-large 30-day result is rejected when the loan is originated.
+inline Money cumulativeLoanInterest(Money principal, std::int64_t rate_basis_points,
+                                    std::uint64_t elapsed_days) {
+    if (rate_basis_points < 0) throw std::invalid_argument("negative contract rate");
+    constexpr std::int64_t denominator = 300000;
+    std::int64_t quotient = 0, remainder = 0;
+    const auto whole = principal.value() / denominator;
+    const auto fraction = principal.value() % denominator;
+    const auto rate = static_cast<std::uint64_t>(rate_basis_points);
+    for (int bit = 62; bit >= 0; --bit) {
+        quotient = checkedMultiply(quotient, 2);
+        remainder *= 2; // < 2*d
+        if ((rate >> bit) & 1U) {
+            quotient = checkedAdd(quotient, whole);
+            remainder += fraction; // < 3*d
+        }
+        quotient = checkedAdd(quotient, remainder / denominator);
+        remainder %= denominator;
+    }
+    const auto days = static_cast<std::int64_t>(std::min<std::uint64_t>(elapsed_days,30));
+    return Money(checkedAdd(checkedMultiply(quotient,days), remainder * days / denominator));
+}
+
+} // namespace economy

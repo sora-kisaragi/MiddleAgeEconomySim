@@ -78,17 +78,11 @@ TEST(AgentTest, DirectTrade_InsufficientFunds) {
     EXPECT_EQ(agent2.cash(), 500); // No change
 }
 
-TEST(AgentTest, RequestLoan_Success) {
-    Agent agent1, agent2;
-    agent1.money = 100; // borrower
-    agent2.money = 2000; // lender
-    
-    bindCash({&agent1,&agent2});
-    bool result = agent1.requestLoan(&agent2, 500, 5.0f);
-    
-    EXPECT_TRUE(result);
-    EXPECT_EQ(agent1.cash(), 600); // 100 + 500
-    EXPECT_EQ(agent2.cash(), 1500); // 2000 - 500
+TEST(AgentTest, LegacyFloatLoanDoesNotTransferCashWithoutContract) {
+    Agent borrower,lender; borrower.money=100; lender.money=2000;
+    bindCash({&borrower,&lender});
+    EXPECT_FALSE(borrower.requestLoan(&lender,500,5.0f));
+    EXPECT_EQ(borrower.cash(),100); EXPECT_EQ(lender.cash(),2000);
 }
 
 TEST(AgentTest, RequestLoan_InsufficientFunds) {

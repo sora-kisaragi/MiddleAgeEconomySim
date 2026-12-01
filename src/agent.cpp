@@ -17,14 +17,14 @@ bool Agent::directTrade(Agent* other, const std::string& item, int quantity, int
     return false;
 }
 
-bool Agent::requestLoan(Agent* lender, int64_t amount, float interest_rate) {
-    if (!canInteractWith(lender) || amount <= 0 || !std::isfinite(interest_rate) || interest_rate < 0) {
-        return false;
-    }
-    if (!lender->transferMoneyTo(this, amount)) return false;
-    std::cout << "Loan granted: " << amount << " coins at "
-              << interest_rate << "% interest" << std::endl;
-    return true;
+bool Agent::requestLoan(Agent*, int64_t, float) {
+    return false; // Floating rates and cash-only loan simulation are retired.
+}
+
+bool Agent::requestLoanBasisPoints(Agent* lender, int64_t amount, std::int64_t rate_basis_points) {
+    if (!canInteractWith(lender) || !runtime_goods || runtime_goods != lender->runtime_goods ||
+        !id || !lender->id) return false;
+    return runtime_goods->originateLoan(*lender->id,*id,amount,rate_basis_points);
 }
 
 bool Agent::provideService(Agent* client, const std::string& service, int64_t cost) {

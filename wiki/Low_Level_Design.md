@@ -1035,3 +1035,35 @@ RuntimeGoodsはtools/toolHistoryの値コピーとoperateToolを公開し、期�
 日末商品監査まで確認する。現在の標準CLIサンプルは道具を生産せず、架空の耐久係数や
 自動装備は追加しない。正式な生産能力/道具使用係数と日次使用スケジュールは#67/#71、
 正式Quote/卸売・小売は#47、簿価の摩耗費計算は#49で結合する。
+
+
+## 2026-12-01 貸付・30日単利の正本（#52）
+
+LoanRecordはLoanId・貸手/借手ActorId・当初/残元本・累積未払利息・整数basis point・
+開始日・期日・最終計上日・Active/Dueを持つ。貸手の債権と借手の債務は同じレコードを
+参照して表示し、AgentやLoanProviderに独立の残高/契約vectorを保持しない。
+貸手はLender、借手は稼働中Person/Businessに限定し、政府貸付・自己貸付を拒否する。
+
+LoanOriginationCommandは貸手現金減・借手現金増・LoanId採番と契約・履歴を同じ候補状態で
+確定する。資金不足・不正参照・負利率・開始日+30上限・満期利息上限・候補生成/公開例外で
+一部だけ成立しない。貸付当日の利息は0、期日は開始日+30。再送は同じLoanIdと保存結果を返し、
+別内容の同CommandIdはIdConflict。
+
+利率rは30日契約全体のbasis point。日数kの累積利息は
+floor(P0*r*min(k,30)/300000)。整数の二進乗算を商と余りに分けて計算し、
+P0*rの積を64bitに直接作らない。正しい結果がINT64_MAX以内なら大きな元本でも扱え、
+結果上限を超える契約は貸付前に拒否する。毎日累積額の前回差だけを計上し、小額の端数を
+毎日独立切捨てしない。30日後は追加利息なし。利息計上で現金は移動しない。
+
+LoanAccrualCommandは貸手の契約全体を一つの候補で更新する。RuntimeGoods.beginDayが
+ゲーム日を進めた直後のphase1で実行し、実simulateDayと同じ日次入口へ接続する。
+同日再計上・再送では利息や履歴を重複しない。飛び日も累積式との差で計算する。
+現行の貸付呼出位置は旧日次のphase6で、正式な資金準備phase2への移動は#55/#71で扱う。
+
+LoanProviderはcontract_rate_basis_points（既定500）でprovideLoanを実行し、activeLoans()は
+正本から返す値コピー。変更可能なactive_loansとfloat base_interest_rate、未実装の借手探索を
+使う旧collectInterestを撤去した。Agent.requestLoan(float)は拒否のみとし、整数の
+requestLoanBasisPointsは同じ共通貸付入口へ接続する。送金だけで借入を装う旧経路はない。
+
+実31日日次fixtureで貸付当日0・31日目満期・小額利息の総額5・現金総額不変を確認する。
+元利返済・延滞・免責・借入停止は#53、永続化は#56、利益/税の結合は後続Issueの範囲。

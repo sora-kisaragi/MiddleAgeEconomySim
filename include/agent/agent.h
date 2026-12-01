@@ -37,6 +37,7 @@ public:
 
     virtual bool directTrade(Agent* other, const std::string& item, int quantity, int64_t price);
     virtual bool requestLoan(Agent* lender, int64_t amount, float interest_rate);
+    bool requestLoanBasisPoints(Agent* lender, int64_t amount, std::int64_t rate_basis_points);
     virtual bool provideService(Agent* client, const std::string& service, int64_t cost);
     
     // Virtual methods for different agent types to override
