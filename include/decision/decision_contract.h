@@ -13,9 +13,6 @@
 
 namespace economy {
 
-struct QuoteTag {};
-using QuoteId = Id<QuoteTag>;
-
 struct PassAction {
     std::string reason;
 };

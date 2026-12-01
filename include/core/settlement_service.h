@@ -2,6 +2,7 @@
 
 #include "core/actor_registry.h"
 #include "market/loan.h"
+#include "market/quote.h"
 
 #include <functional>
 #include <map>
@@ -53,6 +54,20 @@ struct LoanEntry {
     std::optional<LoanState> state_after = std::nullopt;
 };
 
+struct TradeCommand {
+    CommandId command_id;
+    std::string request_hash;
+    std::uint64_t expected_state_version;
+    GameTime time;
+    ActorId actor_id; // buyer
+    std::optional<ActorId> controller_person_id;
+    QuoteId quote_id;
+    std::uint64_t price_version;
+    Quantity quantity;
+    Money max_payment;
+    bool allow_partial = false;
+};
+
 struct CashPayment {
     AccountId account_id;
     Money amount;
@@ -95,6 +110,8 @@ struct ToolEntry {
     Quantity durability_after;
 };
 
+// Retained legacy payload for source compatibility; cash execution rejects it.
+// All paid ownership changes must reference an immutable Quote through TradeCommand.
 struct PaidGoods {
     ActorId seller;
     ProductId product;
@@ -174,7 +191,8 @@ enum class SettlementReason {
     None, IdConflict, InvalidRequest, InvalidTime, StaleState,
     InvalidReference, Unauthorized, InactiveActor, InsufficientFunds,
     AmountOverflow, VersionOverflow, InsufficientGoods, InsufficientLabor,
-    ToolUnavailable, UsedTool, LoanNotDue, BorrowingRestricted
+    ToolUnavailable, UsedTool, LoanNotDue, BorrowingRestricted,
+    ExpiredQuote, StaleQuote, SelfTrade, TradeFlowNotAllowed
 };
 
 struct SettlementResult {
@@ -185,6 +203,7 @@ struct SettlementResult {
     std::uint64_t version_after;
     Money amount;
     std::optional<LoanId> loan_id = std::nullopt;
+    Quantity filled_quantity{0};
 };
 
 // Test-only fault injection at candidate mutation and publication boundaries.
@@ -213,6 +232,16 @@ public:
     SettlementResult execute(const LoanOriginationCommand& command);
     SettlementResult execute(const LoanAccrualCommand& command);
     SettlementResult execute(const LoanRepaymentCommand& command);
+    SettlementResult execute(const TradeCommand& command);
+    // Trusted driver's price publication. Metadata publication does not change
+    // asset stateVersion or consume economic CommandIds; quotes are immutable.
+    Quote publishQuote(ActorId seller, ProductId product, Money unit_price,
+                       std::uint64_t day, std::uint64_t price_version,
+                       TradeChannel channel, std::optional<StoreId> store = {});
+    Quote quote(QuoteId id) const;
+    std::optional<Quote> findQuote(ActorId seller, ProductId product,
+                                   std::uint64_t day, TradeChannel channel) const;
+    std::vector<TradeRecord> trades() const;
     LoanRecord loan(LoanId id) const;
     std::vector<LoanRecord> loans() const;
     std::vector<LoanEntry> loanHistory() const;

@@ -98,37 +98,44 @@ public:
             next_price, 1.0, static_cast<double>(std::numeric_limits<int>::max()))));
     }
 
+    economy::Quote publishQuote(Business& seller, const std::string& product, std::int64_t unit_price,
+                                economy::TradeChannel channel, std::uint64_t price_version) {
+        if(!runtime_goods || seller.runtime_goods!=runtime_goods || !seller.id || seller.product!=product)
+            throw std::invalid_argument("quote seller binding mismatch");
+        listOwner(seller);
+        return runtime_goods->publishOffer(*seller.id,product,unit_price,channel,price_version);
+    }
+    std::optional<economy::SettlementResult> transactOrder(Agent* buyer, Business* seller,
+            const std::string& product, std::int64_t quantity,
+            std::optional<std::int64_t> max_payment={}, bool allow_partial=false) {
+        if(!buyer || !seller || !runtime_goods || product.empty() || seller->product!=product || quantity<=0 ||
+            (max_payment && *max_payment<0) || buyer->runtime_goods!=runtime_goods || seller->runtime_goods!=runtime_goods ||
+            !buyer->id || !seller->id) return {};
+        try {
+            runtime_goods->validateActor(*seller->id,economy::ActorKind::Business);
+            // Registry kinds, rather than raw pointers, determine the channel.
+            const auto owners=ownership_listings.find(product);
+            if(owners==ownership_listings.end() || !owners->second.count(*seller->id)) return {};
+            const auto quote=runtime_goods->ensureOffer(*buyer->id,*seller->id,product,getPrice(product));
+            const auto budget=max_payment.value_or(std::numeric_limits<std::int64_t>::max());
+            const auto desired=std::min(quantity,std::min(buyer->cash(),budget)/quote.unit_price.value());
+            auto& demand=daily_demand[product];
+            if(desired>std::numeric_limits<std::int64_t>::max()-demand) return {};
+            const auto result=runtime_goods->trade(*buyer->id,quote,quantity,budget,allow_partial);
+            if(result.status!=economy::SettlementStatus::Rejected ||
+                result.reason==economy::SettlementReason::InsufficientGoods || result.reason==economy::SettlementReason::UsedTool)
+                demand+=desired;
+            return result;
+        } catch(const std::out_of_range&) { return {}; }
+          catch(const std::invalid_argument&) { return {}; }
+    }
     bool transact(Person* buyer, Business* seller, const std::string& product, int quantity) {
-        if (!buyer || !seller || product.empty() || seller->product != product || quantity <= 0) return false;
-        
-        if (runtime_goods) {
-            if (buyer->runtime_goods != runtime_goods || seller->runtime_goods != runtime_goods ||
-                !buyer->id || !seller->id) return false;
-            try {
-                runtime_goods->validateActor(*buyer->id, economy::ActorKind::Person);
-                runtime_goods->validateActor(*seller->id, economy::ActorKind::Business);
-            } catch (const std::out_of_range&) {
-                return false;
-            } catch (const std::invalid_argument&) {
-                return false;
-            }
-            const auto owners = ownership_listings.find(product);
-            if (owners == ownership_listings.end() || !owners->second.count(*seller->id)) return false;
-            auto quoted = price.find(product);
-            if (quoted == price.end()) return false;
-            const auto cost = static_cast<std::int64_t>(quoted->second) * quantity;
-            if (buyer->cash() < cost || buyer->cash() < 0 || seller->cash() < 0 ||
-                seller->cash() > std::numeric_limits<std::int64_t>::max() - cost) return false;
-            if (daily_demand[product] > std::numeric_limits<std::int64_t>::max() - quantity) return false;
-            if (seller->goodsStock() < quantity) { addDemand(product, quantity); return false; }
-            // All cash checks and map allocations precede goods publication.
-            // Integer assignments below cannot throw; no callbacks run between them.
-            auto& demand = daily_demand[product];
-            if (!runtime_goods->purchase(*buyer->id, *seller->id, product, quantity, cost)) return false;
-            demand += quantity;
-            return true;
-        }
-        return false; // Unbound trades cannot establish goods ownership.
+        if(!buyer || !buyer->id || !runtime_goods) return false;
+        try { runtime_goods->validateActor(*buyer->id,economy::ActorKind::Person); }
+        catch(const std::out_of_range&) { return false; }
+        catch(const std::invalid_argument&) { return false; }
+        const auto result=transactOrder(buyer,seller,product,quantity);
+        return result && result->status==economy::SettlementStatus::Succeeded;
     }
 
     void registerProduct(const std::string& product, int initial_price) {

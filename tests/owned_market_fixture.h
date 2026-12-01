@@ -9,7 +9,7 @@ public:
         std::vector<economy::ActorSpec> specs{{"buyer", "buyer", economy::ActorKind::Person},
             {"government", "government", economy::ActorKind::Government},
             {"lender", "lender", economy::ActorKind::Lender}};
-        for (int i = 0; i < 64; ++i) specs.emplace_back("seller" + std::to_string(i), "seller", economy::ActorKind::Business, "buyer");
+        for (int i = 0; i < 64; ++i) specs.emplace_back("seller" + std::to_string(i), "seller", economy::ActorKind::Business, "buyer", true);
         for (int i = 0; i < 64; ++i) specs.emplace_back("external" + std::to_string(i), "person", economy::ActorKind::Person);
         registry = std::make_shared<economy::ActorRegistry>(economy::ActorRegistry::fromSpecs(specs));
         economy::GoodsSetup setup;

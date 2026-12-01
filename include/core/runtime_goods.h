@@ -53,16 +53,54 @@ public:
             return service_.execute(command).status==economy::SettlementStatus::Succeeded;
         } catch(const std::out_of_range&) { return false; }
     }
+    bool isRetailer(economy::ActorId actor) const {
+        try { return registry_.store(registry_.storeFor(actor)).active; }
+        catch(const std::out_of_range&) { return false; }
+    }
+    economy::TradeChannel channelFor(economy::ActorId buyer, economy::ActorId seller) const {
+        const auto kind=registry_.actor(buyer).kind;
+        if(kind==economy::ActorKind::Person)
+            return isRetailer(seller)?economy::TradeChannel::Retail:economy::TradeChannel::Wholesale;
+        return isRetailer(buyer)?economy::TradeChannel::Wholesale:economy::TradeChannel::ProducerInput;
+    }
+    std::optional<economy::Quote> offerFor(economy::ActorId buyer, economy::ActorId seller,
+                                         const std::string& product) const {
+        return service_.findQuote(seller,products_.at(product),day_,channelFor(buyer,seller));
+    }
+    economy::Quote publishOffer(economy::ActorId seller, const std::string& product,
+                               std::int64_t unit_price, economy::TradeChannel channel,
+                               std::uint64_t price_version) {
+        std::optional<economy::StoreId> store;
+        try { store=registry_.storeFor(seller); } catch(const std::out_of_range&) {}
+        return service_.publishQuote(seller,products_.at(product),economy::Money(unit_price),day_,price_version,channel,store);
+    }
+    economy::Quote ensureOffer(economy::ActorId buyer, economy::ActorId seller,
+                              const std::string& product, std::int64_t reference_price) {
+        if(const auto quote=offerFor(buyer,seller,product)) return *quote;
+        return publishOffer(seller,product,reference_price,channelFor(buyer,seller),day_);
+    }
+    economy::SettlementResult trade(economy::ActorId buyer, const economy::Quote& quote,
+                                     std::int64_t quantity, std::int64_t max_payment, bool allow_partial=false) {
+        const auto& actor=registry_.actor(buyer);
+        const auto controller=actor.kind==economy::ActorKind::Person
+            ? std::optional<economy::ActorId>(buyer):actor.owner_person_id;
+        const economy::TradeCommand command{economy::CommandId(++command_),std::string(64,'a'),
+            service_.stateVersion(),economy::GameTime(day_,6,++sequence_),buyer,controller,
+            quote.id,quote.price_version,economy::Quantity(quantity),economy::Money(max_payment),allow_partial};
+        const auto result=service_.execute(command);
+        last_trade_result_=result;
+        return result;
+    }
+    // Retained adapter: callers must use an already published immutable quote.
+    // cost is a payment ceiling, never permission to set the seller's price.
     bool purchase(economy::ActorId buyer, economy::ActorId seller, const std::string& product,
                   std::int64_t quantity, std::int64_t cost) {
-        if (quantity <= 0 || cost <= 0) return false;
-        const economy::CashTransferCommand command{economy::CommandId(++command_),
-            std::string(64, 'a'), service_.stateVersion(), economy::GameTime(day_, 6, ++sequence_),
-            buyer, buyer, registry_.accountFor(buyer).id,
-            {{registry_.accountFor(seller).id, economy::Money(cost)}},
-            economy::PaidGoods{seller, products_.at(product), economy::Quantity(quantity)}};
-        return service_.execute(command).status == economy::SettlementStatus::Succeeded;
+        if(quantity<=0 || cost<=0) return false;
+        const auto quote=offerFor(buyer,seller,product);
+        return quote && trade(buyer,*quote,quantity,cost).status==economy::SettlementStatus::Succeeded;
     }
+    std::optional<economy::SettlementResult> lastTradeResult() const { return last_trade_result_; }
+    std::vector<economy::TradeRecord> trades() const { return service_.trades(); }
     bool isActiveBusiness(economy::ActorId actor) const {
         const auto& record = registry_.actor(actor);
         return record.active && record.kind == economy::ActorKind::Business;
@@ -197,5 +235,6 @@ private:
     economy::SettlementService service_;
     const std::map<std::pair<economy::ActorId, economy::ProductId>, economy::Quantity> opening_;
     economy::Money initial_cash_{0};
+    std::optional<economy::SettlementResult> last_trade_result_;
     std::uint64_t day_ = 0, sequence_ = 0, command_ = 0;
 };

@@ -6,6 +6,7 @@
 #include <utility>
 #include <variant>
 #include <type_traits>
+#include <tuple>
 
 namespace economy {
 namespace {
@@ -68,6 +69,13 @@ bool sameRequest(const LoanRepaymentCommand& lhs, const LoanRepaymentCommand& rh
         lhs.time == rhs.time && lhs.actor_id == rhs.actor_id && lhs.controller_person_id == rhs.controller_person_id;
 }
 
+bool sameRequest(const TradeCommand& lhs, const TradeCommand& rhs) {
+    return lhs.request_hash == rhs.request_hash && lhs.expected_state_version == rhs.expected_state_version &&
+        lhs.time == rhs.time && lhs.actor_id == rhs.actor_id && lhs.controller_person_id == rhs.controller_person_id &&
+        lhs.quote_id == rhs.quote_id && lhs.price_version == rhs.price_version && lhs.quantity == rhs.quantity &&
+        lhs.max_payment == rhs.max_payment && lhs.allow_partial == rhs.allow_partial;
+}
+
 bool validRequestHash(const std::string& hash) {
     return hash.size() == 64 && std::all_of(hash.begin(), hash.end(), [](char c) {
         return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
@@ -92,7 +100,7 @@ struct ExecutionGuard {
 
 struct SettlementService::State {
     struct Record {
-        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand> command;
+        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand> command;
         SettlementResult result;
     };
     std::map<AccountId, Money> cash;
@@ -105,6 +113,10 @@ struct SettlementService::State {
     std::map<LoanId, LoanRecord> loans;
     std::vector<LoanEntry> loan_history;
     std::uint64_t next_loan = 1;
+    std::map<QuoteId, Quote> quotes;
+    std::map<std::tuple<std::uint64_t,ActorId,ProductId,TradeChannel>,QuoteId> quote_keys;
+    std::vector<TradeRecord> trades;
+    std::uint64_t next_quote = 1, next_trade = 1;
     Money initial_total{0};
     std::uint64_t version = 0;
     std::optional<GameTime> last_time;
@@ -241,6 +253,48 @@ SettlementResult SettlementService::execute(const ToolCommand& command) { return
 SettlementResult SettlementService::execute(const LoanOriginationCommand& command) { return executeCommand(command); }
 SettlementResult SettlementService::execute(const LoanAccrualCommand& command) { return executeCommand(command); }
 SettlementResult SettlementService::execute(const LoanRepaymentCommand& command) { return executeCommand(command); }
+SettlementResult SettlementService::execute(const TradeCommand& command) { return executeCommand(command); }
+Quote SettlementService::quote(QuoteId id) const { return state_->quotes.at(id); }
+std::optional<Quote> SettlementService::findQuote(ActorId seller, ProductId product,
+                                                std::uint64_t day, TradeChannel channel) const {
+    const auto it=state_->quote_keys.find({day,seller,product,channel});
+    return it==state_->quote_keys.end()?std::nullopt:std::optional<Quote>(state_->quotes.at(it->second));
+}
+std::vector<TradeRecord> SettlementService::trades() const { return state_->trades; }
+Quote SettlementService::publishQuote(ActorId seller, ProductId product, Money unit_price,
+                                      std::uint64_t day, std::uint64_t price_version,
+                                      TradeChannel channel, std::optional<StoreId> store) {
+    const ExecutionGuard guard(executing_);
+    const auto max=static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+    if (!day || day>max || !price_version || price_version>max || !unit_price.value() ||
+        !goods_setup_.products.count(product)) throw std::invalid_argument("invalid quote price, product or version");
+    const auto& actor=registry_.actor(seller);
+    if (!actor.active || actor.kind!=ActorKind::Business || !actor.owner_person_id ||
+        !registry_.actor(*actor.owner_person_id).active) throw std::invalid_argument("quote needs active business");
+    std::optional<StoreId> registered;
+    try { registered=registry_.storeFor(seller); } catch(const std::out_of_range&) {}
+    if (store!=registered) throw std::invalid_argument("quote store must match registered seller");
+    if (store && (!registry_.store(*store).active || registry_.store(*store).operator_business_id!=seller))
+        throw std::invalid_argument("quote store inactive or unrelated");
+    switch(channel) {
+    case TradeChannel::Retail: if(!store) throw std::invalid_argument("retail quote needs store"); break;
+    case TradeChannel::Wholesale: if(store) throw std::invalid_argument("wholesale quote needs producer"); break;
+    case TradeChannel::ProducerInput: break;
+    default: throw std::invalid_argument("unknown trade channel");
+    }
+    if (const auto previous=findQuote(seller,product,day,channel)) {
+        if (!(previous->unit_price==unit_price) || previous->price_version!=price_version || previous->store!=store)
+            throw std::invalid_argument("published intraday quote is immutable");
+        return *previous;
+    }
+    if(state_->next_quote>max) throw std::overflow_error("quote IDs exhausted");
+    auto candidate=std::make_unique<State>(*state_);
+    Quote result{QuoteId(candidate->next_quote++),seller,product,unit_price,day,price_version,channel,store};
+    candidate->quotes.emplace(result.id,result);
+    candidate->quote_keys.emplace(std::make_tuple(day,seller,product,channel),result.id);
+    state_.swap(candidate);
+    return result;
+}
 LoanRecord SettlementService::loan(LoanId id) const { return state_->loans.at(id); }
 std::vector<LoanRecord> SettlementService::loans() const {
     std::vector<LoanRecord> result;
@@ -324,7 +378,8 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             } else if constexpr (std::is_same_v<Command, LoanOriginationCommand> ||
                                  std::is_same_v<Command, LoanAccrualCommand>) {
                 if (actor.kind != ActorKind::Lender) return SettlementReason::Unauthorized;
-            } else if constexpr (std::is_same_v<Command, LoanRepaymentCommand>) {
+            } else if constexpr (std::is_same_v<Command, LoanRepaymentCommand> ||
+                                 std::is_same_v<Command, TradeCommand>) {
                 if (actor.kind != ActorKind::Person && actor.kind != ActorKind::Business)
                     return SettlementReason::Unauthorized;
             } else if constexpr (std::is_same_v<Command, GoodsFlowCommand>) {
@@ -356,6 +411,8 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
 
     Money total(0);
     std::optional<LoanId> loan_id;
+    Quantity filled_quantity(0);
+    auto status = SettlementStatus::Succeeded;
     auto candidate = std::make_unique<State>(*state_);
     const auto recordGoods = [&](ActorId actor, ProductId product,
                                  GoodsEntryKind kind, Quantity quantity) {
@@ -423,7 +480,73 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             LoanEntryKind::InterestAccrued,loan.principal,delta});
         return SettlementReason::None;
     };
-    if constexpr (std::is_same_v<Command, LoanOriginationCommand>) {
+    if constexpr (std::is_same_v<Command, TradeCommand>) {
+        if (!command.quantity.value()) return reject(SettlementReason::InvalidRequest);
+        const auto found=state_->quotes.find(command.quote_id);
+        if(found==state_->quotes.end()) return reject(SettlementReason::InvalidReference);
+        const auto& quote=found->second;
+        if(quote.day!=command.time.day) return reject(SettlementReason::ExpiredQuote);
+        if(quote.price_version!=command.price_version) return reject(SettlementReason::StaleQuote);
+        if(quote.seller==command.actor_id) return reject(SettlementReason::SelfTrade);
+        bool buyer_merchant=false;
+        try { registry_.storeFor(command.actor_id); buyer_merchant=true; } catch(const std::out_of_range&) {}
+        const auto buyer_kind=registry_.actor(command.actor_id).kind;
+        if ((quote.channel==TradeChannel::Retail && buyer_kind!=ActorKind::Person) ||
+            (quote.channel==TradeChannel::Wholesale && (buyer_kind!=ActorKind::Business || !buyer_merchant)) ||
+            (quote.channel==TradeChannel::ProducerInput && (buyer_kind!=ActorKind::Business || buyer_merchant)))
+            return reject(SettlementReason::TradeFlowNotAllowed);
+        if(!registry_.actor(quote.seller).active) return reject(SettlementReason::InactiveActor);
+        if(quote.store && !registry_.store(*quote.store).active) return reject(SettlementReason::InactiveActor);
+        try { quote.unit_price.multiply(command.quantity.value()); }
+        catch(const std::overflow_error&) { return reject(SettlementReason::AmountOverflow); }
+        const auto source=registry_.accountFor(command.actor_id).id;
+        const auto destination=registry_.accountFor(quote.seller).id;
+        const auto affordable=std::min(candidate->balance(source).value(),command.max_payment.value())/quote.unit_price.value();
+        const auto owned=goodsBalance(quote.seller,quote.product);
+        std::int64_t available=owned.value();
+        const bool is_tool=goods_setup_.tool_products.count(quote.product);
+        if(is_tool) {
+            available=0;
+            for(const auto& row:candidate->tools) if(row.second.owner==quote.seller && row.second.product==quote.product &&
+                row.second.state==ToolState::Stored && row.second.remaining_durability==row.second.initial_durability)
+                available=checkedAdd(available,1);
+        }
+        if (!command.allow_partial) {
+            if(affordable<command.quantity.value()) return reject(SettlementReason::InsufficientFunds);
+            if(available<command.quantity.value()) return reject(is_tool && owned.value()>=command.quantity.value()
+                ? SettlementReason::UsedTool:SettlementReason::InsufficientGoods);
+        }
+        const auto quantity=std::min({command.quantity.value(),affordable,available});
+        if(!quantity) return reject(affordable==0?SettlementReason::InsufficientFunds:
+            is_tool && owned.value()?SettlementReason::UsedTool:SettlementReason::InsufficientGoods);
+        filled_quantity=Quantity(quantity);
+        total=quote.unit_price.multiply(quantity);
+        std::vector<ToolId> ids;
+        if(is_tool) {
+            const auto begin=candidate->tool_history.size();
+            const auto reason=transferTools(quote.seller,command.actor_id,quote.product,filled_quantity,total);
+            if(reason!=SettlementReason::None) return reject(reason);
+            for(std::size_t i=begin;i<candidate->tool_history.size();++i) ids.push_back(candidate->tool_history[i].tool_id);
+        } else {
+            try {
+                candidate->goods.insert_or_assign({quote.seller,quote.product},owned.subtract(filled_quantity));
+                candidate->goods.insert_or_assign({command.actor_id,quote.product},
+                    goodsBalance(command.actor_id,quote.product).add(filled_quantity));
+            } catch(const std::overflow_error&) { return reject(SettlementReason::AmountOverflow); }
+        }
+        recordGoods(quote.seller,quote.product,GoodsEntryKind::Delivery,filled_quantity);
+        recordGoods(command.actor_id,quote.product,GoodsEntryKind::Receipt,filled_quantity);
+        probe(SettlementStage::AfterInput);
+        candidate->cash.insert_or_assign(source,candidate->balance(source).subtract(total));
+        probe(SettlementStage::AfterDebit);
+        candidate->cash.insert_or_assign(destination,candidate->balance(destination).add(total));
+        probe(SettlementStage::AfterCredit);
+        if(candidate->next_trade>static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
+            return reject(SettlementReason::AmountOverflow);
+        candidate->trades.push_back({EventId(candidate->next_trade++),command.command_id,command.time,quote.id,
+            command.actor_id,quote.seller,quote.product,filled_quantity,quote.unit_price,total,std::move(ids)});
+        if(quantity<command.quantity.value()) status=SettlementStatus::PartiallySucceeded;
+    } else if constexpr (std::is_same_v<Command, LoanOriginationCommand>) {
         if (command.principal.value() == 0 || command.rate_basis_points < 0 || command.grace_days < 0 || command.borrower == command.actor_id)
             return reject(SettlementReason::InvalidRequest);
         AccountId lender_account = registry_.accountFor(command.actor_id).id;
@@ -666,7 +789,7 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             probe(SettlementStage::AfterOutput);
         }
     } else {
-        if (command.payments.empty()) return reject(SettlementReason::InvalidRequest);
+        if (command.goods || command.payments.empty()) return reject(SettlementReason::InvalidRequest);
         for (const auto& payment : command.payments) {
             if (payment.amount.value() == 0 || payment.account_id == command.source_account) {
                 return reject(SettlementReason::InvalidRequest);
@@ -681,32 +804,6 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             return reject(SettlementReason::InsufficientFunds);
         }
 
-        if (command.goods) {
-            const auto& goods = *command.goods;
-            if (goods.quantity.value() == 0 || goods.seller == command.actor_id ||
-                command.payments.size() != 1 || !goods_setup_.products.count(goods.product))
-                return reject(SettlementReason::InvalidRequest);
-            try {
-                if (!registry_.actor(goods.seller).active ||
-                    registry_.actor(goods.seller).kind != ActorKind::Business ||
-                    registry_.actor(command.actor_id).kind != ActorKind::Person ||
-                    registry_.accountFor(goods.seller).id != command.payments[0].account_id)
-                    return reject(SettlementReason::Unauthorized);
-            } catch (const std::out_of_range&) { return reject(SettlementReason::InvalidReference); }
-            const auto owned = goodsBalance(goods.seller, goods.product);
-            if (owned.value() < goods.quantity.value()) return reject(SettlementReason::InsufficientGoods);
-            if (goods_setup_.tool_products.count(goods.product)) {
-                const auto reason = transferTools(goods.seller, command.actor_id, goods.product, goods.quantity, total);
-                if (reason != SettlementReason::None) return reject(reason);
-            } else try {
-                candidate->goods.insert_or_assign({goods.seller, goods.product}, owned.subtract(goods.quantity));
-                candidate->goods.insert_or_assign({command.actor_id, goods.product},
-                    goodsBalance(command.actor_id, goods.product).add(goods.quantity));
-            } catch (const std::overflow_error&) { return reject(SettlementReason::AmountOverflow); }
-            recordGoods(goods.seller, goods.product, GoodsEntryKind::Delivery, goods.quantity);
-            recordGoods(command.actor_id, goods.product, GoodsEntryKind::Receipt, goods.quantity);
-            probe(SettlementStage::AfterInput);
-        }
         candidate->cash.insert_or_assign(command.source_account,
             candidate->balance(command.source_account).subtract(total));
         probe(SettlementStage::AfterDebit);
@@ -735,8 +832,8 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
     }
     ++candidate->version;
     candidate->last_time.emplace(command.time);
-    const SettlementResult result{command.command_id, SettlementStatus::Succeeded,
-        SettlementReason::None, state_->version, candidate->version, total, loan_id};
+    const SettlementResult result{command.command_id, status,
+        SettlementReason::None, state_->version, candidate->version, total, loan_id, filled_quantity};
     return publish(std::move(candidate), result);
 }
 

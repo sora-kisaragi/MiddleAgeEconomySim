@@ -4,7 +4,7 @@
 TEST(RuntimeGoodsTest, ActualDailyPathOwnsGoodsAndListingsAreOnlyReferences) {
     auto registry = economy::ActorRegistry::fromSpecs({
         {"person", "person", economy::ActorKind::Person},
-        {"farm", "farm", economy::ActorKind::Business, "person"},
+        {"farm", "farm", economy::ActorKind::Business, "person", true},
         {"government", "government", economy::ActorKind::Government},
         {"lender", "lender", economy::ActorKind::Lender}});
     const auto person = registry.actorByKey("person").id;
@@ -56,13 +56,19 @@ TEST(RuntimeGoodsTest, ActualDailyPathOwnsGoodsAndListingsAreOnlyReferences) {
     EXPECT_FALSE(market.sell("小麦", 100, 5));
     EXPECT_THROW(market.buy("小麦", 1), std::logic_error);
     EXPECT_THROW(business.setStock(20), std::logic_error);
-    EXPECT_FALSE(people[0].directTrade(&business, "小麦", 1, 5));
+    const auto cash_before=people[0].cash();
+    const auto seller_before=business.cash();
+    EXPECT_TRUE(people[0].directTrade(&business, "小麦", 1, 5));
+    EXPECT_EQ(goods->balance(person,"小麦"),1);
+    EXPECT_LT(people[0].cash(),cash_before);
+    EXPECT_EQ(cash_before-people[0].cash(),business.cash()-seller_before);
+    EXPECT_TRUE(goods->audit());
 }
 
 TEST(RuntimeGoodsTest, ProcessingAndFailedPurchasePreserveOwnerBalancesAndCash) {
     auto registry = economy::ActorRegistry::fromSpecs({
         {"owner", "owner", economy::ActorKind::Person},
-        {"mill", "mill", economy::ActorKind::Business, "owner"},
+        {"mill", "mill", economy::ActorKind::Business, "owner", true},
         {"government", "government", economy::ActorKind::Government},
         {"lender", "lender", economy::ActorKind::Lender}});
     const auto owner = registry.actorByKey("owner").id;
@@ -132,7 +138,7 @@ TEST(RuntimeGoodsTest, RetiredUnboundExecutionCannotMutateGoodsOrCash) {
 TEST(RuntimeGoodsTest, RecipientOverflowRollsBackMarketCashAndBothOwners) {
     auto registry=std::make_shared<economy::ActorRegistry>(economy::ActorRegistry::fromSpecs({
         {"buyer","buyer",economy::ActorKind::Person},
-        {"seller","seller",economy::ActorKind::Business,"buyer"},
+        {"seller","seller",economy::ActorKind::Business,"buyer",true},
         {"government","government",economy::ActorKind::Government},
         {"lender","lender",economy::ActorKind::Lender}}));
     const auto buyerId=registry->actorByKey("buyer").id;
@@ -158,7 +164,7 @@ TEST(RuntimeGoodsTest, RecipientOverflowRollsBackMarketCashAndBothOwners) {
 TEST(RuntimeGoodsTest, InvalidNameBindingsCannotAliasOwnedProducts) {
     auto registry=std::make_shared<economy::ActorRegistry>(economy::ActorRegistry::fromSpecs({
         {"buyer","buyer",economy::ActorKind::Person},
-        {"seller","seller",economy::ActorKind::Business,"buyer"},
+        {"seller","seller",economy::ActorKind::Business,"buyer",true},
         {"government","government",economy::ActorKind::Government},
         {"lender","lender",economy::ActorKind::Lender}}));
     economy::GoodsSetup setup;
@@ -177,7 +183,7 @@ TEST(RuntimeGoodsTest, InvalidNameBindingsCannotAliasOwnedProducts) {
 TEST(RuntimeGoodsTest, BoundMarketValidatesInvalidInputsWithoutFixturePrechecks) {
     auto registry=std::make_shared<economy::ActorRegistry>(economy::ActorRegistry::fromSpecs({
         {"buyer","buyer",economy::ActorKind::Person},
-        {"seller","seller",economy::ActorKind::Business,"buyer"},
+        {"seller","seller",economy::ActorKind::Business,"buyer",true},
         {"government","government",economy::ActorKind::Government},
         {"lender","lender",economy::ActorKind::Lender}}));
     const auto buyerId=registry->actorByKey("buyer").id;

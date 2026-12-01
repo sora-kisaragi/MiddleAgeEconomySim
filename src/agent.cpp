@@ -12,9 +12,14 @@ bool Agent::transferMoneyTo(Agent* recipient, int64_t amount) {
 }
 
 bool Agent::directTrade(Agent* other, const std::string& item, int quantity, int64_t price) {
-    (void)other; (void)item; (void)quantity; (void)price;
-    // The old operation moved cash without establishing goods ownership.
-    return false;
+    if(!other || other==this || !runtime_goods || runtime_goods!=other->runtime_goods || !id || !other->id ||
+        quantity<=0 || price<=0 || item.empty()) return false;
+    try {
+        const auto ceiling=economy::checkedMultiply(price,quantity);
+        return runtime_goods->purchase(*id,*other->id,item,quantity,ceiling);
+    } catch(const std::out_of_range&) { return false; }
+      catch(const std::invalid_argument&) { return false; }
+      catch(const std::overflow_error&) { return false; }
 }
 
 bool Agent::requestLoan(Agent*, int64_t, float) {

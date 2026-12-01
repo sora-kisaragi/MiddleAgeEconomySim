@@ -92,14 +92,14 @@ int main(int argc, char* argv[]) {
     // Resolve sample actors through the registry so the runtime model keeps
     // the same typed identity assigned by the deterministic registry.
     std::vector<economy::ActorSpec> actor_specs = {
-        {"business:farm", "農場", economy::ActorKind::Business, "person:farmer"},
+        {"business:farm", "農場直売店", economy::ActorKind::Business, "person:farmer", true},
         {"institution:government", "政府", economy::ActorKind::Government},
         {"institution:lender", "金貸", economy::ActorKind::Lender},
         {"person:farmer", "農夫", economy::ActorKind::Person},
         {"person:merchant", "商人", economy::ActorKind::Person}};
     if (options.scenario == "demo") {
         actor_specs.emplace_back("business:bakery", "パン工房", economy::ActorKind::Business,
-                                 "person:merchant");
+                                 "person:merchant", true);
     }
     const auto actor_registry = economy::ActorRegistry::fromSpecs(actor_specs);
     if (!options.timeline_path.empty()) {
