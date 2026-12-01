@@ -19,6 +19,7 @@ protected:
     GoodsSetup setup() const {
         GoodsSetup s;
         s.products = {tool_product, wood};
+        s.food_units.emplace(wood,Quantity(1));
         s.tool_products.emplace(tool_product, ToolDefinition{Quantity(3)});
         s.tools.push_back({ToolId(7), shop, tool_product,Quantity(3),Quantity(3),Money(11)});
         s.balances.emplace(std::make_pair(shop,wood),Quantity(4));

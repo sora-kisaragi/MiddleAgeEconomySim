@@ -24,6 +24,7 @@ protected:
     void SetUp() override {
         GoodsSetup setup;
         setup.products.insert(wheat);
+        setup.food_units.emplace(wheat,Quantity(1));
         setup.balances.emplace(std::make_pair(owner, wheat), Quantity(2));
         setup.balances.emplace(std::make_pair(shop, wheat), Quantity(5));
         goods = std::make_shared<RuntimeGoods>(registry, setup,
@@ -65,14 +66,14 @@ TEST_F(RegistryRuntimeTest, P17B4StoreKeepsSeparateCashAndGoodsThroughActualDay)
     EXPECT_EQ(registry.accountFor(shop).owner_actor_id, shop);
     EXPECT_NE(registry.accountFor(owner).id, registry.accountFor(shop).id);
     ASSERT_TRUE(run());
-    EXPECT_EQ(people[0].cash(), 95); EXPECT_EQ(businesses[0].cash(), 205);
-    // Household receives one then consumes one. The store only displays B4 stock.
-    EXPECT_EQ(goods->balance(owner, "小麦"), 2);
-    EXPECT_EQ(goods->balance(shop, "小麦"), 4);
-    EXPECT_EQ(market.getStock("小麦"), 4);
+    EXPECT_EQ(people[0].cash(), 100); EXPECT_EQ(businesses[0].cash(), 200);
+    // Held food already meets today's need: consume one without buying another.
+    EXPECT_EQ(goods->balance(owner, "小麦"), 1);
+    EXPECT_EQ(goods->balance(shop, "小麦"), 5);
+    EXPECT_EQ(market.getStock("小麦"), 5);
     EXPECT_TRUE(goods->audit());
     EXPECT_EQ(registry.population(), 1U);
-    const auto history = goods->history(); ASSERT_EQ(history.size(), 3U);
+    const auto history = goods->history(); ASSERT_EQ(history.size(), 1U);
     registry.closeBusiness(shop);
     const auto added = registry.addBusiness("business:b5", "B5", owner, true);
     EXPECT_EQ(registry.population(), 1U);
@@ -81,7 +82,7 @@ TEST_F(RegistryRuntimeTest, P17B4StoreKeepsSeparateCashAndGoodsThroughActualDay)
     EXPECT_FALSE(registry.actor(shop).active);
     EXPECT_FALSE(registry.store(store).active);
     EXPECT_EQ(registry.accountFor(shop).owner_actor_id, shop);
-    EXPECT_EQ(goods->balance(shop, "小麦"), 4);
+    EXPECT_EQ(goods->balance(shop, "小麦"), 5);
 }
 
 TEST_F(RegistryRuntimeTest, DuplicateHouseholdRejectedBeforeAnyMutation) {

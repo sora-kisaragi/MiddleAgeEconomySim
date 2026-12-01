@@ -166,3 +166,18 @@ ProducerInputへ含め、家計から生産者への直接購入は許可しま�
 Agent.directTradeは既存Quoteと単価上限だけを使い、独自の売手価格を作りません。
 旧PaidGoods付きCashTransferCommandは拒否します。新規経路の例はquoted_trade_test.cpp、
 旧APIからの移行例はpaid_goods_test.cpp/tool_lifecycle_test.cppを参照してください。
+
+
+## 購入意思と注文API（#48）
+
+FoodIntentCommand（Person・共通食料換算）またはProductIntentCommand（Person/Business・商品数量）で
+当日の必要量/予算/物理上限を一度だけ固定してください。食料はGoodsSetup.food_unitsに正の整数換算を設定します。
+同じ日/主体/用途の必要量を店舗ごとに作り直すことは拒否されます。食料商品をPersonの商品用途にして迂回できません。
+PurchaseOrderCommandは観測Intent版とQuote版を指定し、再探索時は最新の残必要量/予算/版を読み直します。
+API例はpurchase_intent_test.cpp。GatewayのsubmitOrderも同じ入口を使います。
+
+RuntimeGoods.openFoodIntent/openProductIntent、Market.placeOrder/transactOrder/cancelOrderが実処理へ接続済みです。
+既存のtransact/Agent.directTradeも、該当Intentがある場合は同じ制限を使います。現物は不可分単位を丸ごと移し、
+充足だけを残必要量で上限処理します。取消は未成立残量だけで、成立済み代金は返しません。
+新しい独自driverではfood_unitsを指定し、初期値のPerson.inventoryを実行時残高として使わないでください。
+実simulateDayは手持ち食料を控除して同じ食料Intentで小麦/パンを探索し、1食の現物消費へ接続します。

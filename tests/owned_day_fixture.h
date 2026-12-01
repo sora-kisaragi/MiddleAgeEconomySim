@@ -32,6 +32,8 @@ inline bool runOwnedDay(std::vector<Person>& people, std::vector<Business>& busi
             auto products=economy::assignStableIds<economy::ProductTag>(names);
             economy::GoodsSetup setup;
             for(const auto& row:products) setup.products.insert(row.second);
+            setup.food_units.emplace(products.at("小麦"),economy::Quantity(1));
+            if(products.count("パン")) setup.food_units.emplace(products.at("パン"),economy::Quantity(2));
             for(std::size_t i=0;i<businesses.size();++i) setup.balances.emplace(
                 std::make_pair(registry->actorByKey("business"+std::to_string(i)).id,products.at(businesses[i].product)),economy::Quantity(businesses[i].stock));
             for(std::size_t i=0;i<people.size();++i) for(const auto& item:people[i].inventory) {

@@ -76,6 +76,27 @@ bool sameRequest(const TradeCommand& lhs, const TradeCommand& rhs) {
         lhs.max_payment == rhs.max_payment && lhs.allow_partial == rhs.allow_partial;
 }
 
+bool sameRequest(const FoodIntentCommand& a,const FoodIntentCommand& b) {
+    return a.request_hash==b.request_hash && a.expected_state_version==b.expected_state_version && a.time==b.time &&
+        a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id && a.target_need==b.target_need &&
+        a.budget==b.budget && a.max_units==b.max_units;
+}
+bool sameRequest(const ProductIntentCommand& a,const ProductIntentCommand& b) {
+    return a.request_hash==b.request_hash && a.expected_state_version==b.expected_state_version && a.time==b.time &&
+        a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id && a.target_need==b.target_need &&
+        a.budget==b.budget && a.max_units==b.max_units && a.product==b.product;
+}
+bool sameRequest(const PurchaseOrderCommand& a,const PurchaseOrderCommand& b) {
+    return a.request_hash==b.request_hash && a.expected_state_version==b.expected_state_version && a.time==b.time &&
+        a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id && a.quote_id==b.quote_id &&
+        a.price_version==b.price_version && a.quantity==b.quantity && a.max_payment==b.max_payment &&
+        a.allow_partial==b.allow_partial && a.intent_id==b.intent_id && a.intent_version==b.intent_version;
+}
+bool sameRequest(const CancelPurchaseOrderCommand& a,const CancelPurchaseOrderCommand& b) {
+    return a.request_hash==b.request_hash && a.expected_state_version==b.expected_state_version && a.time==b.time &&
+        a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id && a.order_id==b.order_id;
+}
+
 bool validRequestHash(const std::string& hash) {
     return hash.size() == 64 && std::all_of(hash.begin(), hash.end(), [](char c) {
         return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
@@ -100,7 +121,7 @@ struct ExecutionGuard {
 
 struct SettlementService::State {
     struct Record {
-        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand> command;
+        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand> command;
         SettlementResult result;
     };
     std::map<AccountId, Money> cash;
@@ -117,6 +138,83 @@ struct SettlementService::State {
     std::map<std::tuple<std::uint64_t,ActorId,ProductId,TradeChannel>,QuoteId> quote_keys;
     std::vector<TradeRecord> trades;
     std::uint64_t next_quote = 1, next_trade = 1;
+    std::map<IntentId,PurchaseIntent> intents;
+    std::map<std::tuple<std::uint64_t,ActorId,std::optional<ProductId>>,IntentId> intent_keys;
+    std::map<OrderId,PurchaseOrder> orders;
+    std::vector<PurchaseOrderHistoryEntry> order_history;
+    std::uint64_t next_intent=1,next_order=1;
+
+    static std::optional<Quantity> unitValue(const PurchaseIntent& intent,ProductId product,const GoodsSetup& setup) {
+        if(intent.target_product) return *intent.target_product==product?std::optional<Quantity>(Quantity(1)):std::nullopt;
+        const auto found=setup.food_units.find(product);
+        return found==setup.food_units.end()?std::nullopt:std::optional<Quantity>(found->second);
+    }
+    Quantity demand(ProductId product,std::uint64_t day) const {
+        Quantity result(0);
+        for(const auto& row:intents) {
+            const auto& intent=row.second;if(intent.day!=day)continue;
+            const auto bought=intent.purchases.find(product);
+            if(bought!=intent.purchases.end()) result=result.add(bought->second);
+            if(intent.current_plan) {
+                const auto& order=orders.at(*intent.current_plan);
+                if(quotes.at(order.quote_id).product==product) result=result.add(order.planned_quantity);
+            }
+        }
+        return result;
+    }
+    void recordOrder(const PurchaseOrderCommand& command,SettlementResult& result,
+                     const ActorRegistry& registry,const GoodsSetup& setup) {
+        const auto found=intents.find(command.intent_id);
+        if(found==intents.end() || found->second.actor!=command.actor_id) return;
+        auto& intent=found->second;
+        const auto quote=quotes.find(command.quote_id);
+        if(next_order>static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
+            throw std::overflow_error("order IDs exhausted");
+        const auto id=OrderId(next_order++);
+        const bool successful=result.status!=SettlementStatus::Rejected;
+        const bool economic_rejection=result.reason==SettlementReason::InsufficientFunds ||
+            result.reason==SettlementReason::InsufficientGoods || result.reason==SettlementReason::UsedTool;
+        const bool plan=(successful || economic_rejection) && quote!=quotes.end() &&
+            intent.day==command.time.day && intent.revision==command.intent_version &&
+            unitValue(intent,quote->second.product,setup).has_value();
+        Quantity planned(0);
+        if(plan) {
+            if(intent.current_plan) {
+                auto& previous=orders.at(*intent.current_plan);
+                previous.state=PurchaseOrderState::Replaced;previous.planned_quantity=Quantity(0);
+                order_history.push_back({{command.command_id,command.time,intent.id,previous.id,
+                    PurchaseOrderState::Replaced,intent.revision,previous.unfilled_quantity,Money(0)},SettlementReason::None});
+            }
+            if(successful) {
+                const auto factor=*unitValue(intent,quote->second.product,setup);
+                intent.fulfilled=intent.fulfilled.add(cappedFoodCredit(result.filled_quantity,factor,intent.remainingNeed()));
+                intent.purchased_units=intent.purchased_units.add(result.filled_quantity);
+                intent.spent=intent.spent.add(result.amount);
+                const auto it=intent.purchases.find(quote->second.product);
+                const auto before=it==intent.purchases.end()?Quantity(0):it->second;
+                intent.purchases.insert_or_assign(quote->second.product,before.add(result.filled_quantity));
+            }
+            if(intent.revision==static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
+                throw std::overflow_error("intent revision exhausted");
+            ++intent.revision;
+            const auto remaining=command.quantity.subtract(result.filled_quantity);
+            const auto affordable=std::min({command.max_payment.subtract(result.amount).value(),intent.remainingBudget().value(),
+                balance(registry.accountFor(intent.actor).id).value()})/quote->second.unit_price.value();
+            planned=Quantity(std::min({remaining.value(),intent.remainingUnits().value(),affordable,
+                foodQuantityCeiling(intent.remainingNeed(),*unitValue(intent,quote->second.product,setup))}));
+            intent.current_plan=planned.value()?std::optional<OrderId>(id):std::nullopt;
+        }
+        const auto status=successful?(result.status==SettlementStatus::PartiallySucceeded
+            ?PurchaseOrderState::PartiallyFilled:PurchaseOrderState::Filled):PurchaseOrderState::Rejected;
+        orders.emplace(id,PurchaseOrder{id,intent.id,command.quote_id,command.quantity,result.filled_quantity,
+            command.quantity.subtract(result.filled_quantity),planned,Quantity(0),result.amount,status});
+        order_history.push_back({{command.command_id,command.time,intent.id,id,status,intent.revision,
+            result.filled_quantity,result.amount},result.reason});
+        result.intent_id=intent.id;result.order_id=id;result.intent_version=intent.revision;
+        if(successful && !trades.empty()) { trades.back().intent_id=intent.id;trades.back().order_id=id; }
+        // Observation counters must also fit before the asset candidate is published.
+        if(quote!=quotes.end()) demand(quote->second.product,command.time.day);
+    }
     Money initial_total{0};
     std::uint64_t version = 0;
     std::optional<GameTime> last_time;
@@ -162,6 +260,10 @@ SettlementService::SettlementService(const ActorRegistry& registry,
         if (!goods_setup_.products.count(entry.first.second)) {
             throw std::invalid_argument("unknown opening product");
         }
+    }
+    for(const auto& food:goods_setup_.food_units) {
+        if(!goods_setup_.products.count(food.first) || !food.second.value() || goods_setup_.tool_products.count(food.first))
+            throw std::invalid_argument("food conversion needs catalog product and positive units");
     }
     for (const auto& entry : goods_setup_.labor) {
         if (registry_.actor(entry.first).kind != ActorKind::Business) {
@@ -295,6 +397,34 @@ Quote SettlementService::publishQuote(ActorId seller, ProductId product, Money u
     state_.swap(candidate);
     return result;
 }
+SettlementResult SettlementService::execute(const FoodIntentCommand& c) { return executeCommand(c); }
+SettlementResult SettlementService::execute(const ProductIntentCommand& c) { return executeCommand(c); }
+SettlementResult SettlementService::execute(const PurchaseOrderCommand& c) { return executeCommand(c); }
+SettlementResult SettlementService::execute(const CancelPurchaseOrderCommand& c) { return executeCommand(c); }
+PurchaseIntent SettlementService::intent(IntentId id) const { return state_->intents.at(id); }
+PurchaseOrder SettlementService::order(OrderId id) const { return state_->orders.at(id); }
+std::optional<PurchaseIntent> SettlementService::foodIntent(ActorId actor,std::uint64_t day) const {
+    const auto it=state_->intent_keys.find({day,actor,{}});
+    return it==state_->intent_keys.end()?std::nullopt:std::optional<PurchaseIntent>(state_->intents.at(it->second));
+}
+std::optional<PurchaseIntent> SettlementService::productIntent(ActorId actor,std::uint64_t day,ProductId product) const {
+    const auto it=state_->intent_keys.find({day,actor,product});
+    return it==state_->intent_keys.end()?std::nullopt:std::optional<PurchaseIntent>(state_->intents.at(it->second));
+}
+Quantity SettlementService::foodDemand(IntentId id) const {
+    const auto& intent=state_->intents.at(id);
+    auto result=intent.fulfilled;
+    if(intent.current_plan) {
+        const auto& order=state_->orders.at(*intent.current_plan);
+        const auto& quote=state_->quotes.at(order.quote_id);
+        result=result.add(cappedFoodCredit(order.planned_quantity,*State::unitValue(intent,quote.product,goods_setup_),intent.remainingNeed()));
+    }
+    return result;
+}
+Quantity SettlementService::productDemand(ProductId product,std::uint64_t day) const {
+    return state_->demand(product,day);
+}
+std::vector<PurchaseOrderHistoryEntry> SettlementService::orderHistory() const {return state_->order_history;}
 LoanRecord SettlementService::loan(LoanId id) const { return state_->loans.at(id); }
 std::vector<LoanRecord> SettlementService::loans() const {
     std::vector<LoanRecord> result;
@@ -348,7 +478,18 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         return result;
     };
     const auto reject = [&](SettlementReason reason) {
-        return publish(std::make_unique<State>(*state_), rejected(reason));
+        auto candidate=std::make_unique<State>(*state_);
+        auto result=rejected(reason);
+        if constexpr(std::is_same_v<Command,PurchaseOrderCommand>) {
+            candidate->recordOrder(command,result,registry_,goods_setup_);
+        } else if constexpr(std::is_same_v<Command,CancelPurchaseOrderCommand>) {
+            const auto found=candidate->orders.find(command.order_id);
+            if(found!=candidate->orders.end() && candidate->intents.at(found->second.intent_id).actor==command.actor_id) {
+                result.order_id=found->first;result.intent_id=found->second.intent_id;
+                result.intent_version=candidate->intents.at(found->second.intent_id).revision;
+            }
+        }
+        return publish(std::move(candidate),result);
     };
     if (!validRequestHash(command.request_hash)) {
         return reject(SettlementReason::InvalidRequest);
@@ -379,16 +520,20 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
                                  std::is_same_v<Command, LoanAccrualCommand>) {
                 if (actor.kind != ActorKind::Lender) return SettlementReason::Unauthorized;
             } else if constexpr (std::is_same_v<Command, LoanRepaymentCommand> ||
-                                 std::is_same_v<Command, TradeCommand>) {
+                                 std::is_same_v<Command, TradeCommand> || std::is_same_v<Command,ProductIntentCommand> ||
+                                 std::is_same_v<Command,PurchaseOrderCommand> || std::is_same_v<Command,CancelPurchaseOrderCommand>) {
                 if (actor.kind != ActorKind::Person && actor.kind != ActorKind::Business)
                     return SettlementReason::Unauthorized;
+            } else if constexpr (std::is_same_v<Command, FoodIntentCommand>) {
+                if(actor.kind!=ActorKind::Person) return SettlementReason::Unauthorized;
             } else if constexpr (std::is_same_v<Command, GoodsFlowCommand>) {
                 if (command.kind == GoodsFlowKind::Production && actor.kind != ActorKind::Business)
                     return SettlementReason::Unauthorized;
             }
             // Closed business metadata and its account are retained so debts can
             // still be settled; closure cannot erase the repayment obligation.
-            if (!actor.active && !std::is_same_v<Command, LoanRepaymentCommand>)
+            if (!actor.active && !std::is_same_v<Command, LoanRepaymentCommand> &&
+                !std::is_same_v<Command,CancelPurchaseOrderCommand>)
                 return SettlementReason::InactiveActor;
             const auto controller = actor.kind == ActorKind::Person
                 ? std::optional<ActorId>(actor.id) : actor.owner_person_id;
@@ -411,6 +556,8 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
 
     Money total(0);
     std::optional<LoanId> loan_id;
+    std::optional<IntentId> intent_id;
+    std::optional<OrderId> order_id;
     Quantity filled_quantity(0);
     auto status = SettlementStatus::Succeeded;
     auto candidate = std::make_unique<State>(*state_);
@@ -480,11 +627,29 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             LoanEntryKind::InterestAccrued,loan.principal,delta});
         return SettlementReason::None;
     };
-    if constexpr (std::is_same_v<Command, TradeCommand>) {
+    if constexpr (std::is_same_v<Command, TradeCommand> || std::is_same_v<Command,PurchaseOrderCommand>) {
         if (!command.quantity.value()) return reject(SettlementReason::InvalidRequest);
         const auto found=state_->quotes.find(command.quote_id);
         if(found==state_->quotes.end()) return reject(SettlementReason::InvalidReference);
         const auto& quote=found->second;
+        auto payment_limit=command.max_payment;
+        if constexpr(std::is_same_v<Command,PurchaseOrderCommand>) {
+            const auto intent=state_->intents.find(command.intent_id);
+            if(intent==state_->intents.end()) return reject(SettlementReason::InvalidReference);
+            if(intent->second.actor!=command.actor_id) return reject(SettlementReason::Unauthorized);
+            if(intent->second.day!=command.time.day) return reject(SettlementReason::ExpiredIntent);
+            if(intent->second.revision!=command.intent_version) return reject(SettlementReason::StaleIntent);
+            const auto conversion=State::unitValue(intent->second,quote.product,goods_setup_);
+            if(!conversion) return reject(SettlementReason::InvalidRequest);
+            if(command.quantity.value()>intent->second.remainingUnits().value() ||
+                command.quantity.value()>foodQuantityCeiling(intent->second.remainingNeed(),*conversion))
+                return reject(SettlementReason::IntentLimit);
+            payment_limit=Money(std::min(command.max_payment.value(),intent->second.remainingBudget().value()));
+        } else if((goods_setup_.food_units.count(quote.product) &&
+                  state_->intent_keys.count({command.time.day,command.actor_id,{}})) ||
+                  state_->intent_keys.count({command.time.day,command.actor_id,quote.product})) {
+            return reject(SettlementReason::IntentRequired);
+        }
         if(quote.day!=command.time.day) return reject(SettlementReason::ExpiredQuote);
         if(quote.price_version!=command.price_version) return reject(SettlementReason::StaleQuote);
         if(quote.seller==command.actor_id) return reject(SettlementReason::SelfTrade);
@@ -501,7 +666,7 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         catch(const std::overflow_error&) { return reject(SettlementReason::AmountOverflow); }
         const auto source=registry_.accountFor(command.actor_id).id;
         const auto destination=registry_.accountFor(quote.seller).id;
-        const auto affordable=std::min(candidate->balance(source).value(),command.max_payment.value())/quote.unit_price.value();
+        const auto affordable=std::min(candidate->balance(source).value(),payment_limit.value())/quote.unit_price.value();
         const auto owned=goodsBalance(quote.seller,quote.product);
         std::int64_t available=owned.value();
         const bool is_tool=goods_setup_.tool_products.count(quote.product);
@@ -546,6 +711,54 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         candidate->trades.push_back({EventId(candidate->next_trade++),command.command_id,command.time,quote.id,
             command.actor_id,quote.seller,quote.product,filled_quantity,quote.unit_price,total,std::move(ids)});
         if(quantity<command.quantity.value()) status=SettlementStatus::PartiallySucceeded;
+    } else if constexpr(std::is_same_v<Command,FoodIntentCommand> || std::is_same_v<Command,ProductIntentCommand>) {
+        std::optional<ProductId> product;
+        if constexpr(std::is_same_v<Command,ProductIntentCommand>) {
+            product=command.product;
+            if(!goods_setup_.products.count(*product) || (registry_.actor(command.actor_id).kind==ActorKind::Person &&
+                goods_setup_.food_units.count(*product))) return reject(SettlementReason::InvalidRequest);
+        } else if(goods_setup_.food_units.empty()) return reject(SettlementReason::InvalidRequest);
+        const auto key=std::make_tuple(command.time.day,command.actor_id,product);
+        const auto previous=candidate->intent_keys.find(key);
+        if(previous!=candidate->intent_keys.end()) {
+            const auto& intent=candidate->intents.at(previous->second);
+            if(!(intent.target_need==command.target_need) || !(intent.initial_budget==command.budget) ||
+                !(intent.max_units==command.max_units)) return reject(SettlementReason::IntentLimit);
+            intent_id=intent.id;
+        } else {
+            if(command.budget.value()>candidate->balance(registry_.accountFor(command.actor_id).id).value())
+                return reject(SettlementReason::InsufficientFunds);
+            Quantity held(0);
+            if(product) held=Quantity(std::min(command.target_need.value(),goodsBalance(command.actor_id,*product).value()));
+            else for(const auto& food:goods_setup_.food_units) {
+                const auto remaining=command.target_need.subtract(held);
+                held=held.add(cappedFoodCredit(goodsBalance(command.actor_id,food.first),food.second,remaining));
+            }
+            if(candidate->next_intent>static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
+                return reject(SettlementReason::AmountOverflow);
+            intent_id=IntentId(candidate->next_intent++);
+            candidate->intents.emplace(*intent_id,PurchaseIntent{*intent_id,command.actor_id,command.time.day,
+                command.target_need,held,command.target_need.subtract(held),command.budget,command.max_units,
+                Quantity(0),Quantity(0),Money(0),1,{},{},product});
+            candidate->intent_keys.emplace(key,*intent_id);
+        }
+    } else if constexpr(std::is_same_v<Command,CancelPurchaseOrderCommand>) {
+        const auto found=candidate->orders.find(command.order_id);
+        if(found==candidate->orders.end()) return reject(SettlementReason::InvalidReference);
+        auto& order=found->second;auto& intent=candidate->intents.at(order.intent_id);
+        if(intent.actor!=command.actor_id) return reject(SettlementReason::Unauthorized);
+        if(intent.day!=command.time.day) return reject(SettlementReason::ExpiredIntent);
+        if(!order.unfilled_quantity.value() || order.state==PurchaseOrderState::Cancelled)
+            return reject(SettlementReason::OrderClosed);
+        order.cancelled_quantity=order.unfilled_quantity;order.planned_quantity=Quantity(0);
+        order.state=PurchaseOrderState::Cancelled;
+        if(intent.current_plan && *intent.current_plan==order.id) intent.current_plan.reset();
+        if(intent.revision==static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
+            return reject(SettlementReason::VersionOverflow);
+        ++intent.revision;
+        candidate->order_history.push_back({{command.command_id,command.time,intent.id,order.id,
+            PurchaseOrderState::Cancelled,intent.revision,order.cancelled_quantity,Money(0)},SettlementReason::None});
+        intent_id=intent.id;order_id=order.id;
     } else if constexpr (std::is_same_v<Command, LoanOriginationCommand>) {
         if (command.principal.value() == 0 || command.rate_basis_points < 0 || command.grace_days < 0 || command.borrower == command.actor_id)
             return reject(SettlementReason::InvalidRequest);
@@ -832,8 +1045,12 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
     }
     ++candidate->version;
     candidate->last_time.emplace(command.time);
-    const SettlementResult result{command.command_id, status,
-        SettlementReason::None, state_->version, candidate->version, total, loan_id, filled_quantity};
+    SettlementResult result{command.command_id, status,
+        SettlementReason::None, state_->version, candidate->version, total, loan_id, filled_quantity,
+        intent_id,order_id};
+    if constexpr(std::is_same_v<Command,PurchaseOrderCommand>) {
+        candidate->recordOrder(command,result,registry_,goods_setup_);
+    } else if(intent_id) result.intent_version=candidate->intents.at(*intent_id).revision;
     return publish(std::move(candidate), result);
 }
 

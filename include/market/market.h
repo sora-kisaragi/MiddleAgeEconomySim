@@ -17,6 +17,8 @@ private:
     std::map<std::string, int> price;
     std::map<std::string, int64_t> daily_demand;
     std::map<std::string, int64_t> daily_supply;
+    std::map<std::string, int64_t> intent_demand;
+    std::optional<std::uint64_t> intent_closed_day;
     std::map<std::string, int> opening_price;
     std::shared_ptr<RuntimeGoods> runtime_goods;
     std::map<std::string, std::set<economy::ActorId>> ownership_listings;
@@ -87,9 +89,11 @@ public:
     void updatePrice(const std::string& product) {
         auto initial = opening_price.find(product);
         if (initial == opening_price.end()) return;
+        if(runtime_goods) intent_demand.at(product)=intent_closed_day && *intent_closed_day==runtime_goods->currentDay()
+            ?0:runtime_goods->intentProductDemand(product);
         const int64_t supply = daily_supply[product];
-        const int64_t demand = daily_demand[product];
-        if (supply == 0 && demand == 0) return;
+        const int64_t demand = economy::checkedAdd(daily_demand[product],intent_demand[product]);
+        if (supply == 0 && demand == 0) { price[product]=initial->second; return; }
 
         const double change = static_cast<double>(price_volatility) *
             (static_cast<double>(demand) - supply) / std::max<int64_t>(1, supply);
@@ -118,6 +122,10 @@ public:
             if(owners==ownership_listings.end() || !owners->second.count(*seller->id)) return {};
             const auto quote=runtime_goods->ensureOffer(*buyer->id,*seller->id,product,getPrice(product));
             const auto budget=max_payment.value_or(std::numeric_limits<std::int64_t>::max());
+            if(const auto intent=runtime_goods->purchaseIntent(*buyer->id,product)) {
+                const auto result=runtime_goods->placeOrder(*buyer->id,intent->id,quote,quantity,budget,allow_partial);
+                syncIntentDemand();return result;
+            }
             const auto desired=std::min(quantity,std::min(buyer->cash(),budget)/quote.unit_price.value());
             auto& demand=daily_demand[product];
             if(desired>std::numeric_limits<std::int64_t>::max()-demand) return {};
@@ -128,6 +136,23 @@ public:
             return result;
         } catch(const std::out_of_range&) { return {}; }
           catch(const std::invalid_argument&) { return {}; }
+    }
+    std::optional<economy::SettlementResult> placeOrder(Agent* buyer,Business* seller,
+            economy::IntentId intent,const std::string& product,std::int64_t quantity,
+            std::optional<std::int64_t> max_payment={},bool partial=false) {
+        if(!buyer || !seller || !runtime_goods || !buyer->id || !seller->id || quantity<=0 ||
+            buyer->runtime_goods!=runtime_goods || seller->runtime_goods!=runtime_goods || seller->product!=product ||
+            (max_payment && *max_payment<0)) return {};
+        const auto owners=ownership_listings.find(product);
+        if(owners==ownership_listings.end() || !owners->second.count(*seller->id)) return {};
+        const auto quote=runtime_goods->ensureOffer(*buyer->id,*seller->id,product,getPrice(product));
+        const auto result=runtime_goods->placeOrder(*buyer->id,intent,quote,quantity,
+            max_payment.value_or(std::numeric_limits<std::int64_t>::max()),partial);
+        syncIntentDemand();return result;
+    }
+    economy::SettlementResult cancelOrder(Agent& buyer,economy::OrderId order) {
+        if(!runtime_goods || buyer.runtime_goods!=runtime_goods || !buyer.id) throw std::invalid_argument("cancel binding mismatch");
+        const auto result=runtime_goods->cancelOrder(*buyer.id,order);syncIntentDemand();return result;
     }
     bool transact(Person* buyer, Business* seller, const std::string& product, int quantity) {
         if(!buyer || !buyer->id || !runtime_goods) return false;
@@ -158,15 +183,23 @@ public:
             updatePrice(product);
             opening_price[product] = price[product];
             daily_demand[product] = 0;
+            intent_demand[product] = 0;
             daily_supply[product] = getStock(product);
         }
+        if(runtime_goods) intent_closed_day=runtime_goods->currentDay();
+        for(auto& row:intent_demand) row.second=0;
     }
 
 private:
+    void syncIntentDemand() {
+        for(const auto& row:price) intent_demand.at(row.first)=intent_closed_day && *intent_closed_day==runtime_goods->currentDay()
+            ?0:runtime_goods->intentProductDemand(row.first);
+    }
     void addProduct(const std::string& product, int initial_price) {
         price[product] = initial_price;
         opening_price[product] = initial_price;
         daily_demand[product] = 0;
+        intent_demand[product] = 0;
         daily_supply[product] = 0;
     }
 

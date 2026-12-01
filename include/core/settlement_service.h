@@ -3,6 +3,7 @@
 #include "core/actor_registry.h"
 #include "market/loan.h"
 #include "market/quote.h"
+#include "market/purchase_intent.h"
 
 #include <functional>
 #include <map>
@@ -66,6 +67,54 @@ struct TradeCommand {
     Quantity quantity;
     Money max_payment;
     bool allow_partial = false;
+};
+
+struct FoodIntentCommand {
+    CommandId command_id;
+    std::string request_hash;
+    std::uint64_t expected_state_version;
+    GameTime time;
+    ActorId actor_id;
+    std::optional<ActorId> controller_person_id;
+    Quantity target_need;
+    Money budget;
+    Quantity max_units;
+};
+struct ProductIntentCommand {
+    CommandId command_id;
+    std::string request_hash;
+    std::uint64_t expected_state_version;
+    GameTime time;
+    ActorId actor_id;
+    std::optional<ActorId> controller_person_id;
+    Quantity target_need;
+    Money budget;
+    Quantity max_units;
+    ProductId product;
+};
+struct PurchaseOrderCommand {
+    CommandId command_id;
+    std::string request_hash;
+    std::uint64_t expected_state_version;
+    GameTime time;
+    ActorId actor_id;
+    std::optional<ActorId> controller_person_id;
+    QuoteId quote_id;
+    std::uint64_t price_version;
+    Quantity quantity;
+    Money max_payment;
+    bool allow_partial;
+    IntentId intent_id;
+    std::uint64_t intent_version;
+};
+struct CancelPurchaseOrderCommand {
+    CommandId command_id;
+    std::string request_hash;
+    std::uint64_t expected_state_version;
+    GameTime time;
+    ActorId actor_id;
+    std::optional<ActorId> controller_person_id;
+    OrderId order_id;
 };
 
 struct CashPayment {
@@ -147,6 +196,7 @@ struct GoodsSetup {
     std::map<ActorId, Quantity> labor;
     std::map<ProductId, ToolDefinition> tool_products;
     std::vector<ToolRecord> tools;
+    std::map<ProductId,Quantity> food_units;
 };
 
 struct GoodsProcessingCommand {
@@ -192,7 +242,8 @@ enum class SettlementReason {
     InvalidReference, Unauthorized, InactiveActor, InsufficientFunds,
     AmountOverflow, VersionOverflow, InsufficientGoods, InsufficientLabor,
     ToolUnavailable, UsedTool, LoanNotDue, BorrowingRestricted,
-    ExpiredQuote, StaleQuote, SelfTrade, TradeFlowNotAllowed
+    ExpiredQuote, StaleQuote, SelfTrade, TradeFlowNotAllowed,
+    IntentLimit, StaleIntent, ExpiredIntent, IntentRequired, OrderClosed
 };
 
 struct SettlementResult {
@@ -204,6 +255,14 @@ struct SettlementResult {
     Money amount;
     std::optional<LoanId> loan_id = std::nullopt;
     Quantity filled_quantity{0};
+    std::optional<IntentId> intent_id = std::nullopt;
+    std::optional<OrderId> order_id = std::nullopt;
+    std::uint64_t intent_version = 0;
+};
+
+struct PurchaseOrderHistoryEntry {
+    PurchaseOrderEvent event;
+    SettlementReason reason;
 };
 
 // Test-only fault injection at candidate mutation and publication boundaries.
@@ -242,6 +301,17 @@ public:
     std::optional<Quote> findQuote(ActorId seller, ProductId product,
                                    std::uint64_t day, TradeChannel channel) const;
     std::vector<TradeRecord> trades() const;
+    SettlementResult execute(const FoodIntentCommand& command);
+    SettlementResult execute(const ProductIntentCommand& command);
+    SettlementResult execute(const PurchaseOrderCommand& command);
+    SettlementResult execute(const CancelPurchaseOrderCommand& command);
+    PurchaseIntent intent(IntentId id) const;
+    PurchaseOrder order(OrderId id) const;
+    std::optional<PurchaseIntent> foodIntent(ActorId actor,std::uint64_t day) const;
+    std::optional<PurchaseIntent> productIntent(ActorId actor,std::uint64_t day,ProductId product) const;
+    Quantity foodDemand(IntentId id) const;
+    Quantity productDemand(ProductId product,std::uint64_t day) const;
+    std::vector<PurchaseOrderHistoryEntry> orderHistory() const;
     LoanRecord loan(LoanId id) const;
     std::vector<LoanRecord> loans() const;
     std::vector<LoanEntry> loanHistory() const;
