@@ -9,7 +9,7 @@ TEST(RuntimeCashTest, InitialHouseholdCapitalAndEveryRuntimeTransferKeepM0) {
     Business business; Government government; LoanProvider lender;
     const auto ledger=bindCash({&owner,&business,&government,&lender});
     EXPECT_EQ(ledger->initialCash(),400);
-    ASSERT_TRUE(owner.transferMoneyTo(&business,200)); // capital, not a second allocation
+    ASSERT_TRUE(owner.contributeCapital(&business,200)); // capital, not a second allocation
     ASSERT_TRUE(owner.transferMoneyTo(&lender,100));
     EXPECT_EQ(ledger->totalCash(),400); EXPECT_TRUE(ledger->audit());
     ASSERT_TRUE(owner.provideService(&business,"work",50));
@@ -26,7 +26,7 @@ TEST(RuntimeCashTest, InitialHouseholdCapitalAndEveryRuntimeTransferKeepM0) {
     ASSERT_TRUE(lender.provideLoan(&owner,40));
     EXPECT_EQ(lender.activeLoans().size(),1U);
     EXPECT_EQ(ledger->totalCash(),400); // loan principal is a claim, not extra cash
-    ASSERT_TRUE(ledger->transferMany(*business.id,{{*owner.id,5},{*government.id,5},{*lender.id,5}}));
+    ASSERT_FALSE(ledger->transferMany(*business.id,{{*owner.id,5},{*government.id,5},{*lender.id,5}}));
     EXPECT_EQ(ledger->totalCash(),400); EXPECT_TRUE(ledger->audit());
     EXPECT_EQ(owner.cash()+business.cash()+government.cash()+lender.cash(),400);
     const auto cash=owner.cash();

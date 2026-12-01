@@ -116,8 +116,8 @@ TEST_F(GoodsProcessingTest, CashAndGoodsShareCommandIdentityVersionAndTime) {
     const CashTransferCommand conflict{CommandId(1), std::string(64, 'a'), 0,
         GameTime(1, 6, 1), owner, owner, from, {{to, Money(1)}}};
     EXPECT_EQ(s.execute(conflict).reason, SettlementReason::IdConflict);
-    const CashTransferCommand cash{CommandId(2), std::string(64, 'a'), 1,
-        GameTime(1, 6, 2), owner, owner, from, {{to, Money(1)}}};
+    const CapitalCommand cash{CommandId(2), std::string(64, 'a'), 1,
+        GameTime(1, 6, 2), owner, owner, bakery, Money(1)};
     EXPECT_EQ(s.execute(cash).status, SettlementStatus::Succeeded);
     EXPECT_EQ(s.execute(command(3, 2)).status, SettlementStatus::Succeeded);
     auto changed = command(); changed.batches = Quantity(1);

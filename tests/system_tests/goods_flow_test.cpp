@@ -9,10 +9,12 @@ protected:
     ActorRegistry registry = ActorRegistry::fromSpecs({
         {"person", "person", ActorKind::Person},
         {"mill", "mill", ActorKind::Business, "person"},
+        {"warehouse","warehouse",ActorKind::Business,"person"},
         {"lender", "lender", ActorKind::Lender},
         {"government", "government", ActorKind::Government}});
     ActorId person = registry.actorByKey("person").id;
     ActorId mill = registry.actorByKey("mill").id;
+    ActorId warehouse=registry.actorByKey("warehouse").id;
     ProductId wheat{1}, bread{2};
     GoodsSetup setup() const {
         GoodsSetup value{{wheat, bread}, {{"bread", {{{wheat, Quantity(2)}},
@@ -37,13 +39,13 @@ TEST_F(GoodsFlowTest, ReconstructsWholeLifecycleFromOpeningAndCommittedEntries) 
     GoodsProcessingCommand processing{CommandId(2), std::string(64, 'b'), 1,
         GameTime(1, 6, 2), mill, person, "bread", Quantity(2)};
     ASSERT_EQ(s.execute(processing).status, SettlementStatus::Succeeded);
-    auto transfer = flow(3, 2, GoodsFlowKind::Transfer, mill, bread, 5, person);
+    auto transfer = flow(3, 2, GoodsFlowKind::Transfer, mill, bread, 5, warehouse);
     ASSERT_EQ(s.execute(transfer).status, SettlementStatus::Succeeded);
-    ASSERT_EQ(s.execute(flow(4, 3, GoodsFlowKind::Consumption, person, bread, 3)).status, SettlementStatus::Succeeded);
-    ASSERT_EQ(s.execute(flow(5, 4, GoodsFlowKind::Disposal, person, bread, 1)).status, SettlementStatus::Succeeded);
+    ASSERT_EQ(s.execute(flow(4, 3, GoodsFlowKind::Consumption, warehouse, bread, 3)).status, SettlementStatus::Succeeded);
+    ASSERT_EQ(s.execute(flow(5, 4, GoodsFlowKind::Disposal, warehouse, bread, 1)).status, SettlementStatus::Succeeded);
     EXPECT_EQ(s.goodsBalance(mill, wheat), Quantity(10));
     EXPECT_EQ(s.goodsBalance(mill, bread), Quantity(1));
-    EXPECT_EQ(s.goodsBalance(person, bread), Quantity(1));
+    EXPECT_EQ(s.goodsBalance(warehouse, bread), Quantity(1));
     EXPECT_EQ(s.totalCash(), Money(100));
     EXPECT_EQ(s.availableLabor(mill), Quantity(2));
     const auto history = s.goodsHistory();
@@ -55,7 +57,7 @@ TEST_F(GoodsFlowTest, ReconstructsWholeLifecycleFromOpeningAndCommittedEntries) 
         const bool incoming = row.kind == GoodsEntryKind::Production || row.kind == GoodsEntryKind::Receipt;
         replay[{row.actor_id, row.product_id}] += (incoming ? 1 : -1) * row.quantity.value();
     }
-    for (auto actor : {mill, person}) for (auto product : {wheat, bread}) {
+    for (auto actor : {mill, warehouse}) for (auto product : {wheat, bread}) {
         EXPECT_EQ(s.goodsBalance(actor, product).value(), replay[std::make_pair(actor, product)]);
     }
     EXPECT_EQ(s.execute(transfer).version_after, 3U);
@@ -65,13 +67,13 @@ TEST_F(GoodsFlowTest, ReconstructsWholeLifecycleFromOpeningAndCommittedEntries) 
 }
 
 TEST_F(GoodsFlowTest, RejectsLateOverflowWithoutPublishingDeliveryOrHistory) {
-    auto goods = setup(); goods.balances.insert_or_assign({person, wheat}, Quantity(std::numeric_limits<std::int64_t>::max()));
+    auto goods = setup(); goods.balances.insert_or_assign({warehouse, wheat}, Quantity(std::numeric_limits<std::int64_t>::max()));
     SettlementService s(registry, {}, {}, goods);
-    auto c = flow(1, 0, GoodsFlowKind::Transfer, mill, wheat, 1, person);
+    auto c = flow(1, 0, GoodsFlowKind::Transfer, mill, wheat, 1, warehouse);
     EXPECT_EQ(s.execute(c).reason, SettlementReason::AmountOverflow);
     EXPECT_EQ(s.execute(c).reason, SettlementReason::AmountOverflow);
     EXPECT_EQ(s.goodsBalance(mill, wheat), Quantity(10));
-    EXPECT_EQ(s.goodsBalance(person, wheat), Quantity(std::numeric_limits<std::int64_t>::max()));
+    EXPECT_EQ(s.goodsBalance(warehouse, wheat), Quantity(std::numeric_limits<std::int64_t>::max()));
     EXPECT_TRUE(s.goodsHistory().empty());
     EXPECT_EQ(s.processedCount(), 1U);
     EXPECT_EQ(s.stateVersion(), 0U);
@@ -121,10 +123,10 @@ TEST_F(GoodsFlowTest, ExceptionsRollbackBothAssetsAndHistoryAndAllowRetry) {
         SettlementService s(registry, {}, [&](SettlementStage point) {
             if (fail && point == stage) throw std::bad_alloc();
         }, setup());
-        auto c = flow(1, 0, GoodsFlowKind::Transfer, mill, wheat, 2, person);
+        auto c = flow(1, 0, GoodsFlowKind::Transfer, mill, wheat, 2, warehouse);
         EXPECT_THROW(s.execute(c), std::bad_alloc);
         EXPECT_EQ(s.goodsBalance(mill, wheat), Quantity(10));
-        EXPECT_EQ(s.goodsBalance(person, wheat), Quantity(0));
+        EXPECT_EQ(s.goodsBalance(warehouse, wheat), Quantity(0));
         EXPECT_EQ(s.stateVersion(), 0U);
         EXPECT_EQ(s.processedCount(), 0U);
         EXPECT_TRUE(s.goodsHistory().empty());

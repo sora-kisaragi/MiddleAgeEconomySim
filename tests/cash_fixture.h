@@ -8,6 +8,14 @@ inline std::shared_ptr<RuntimeGoods> bindCash(std::initializer_list<Agent*> agen
     std::vector<std::pair<Agent*,std::string>> keys;
     bool hasGovernment=false, hasLender=false;
     FiscalSetup fiscal;
+    std::string owner_key="owner";
+    int index=0;
+    for(auto* agent:agents) {
+        if(!dynamic_cast<Government*>(agent) && !dynamic_cast<LoanProvider*>(agent) && !dynamic_cast<Business*>(agent)) {
+            owner_key="a"+std::to_string(index);break;
+        }
+        ++index;
+    }
     int next=0;
     for(auto* agent:agents) {
         const auto key="a"+std::to_string(next++);
@@ -15,7 +23,7 @@ inline std::shared_ptr<RuntimeGoods> bindCash(std::initializer_list<Agent*> agen
         if(auto* government=dynamic_cast<Government*>(agent)) {kind=ActorKind::Government;hasGovernment=true;fiscal.tax_basis_points=static_cast<std::int64_t>(government->tax_rate)*100;}
         else if(dynamic_cast<LoanProvider*>(agent)) {kind=ActorKind::Lender;hasLender=true;}
         else if(dynamic_cast<Business*>(agent)) kind=ActorKind::Business;
-        specs.emplace_back(key,key,kind,kind==ActorKind::Business?"owner":"");
+        specs.emplace_back(key,key,kind,kind==ActorKind::Business?owner_key:"");
         keys.emplace_back(agent,key);
     }
     if(!hasGovernment) specs.emplace_back("government","government",ActorKind::Government);

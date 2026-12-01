@@ -97,6 +97,14 @@ bool sameRequest(const CancelPurchaseOrderCommand& a,const CancelPurchaseOrderCo
         a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id && a.order_id==b.order_id;
 }
 
+bool sameRequest(const CapitalCommand& a,const CapitalCommand& b) {
+    return a.request_hash==b.request_hash && a.expected_state_version==b.expected_state_version && a.time==b.time &&
+        a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id && a.business==b.business && a.amount==b.amount && a.action==b.action;
+}
+bool sameRequest(const BusinessFinanceCommand& a,const BusinessFinanceCommand& b) {
+    return a.request_hash==b.request_hash && a.expected_state_version==b.expected_state_version && a.time==b.time &&
+        a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id && a.working_reserve==b.working_reserve;
+}
 bool sameRequest(const IncomePaymentCommand& a,const IncomePaymentCommand& b) {
     return a.request_hash==b.request_hash && a.expected_state_version==b.expected_state_version && a.time==b.time &&
         a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id && a.recipient==b.recipient && a.gross==b.gross;
@@ -144,7 +152,7 @@ struct ExecutionGuard {
 
 struct SettlementService::State {
     struct Record {
-        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand, LaborDayCommand, EmploymentCommand, IncomePaymentCommand, GovernmentBudgetCommand, GovernmentSpendCommand> command;
+        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand, LaborDayCommand, EmploymentCommand, IncomePaymentCommand, GovernmentBudgetCommand, GovernmentSpendCommand, CapitalCommand, BusinessFinanceCommand> command;
         SettlementResult result;
     };
     std::map<AccountId, Money> cash;
@@ -154,6 +162,10 @@ struct SettlementService::State {
     std::map<ActorId,AccountingTotals> accounting_totals;
     std::vector<AccountingEntry> accounting_history;
     std::vector<CostEntry> cost_history;
+    std::map<ActorId,Money> additional_capital,working_reserves;
+    std::map<std::pair<std::uint64_t,ActorId>,Money> finance_days;
+    std::set<std::pair<std::uint64_t,ActorId>> distributed_days;
+    std::vector<CapitalEntry> capital_history;
     std::map<std::pair<ActorId, ProductId>, Quantity> goods;
     std::map<std::tuple<std::uint64_t,ActorId,ActorId>,LaborSlot> labor_slots;
     std::map<std::pair<std::uint64_t,ActorId>,Quantity> capacities;
@@ -598,6 +610,11 @@ SettlementService::SettlementService(const ActorRegistry& registry,
         auto& capital=state_->accounting_totals[tool.owner].opening_capital;capital=capital.add(tool.book_value);
     }
 
+    for(const auto& row:goods_setup_.working_reserves) {
+        if(registry_.actor(row.first).kind!=ActorKind::Business)throw std::invalid_argument("reserve belongs to business");
+        state_->working_reserves.emplace(row);
+    }
+
 }
 
 SettlementService::~SettlementService() = default;
@@ -606,6 +623,33 @@ void SettlementService::probe(SettlementStage stage) const {
     if (fault_probe_) fault_probe_(stage);
 }
 
+Money SettlementService::paidInCapital(ActorId business) const {
+    if(registry_.actor(business).kind!=ActorKind::Business)throw std::invalid_argument("capital belongs to business");
+    const auto extra=state_->additional_capital.find(business);
+    return accounting(business).opening_capital.add(extra==state_->additional_capital.end()?Money(0):extra->second);
+}
+Money SettlementService::workingReserve(ActorId business) const {
+    if(registry_.actor(business).kind!=ActorKind::Business)throw std::invalid_argument("reserve belongs to business");
+    const auto found=state_->working_reserves.find(business);return found==state_->working_reserves.end()?Money(0):found->second;
+}
+Money SettlementService::distributionLimit(ActorId business,std::uint64_t day) const {
+    const auto& actor=registry_.actor(business);
+    if(actor.kind!=ActorKind::Business || day==0 || day>static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
+        throw std::invalid_argument("distribution requires business and game day");
+    if(!actor.active || state_->distributed_days.count({day,business}))return Money(0);
+    auto remaining=Money(std::max<std::int64_t>(0,accounting(business).undistributedProfit()));
+    for(const auto& row:state_->loans) {
+        const auto& loan=row.second;
+        if(loan.borrower!=business || loan.state==LoanState::Repaid || loan.state==LoanState::WrittenOff)continue;
+        if(day>=loan.due_day && (loan.principal.value() || loan.accrued_interest.value()))return Money(0);
+        if(day<loan.last_accrual_day)throw std::invalid_argument("distribution observation precedes loan accrual");
+        const auto due=cumulativeLoanInterest(loan.original_principal,loan.rate_basis_points,day-loan.start_day).subtract(loan.total_interest_accrued);
+        remaining=remaining.subtract(Money(std::min(remaining.value(),due.value())));
+    }
+    const auto cash=state_->balance(registry_.accountFor(business).id),reserve=workingReserve(business);
+    return Money(std::min(remaining.value(),std::max<std::int64_t>(0,cash.value()-reserve.value())));
+}
+std::vector<CapitalEntry> SettlementService::capitalHistory() const {return state_->capital_history;}
 Money SettlementService::inventoryBookValue(ActorId actor,ProductId product) const {
     registry_.actor(actor);if(!goods_setup_.products.count(product))throw std::out_of_range("unknown cost product");
     return state_->cost(actor,product,goods_setup_);
@@ -755,6 +799,8 @@ Quantity SettlementService::productDemand(ProductId product,std::uint64_t day) c
     return state_->demand(product,day);
 }
 std::vector<PurchaseOrderHistoryEntry> SettlementService::orderHistory() const {return state_->order_history;}
+SettlementResult SettlementService::execute(const CapitalCommand& c) {return executeCommand(c);}
+SettlementResult SettlementService::execute(const BusinessFinanceCommand& c) {return executeCommand(c);}
 SettlementResult SettlementService::execute(const IncomePaymentCommand& c) {return executeCommand(c);}
 SettlementResult SettlementService::execute(const GovernmentBudgetCommand& c) {return executeCommand(c);}
 SettlementResult SettlementService::execute(const GovernmentSpendCommand& c) {return executeCommand(c);}
@@ -846,7 +892,7 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         try {
             const auto& actor = registry_.actor(command.actor_id);
             if constexpr (std::is_same_v<Command, CashTransferCommand>) {
-                if (actor.kind==ActorKind::Government || registry_.account(command.source_account).owner_actor_id != actor.id) {
+                if (registry_.account(command.source_account).owner_actor_id != actor.id) {
                     return SettlementReason::Unauthorized;
                 }
             } else if constexpr (std::is_same_v<Command, GoodsProcessingCommand>) {
@@ -859,7 +905,9 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
                                  std::is_same_v<Command,PurchaseOrderCommand> || std::is_same_v<Command,CancelPurchaseOrderCommand>) {
                 if (actor.kind != ActorKind::Person && actor.kind != ActorKind::Business)
                     return SettlementReason::Unauthorized;
-            } else if constexpr (std::is_same_v<Command,IncomePaymentCommand>) {
+            } else if constexpr (std::is_same_v<Command,CapitalCommand>) {
+                if(actor.kind!=ActorKind::Person && actor.kind!=ActorKind::Business)return SettlementReason::Unauthorized;
+            } else if constexpr (std::is_same_v<Command,IncomePaymentCommand> || std::is_same_v<Command,BusinessFinanceCommand>) {
                 if(actor.kind!=ActorKind::Business)return SettlementReason::Unauthorized;
             } else if constexpr (std::is_same_v<Command,LaborDayCommand> || std::is_same_v<Command,GovernmentBudgetCommand> || std::is_same_v<Command,GovernmentSpendCommand>) {
                 if(actor.kind!=ActorKind::Government)return SettlementReason::Unauthorized;
@@ -876,6 +924,12 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             if (!actor.active && !std::is_same_v<Command, LoanRepaymentCommand> &&
                 !std::is_same_v<Command,CancelPurchaseOrderCommand>)
                 return SettlementReason::InactiveActor;
+            if constexpr(std::is_same_v<Command,CashTransferCommand>) {
+                if(actor.kind!=ActorKind::Person)return SettlementReason::Unauthorized;
+                for(const auto& payment:command.payments)
+                    if(registry_.actor(registry_.account(payment.account_id).owner_actor_id).kind==ActorKind::Business)
+                        return SettlementReason::Unauthorized;
+            }
             const auto controller = actor.kind == ActorKind::Person
                 ? std::optional<ActorId>(actor.id) : actor.owner_person_id;
             if (controller != command.controller_person_id) {
@@ -1095,14 +1149,54 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         candidate->trades.push_back({EventId(candidate->next_trade++),command.command_id,command.time,quote.id,
             command.actor_id,quote.seller,quote.product,filled_quantity,quote.unit_price,total,std::move(ids)});
         if(quantity<command.quantity.value()) status=SettlementStatus::PartiallySucceeded;
+    } else if constexpr(std::is_same_v<Command,CapitalCommand>) {
+        if(command.action==CapitalAction::Return)return reject(SettlementReason::CapitalReturnDisabled);
+        if(command.action!=CapitalAction::Contribute || !command.amount.value())return reject(SettlementReason::InvalidRequest);
+        try {
+            const auto& business=registry_.actor(command.business);
+            if(business.kind!=ActorKind::Business || registry_.actor(command.actor_id).kind!=ActorKind::Person ||
+                !business.owner_person_id || *business.owner_person_id!=command.actor_id)return reject(SettlementReason::Unauthorized);
+            if(!business.active)return reject(SettlementReason::InactiveActor);
+        } catch(const std::out_of_range&) {return reject(SettlementReason::InvalidReference);}
+        const auto source=registry_.accountFor(command.actor_id).id,destination=registry_.accountFor(command.business).id;
+        if(candidate->balance(source).value()<command.amount.value())return reject(SettlementReason::InsufficientFunds);
+        try {
+            const auto prior=candidate->additional_capital.find(command.business);
+            const auto extra=(prior==candidate->additional_capital.end()?Money(0):prior->second).add(command.amount);
+            const auto paid=accounting(command.business).opening_capital.add(extra);
+            candidate->additional_capital.insert_or_assign(command.business,extra);
+            candidate->cash.insert_or_assign(source,candidate->balance(source).subtract(command.amount));probe(SettlementStage::AfterDebit);
+            candidate->cash.insert_or_assign(destination,candidate->balance(destination).add(command.amount));probe(SettlementStage::AfterCredit);
+            candidate->capital_history.push_back({command.command_id,command.time,command.actor_id,command.business,command.amount,paid});
+        } catch(const std::overflow_error&) {return reject(SettlementReason::AmountOverflow);}
+        total=command.amount;
+    } else if constexpr(std::is_same_v<Command,BusinessFinanceCommand>) {
+        if(command.time.phase!=1)return reject(SettlementReason::InvalidRequest);
+        const auto key=std::make_pair(command.time.day,command.actor_id);
+        const auto existing=candidate->finance_days.find(key);
+        if(existing!=candidate->finance_days.end() && !(existing->second==command.working_reserve))return reject(SettlementReason::InvalidRequest);
+        candidate->finance_days.emplace(key,command.working_reserve);
+        candidate->working_reserves.insert_or_assign(command.actor_id,command.working_reserve);
+        probe(SettlementStage::AfterInput);
     } else if constexpr(std::is_same_v<Command,IncomePaymentCommand>) {
         const auto& payer=registry_.actor(command.actor_id);
         if(command.time.phase!=11 || !command.gross.value())return reject(SettlementReason::InvalidRequest);
         if(!payer.owner_person_id || *payer.owner_person_id!=command.recipient || !registry_.actor(command.recipient).active)
             return reject(SettlementReason::Unauthorized);
+        if(candidate->distributed_days.count({command.time.day,payer.id}))return reject(SettlementReason::DistributionAlreadyDone);
+        for(const auto& row:candidate->loans) {
+            const auto& loan=row.second;
+            if(loan.borrower==payer.id && command.time.day>=loan.due_day && loan.state!=LoanState::WrittenOff &&
+                (loan.principal.value() || loan.accrued_interest.value()))return reject(SettlementReason::OutstandingDueDebt);
+        }
+        if(command.gross.value()>distributionLimit(payer.id,command.time.day).value())return reject(SettlementReason::DistributionLimit);
+        for(auto& row:candidate->loans)if(row.second.borrower==payer.id) {
+            const auto reason=accrueLoan(row.second);if(reason!=SettlementReason::None)return reject(reason);
+        }
         if(candidate->balance(registry_.accountFor(payer.id).id).value()<command.gross.value())return reject(SettlementReason::InsufficientFunds);
         try {payIncome(payer.id,command.recipient,command.gross,IncomeKind::ProfitDistribution);}
         catch(const std::overflow_error&) {return reject(SettlementReason::AmountOverflow);}
+        candidate->distributed_days.emplace(command.time.day,payer.id);
         total=command.gross;
     } else if constexpr(std::is_same_v<Command,GovernmentBudgetCommand>) {
         if(command.time.phase!=1 || candidate->government_budgets.count(command.time.day))return reject(SettlementReason::InvalidRequest);
@@ -1420,6 +1514,9 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
                 if (!registry_.actor(*command.recipient).active) {
                     return reject(SettlementReason::InactiveActor);
                 }
+                const auto source_kind=registry_.actor(command.actor_id).kind,recipient_kind=registry_.actor(*command.recipient).kind;
+                if(source_kind!=recipient_kind || (source_kind!=ActorKind::Business && source_kind!=ActorKind::Person))
+                    return reject(SettlementReason::Unauthorized);
             } catch (const std::out_of_range&) {
                 return reject(SettlementReason::InvalidReference);
             }

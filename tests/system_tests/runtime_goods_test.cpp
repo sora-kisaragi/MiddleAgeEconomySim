@@ -73,6 +73,7 @@ TEST(RuntimeGoodsTest, ProcessingAndFailedPurchasePreserveOwnerBalancesAndCash) 
         {"owner", "owner", economy::ActorKind::Person},
         {"mill", "mill", economy::ActorKind::Business, "owner", true},
         {"government", "government", economy::ActorKind::Government},
+        {"donor","donor",economy::ActorKind::Person},
         {"lender", "lender", economy::ActorKind::Lender}});
     const auto owner = registry.actorByKey("owner").id;
     const auto mill = registry.actorByKey("mill").id;
@@ -87,7 +88,7 @@ TEST(RuntimeGoodsTest, ProcessingAndFailedPurchasePreserveOwnerBalancesAndCash) 
     auto goods = std::make_shared<RuntimeGoods>(registry, setup,
         std::map<std::string, economy::ProductId>{{"小麦",wheat},{"パン",bread}},
         std::map<economy::AccountId,economy::Money>{{registry.accountFor(owner).id,economy::Money(9)},
-        {registry.accountFor(registry.actorByKey("lender").id).id,economy::Money(91)}});
+        {registry.accountFor(registry.actorByKey("donor").id).id,economy::Money(91)}});
     goods->beginDay();
     ASSERT_TRUE(goods->process(mill, "bread", 1));
     EXPECT_FALSE(goods->process(mill, "bread", 2));
@@ -102,7 +103,7 @@ TEST(RuntimeGoodsTest, ProcessingAndFailedPurchasePreserveOwnerBalancesAndCash) 
     EXPECT_EQ(buyer.cash(), 9); EXPECT_EQ(seller.cash(), 0);
     EXPECT_EQ(goods->balance(owner, "パン"), 0);
     EXPECT_EQ(goods->balance(mill, "パン"), 3);
-    ASSERT_TRUE(goods->transfer(registry.actorByKey("lender").id, owner, 91));
+    ASSERT_TRUE(goods->transfer(registry.actorByKey("donor").id, owner, 91));
     ASSERT_TRUE(market.transact(&buyer, &seller, "パン", 1));
     EXPECT_EQ(buyer.cash(), 90); EXPECT_EQ(seller.cash(), 10);
     ASSERT_TRUE(buyer.removeInventoryItem("パン"));
@@ -189,7 +190,7 @@ TEST(RuntimeGoodsTest, BoundMarketValidatesInvalidInputsWithoutFixturePrechecks)
         {"buyer","buyer",economy::ActorKind::Person},
         {"seller","seller",economy::ActorKind::Business,"buyer",true},
         {"government","government",economy::ActorKind::Government},
-        {"lender","lender",economy::ActorKind::Lender}}));
+        {"donor","donor",economy::ActorKind::Person},{"lender","lender",economy::ActorKind::Lender}}));
     const auto buyerId=registry->actorByKey("buyer").id;
     const auto sellerId=registry->actorByKey("seller").id;
     const economy::ProductId grain(1);
@@ -219,10 +220,10 @@ TEST(RuntimeGoodsTest, BoundMarketValidatesInvalidInputsWithoutFixturePrechecks)
     buyer.money=-1; seller.money=std::numeric_limits<std::int64_t>::max();
     EXPECT_EQ(buyer.cash(),100); EXPECT_EQ(seller.cash(),0);
     EXPECT_THROW(buyer.addMoney(1),std::logic_error);
-    const auto lenderId=registry->actorByKey("lender").id;
-    ASSERT_TRUE(goods->transfer(buyerId,lenderId,91));
+    const auto donorId=registry->actorByKey("donor").id;
+    ASSERT_TRUE(goods->transfer(buyerId,donorId,91));
     EXPECT_FALSE(market.transact(&buyer,&seller,"grain",1)); EXPECT_EQ(buyer.cash(),9);
-    ASSERT_TRUE(goods->transfer(lenderId,buyerId,91));
+    ASSERT_TRUE(goods->transfer(donorId,buyerId,91));
     unchanged();
     EXPECT_FALSE(market.transact(&buyer,&seller,"grain",6)); unchanged();
     buyer.id.reset();

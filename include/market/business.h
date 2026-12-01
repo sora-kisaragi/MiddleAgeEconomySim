@@ -17,6 +17,10 @@ public:
     float profit_margin;
     int32_t market_share;
     std::string sector;
+    std::optional<std::int64_t> working_capital_reserve; // omitted plan inherits prior reserve
+    bool distributeProfit(std::int64_t gross) {
+        return runtime_goods && id && runtime_goods->payDistribution(*id,gross);
+    }
 
     // デフォルトコンストラクタ
     Business() :

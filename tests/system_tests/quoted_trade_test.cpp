@@ -125,7 +125,7 @@ TEST_F(QuotedTradeTest, ClosedSellerCannotHonorPreviouslyPublishedQuoteAndOldPai
     const auto q=offer(s,shop);
     CashTransferCommand old{CommandId(++next),std::string(64,'a'),0,GameTime(1,6,next),home,home,
         registry.accountFor(home).id,{{registry.accountFor(shop).id,Money(1)}},PaidGoods{shop,bread,Quantity(1)}};
-    EXPECT_EQ(s.execute(old).reason,SettlementReason::InvalidRequest);
+    EXPECT_EQ(s.execute(old).reason,SettlementReason::Unauthorized);
     registry.closeBusiness(shop);
     EXPECT_EQ(s.execute(order(s,home,q,1)).reason,SettlementReason::InactiveActor);
     EXPECT_EQ(s.balance(registry.accountFor(home).id),Money(100));EXPECT_EQ(s.goodsBalance(shop,bread),Quantity(5));

@@ -23,12 +23,30 @@ public:
     std::vector<economy::AccountingEntry> accountingHistory() const {return service_.accountingHistory();}
     std::vector<economy::CostEntry> costHistory() const {return service_.costHistory();}
     std::int64_t netCashFlow(economy::ActorId actor) const {return service_.netCashFlow(actor);}
+    economy::Money paidInCapital(economy::ActorId business) const {return service_.paidInCapital(business);}
+    economy::Money workingReserve(economy::ActorId business) const {return service_.workingReserve(business);}
+    economy::Money distributionLimit(economy::ActorId business) const {return service_.distributionLimit(business,day_);}
+    std::vector<economy::CapitalEntry> capitalHistory() const {return service_.capitalHistory();}
+    bool contributeCapital(economy::ActorId owner,economy::ActorId business,std::int64_t amount,unsigned phase=6) {
+        if(amount<=0)return false;
+        return service_.execute(economy::CapitalCommand{economy::CommandId(++command_),std::string(64,'a'),
+            service_.stateVersion(),economy::GameTime(day_,phase,++sequence_),owner,owner,business,economy::Money(amount)
+            }).status==economy::SettlementStatus::Succeeded;
+    }
+    bool freezeBusinessFinance(economy::ActorId business,std::int64_t reserve) {
+        if(reserve<0)return false;
+        const auto& record=registry_.actor(business);
+        return service_.execute(economy::BusinessFinanceCommand{economy::CommandId(++command_),std::string(64,'a'),
+            service_.stateVersion(),economy::GameTime(day_,1,++sequence_),business,record.owner_person_id,economy::Money(reserve)
+            }).status==economy::SettlementStatus::Succeeded;
+    }
     std::int64_t totalCash() const { return service_.totalCash().value(); }
     std::int64_t initialCash() const { return initial_cash_.value(); }
     bool transfer(economy::ActorId from, economy::ActorId to, std::int64_t amount) {
         if (amount < 0 || from == to) return false;
         try {
             const auto& actor = registry_.actor(from);
+            if(actor.kind!=economy::ActorKind::Person || registry_.actor(to).kind==economy::ActorKind::Business)return false;
             const auto controller = actor.kind == economy::ActorKind::Person
                 ? std::optional<economy::ActorId>(from) : actor.owner_person_id;
             const auto source = registry_.accountFor(from).id;

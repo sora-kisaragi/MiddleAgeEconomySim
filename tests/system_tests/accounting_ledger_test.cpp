@@ -119,9 +119,10 @@ TEST_F(AccountingLedgerTest, CapitalLoanAndPrincipalRepaymentDoNotBecomeProfitOr
     EXPECT_EQ(s.accounting(l).profit,5);EXPECT_EQ(s.accounting(l).operating_cash_flow,5);EXPECT_EQ(s.totalCash(),Money(2000));
 }
 TEST_F(AccountingLedgerTest, CombinedMaximumLoanWriteoffKeepsPrincipalAndInterestSeparateAndOutOfBorrowerProfit) {
-    const Money max(std::numeric_limits<std::int64_t>::max());SettlementService s(registry,{{account(l),max}});
+    const Money max(std::numeric_limits<std::int64_t>::max());
+    auto setup=stock(farm,raw,1,0);SettlementService s(registry,{{account(l),max}},{},setup);
     auto id=++seq;ASSERT_EQ(s.execute(LoanOriginationCommand{CommandId(id),std::string(64,'a'),s.stateVersion(),GameTime(1,6,id),l,{},mill,max,10000,0}).status,SettlementStatus::Succeeded);
-    id=++seq;ASSERT_EQ(s.execute(CashTransferCommand{CommandId(id),std::string(64,'a'),s.stateVersion(),GameTime(1,6,id),mill,p,account(mill),{{account(p),max}}}).status,SettlementStatus::Succeeded);
+    ASSERT_EQ(s.execute(trade(s,farm,mill,raw,1,max.value())).status,SettlementStatus::Succeeded);
     id=++seq;ASSERT_EQ(s.execute(LoanRepaymentCommand{CommandId(id),std::string(64,'a'),s.stateVersion(),GameTime(31,10,id),mill,p}).status,SettlementStatus::Succeeded);
     EXPECT_EQ(s.accounting(mill).forgiven_principal,max);EXPECT_EQ(s.accounting(mill).forgiven_interest,max);
     EXPECT_EQ(s.accounting(mill).profit,-max.value());EXPECT_EQ(s.accounting(l).profit,-max.value());
@@ -143,9 +144,9 @@ TEST_F(AccountingLedgerTest, FreeTransferCarriesCostAndDisposalRecognizesRemaini
 }
 TEST_F(AccountingLedgerTest, CostOverflowRejectsWholeTradeAndOpeningCostRequiresOwnedStock) {
     auto setup=stock(mill,raw,1,std::numeric_limits<std::int64_t>::max());setup.balances.emplace(std::make_pair(farm,raw),Quantity(1));
-    SettlementService s(registry,{{account(farm),Money(10)}},{},setup);
+    SettlementService s(registry,{{account(l),Money(10)}},{},setup);
     // Fund buyer after Day0 so opening capital remains representable.
-    auto id=++seq;ASSERT_EQ(s.execute(CashTransferCommand{CommandId(id),std::string(64,'a'),s.stateVersion(),GameTime(1,6,id),farm,p,account(farm),{{account(mill),Money(1)}}}).status,SettlementStatus::Succeeded);
+    auto id=++seq;ASSERT_EQ(s.execute(LoanOriginationCommand{CommandId(id),std::string(64,'a'),s.stateVersion(),GameTime(1,6,id),l,{},mill,Money(1),0}).status,SettlementStatus::Succeeded);
     EXPECT_EQ(s.execute(trade(s,farm,mill,raw,1,1)).reason,SettlementReason::AmountOverflow);
     EXPECT_EQ(s.goodsBalance(mill,raw),Quantity(1));EXPECT_EQ(s.balance(account(mill)),Money(1));EXPECT_EQ(s.accounting(farm).sales,Money(0));
     setup=goods();setup.book_values.emplace(std::make_pair(mill,raw),Money(1));EXPECT_THROW((SettlementService(registry,{}, {},setup)),std::invalid_argument);
