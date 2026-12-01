@@ -126,3 +126,15 @@ RuntimeGoods.transferManyを使います。addMoney、相手不在payWorkers/upd
 装備/保管/摩耗はToolCommandまたはRuntimeGoods.operateToolを使い、ToolIdとownerを指定します。
 使用済み/装備中の品を売る、汎用商品消費で道具を消す、独立数量を設定する操作は拒否されます。
 道具台帳/履歴の読出しはコピーです。試験例はtool_lifecycle_test.cppを参照してください。
+
+
+## 貸付APIの移行（#52）
+
+LoanProvider.contract_rate_basis_pointsは30日契約全体の整数利率です（500=5%）。
+provideLoanは正本のLoanRecord作成と送金を同時に行います。activeLoans()と
+RuntimeGoods.loans()/loanHistory()は値コピーで、変更しても確定済み契約は変わりません。
+Agent.requestLoan(float)は拒否するため、整数利率のrequestLoanBasisPointsまたは
+LoanProvider.provideLoanへ移行してください。浮動小数点を暗黙にbpsへ変換しません。
+RuntimeGoods.beginDayが利息を日初計上します。利息計上は回収送金ではありません。
+旧collectInterestの未実装探索や、別vectorを直接更新する経路はありません。
+検証例: loan_ledger_test.cpp（実31日経路を含む）、loan_test.cpp（整数利息境界）。

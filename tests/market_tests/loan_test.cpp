@@ -1,79 +1,35 @@
+#include "market/loan.h"
 #include <gtest/gtest.h>
-#include "../../include/market/loan.h"
+#include <limits>
 #include <type_traits>
 
-static_assert(!std::is_assignable_v<decltype(Loan::lender_id)&, int64_t>);
-static_assert(!std::is_assignable_v<decltype(Loan::borrower_id)&, int64_t>);
-static_assert(!std::is_assignable_v<decltype(Loan::lender_id)&, economy::AccountId>);
+using namespace economy;
+static_assert(!std::is_assignable_v<decltype(LoanRecord::lender)&,std::int64_t>);
+static_assert(!std::is_assignable_v<decltype(LoanRecord::borrower)&,AccountId>);
 
-// Loan構造体の基本テスト
-TEST(LoanTest, Creation) {
-    Loan loan;
-    
-    // デフォルト値の確認
-    EXPECT_FALSE(loan.lender_id.has_value());
-    EXPECT_FALSE(loan.borrower_id.has_value());
-    EXPECT_EQ(loan.amount, 0);
-    EXPECT_FLOAT_EQ(loan.interest_rate, 0.0f);
-    EXPECT_EQ(loan.days_remaining, 0);
-    EXPECT_EQ(loan.payment_schedule, 0);
-    EXPECT_FALSE(loan.defaulted);
+TEST(LoanMathTest, ContractRateIsForThirtyDaysWithNoOriginationDayInterest) {
+    EXPECT_EQ(cumulativeLoanInterest(Money(1000),500,0),Money(0));
+    EXPECT_EQ(cumulativeLoanInterest(Money(1000),500,1),Money(1));
+    EXPECT_EQ(cumulativeLoanInterest(Money(1000),500,30),Money(50));
+    EXPECT_EQ(cumulativeLoanInterest(Money(1000),500,3000),Money(50));
 }
-
-// ローン情報設定のテスト
-TEST(LoanTest, SetLoanInfo) {
-    Loan loan;
-    
-    // ローン情報を設定
-    loan.lender_id = economy::ActorId(1);
-    loan.borrower_id = economy::ActorId(2);
-    loan.amount = 1000;
-    loan.interest_rate = 0.05f;
-    loan.days_remaining = 30;
-    loan.payment_schedule = 10;
-    
-    EXPECT_EQ(loan.lender_id, economy::ActorId(1));
-    EXPECT_EQ(loan.borrower_id, economy::ActorId(2));
-    EXPECT_EQ(loan.amount, 1000);
-    EXPECT_FLOAT_EQ(loan.interest_rate, 0.05f);
-    EXPECT_EQ(loan.days_remaining, 30);
-    EXPECT_EQ(loan.payment_schedule, 10);
-    EXPECT_FALSE(loan.defaulted);
+TEST(LoanMathTest, SmallDailyFractionsAccumulateWithoutDisappearing) {
+    std::int64_t sum=0,previous=0;
+    for (std::uint64_t day=1;day<=30;++day) {
+        const auto current=cumulativeLoanInterest(Money(101),500,day).value();
+        sum+=current-previous; previous=current;
+    }
+    EXPECT_EQ(sum,5);
 }
-
-// 利子計算のテスト
-TEST(LoanTest, InterestCalculation) {
-    Loan loan;
-    loan.amount = 1000;
-    loan.interest_rate = 0.05f; // 5%
-    
-    // 単純な利子計算（元本 * 利率）
-    float interest = loan.amount * loan.interest_rate;
-    EXPECT_FLOAT_EQ(interest, 50.0f);
+TEST(LoanMathTest, LargeIntermediateProductCanProduceValidInt64Result) {
+    const auto max=std::numeric_limits<std::int64_t>::max();
+    EXPECT_EQ(cumulativeLoanInterest(Money(max),500,30),Money(max/20));
 }
-
-// デフォルト状態の管理テスト
-TEST(LoanTest, DefaultManagement) {
-    Loan loan;
-    
-    // 初期状態では未デフォルト
-    EXPECT_FALSE(loan.defaulted);
-    
-    // デフォルト状態に設定
-    loan.defaulted = true;
-    EXPECT_TRUE(loan.defaulted);
+TEST(LoanMathTest, UpperBoundAndNegativeRatesAreRejected) {
+    EXPECT_THROW(cumulativeLoanInterest(Money(1),-1,30),std::invalid_argument);
+    EXPECT_THROW(cumulativeLoanInterest(Money(std::numeric_limits<std::int64_t>::max()),10001,30),std::overflow_error);
 }
-
-// 返済期間の管理テスト
-TEST(LoanTest, PaymentPeriodManagement) {
-    Loan loan;
-    loan.days_remaining = 30;
-    
-    // 返済期間を減少
-    loan.days_remaining -= 1;
-    EXPECT_EQ(loan.days_remaining, 29);
-    
-    // 返済期限切れの確認
-    loan.days_remaining = 0;
-    EXPECT_EQ(loan.days_remaining, 0);
+TEST(LoanMathTest, ZeroRateAndZeroPrincipalNeverCreateInterest) {
+    EXPECT_EQ(cumulativeLoanInterest(Money(10),0,30),Money(0));
+    EXPECT_EQ(cumulativeLoanInterest(Money(0),std::numeric_limits<std::int64_t>::max(),30),Money(0));
 }

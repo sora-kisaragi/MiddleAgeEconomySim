@@ -20,7 +20,7 @@ TEST(RuntimeCashTest, InitialHouseholdCapitalAndEveryRuntimeTransferKeepM0) {
     government.sector_subsidies["farm"]=10; business.sector="farm";
     ASSERT_TRUE(government.implementPolicy("subsidy",&business));
     ASSERT_TRUE(lender.provideLoan(&owner,40));
-    EXPECT_EQ(lender.active_loans.size(),1U);
+    EXPECT_EQ(lender.activeLoans().size(),1U);
     EXPECT_EQ(ledger->totalCash(),400); // loan principal is a claim, not extra cash
     ASSERT_TRUE(ledger->transferMany(*business.id,{{*owner.id,5},{*government.id,5},{*lender.id,5}}));
     EXPECT_EQ(ledger->totalCash(),400); EXPECT_TRUE(ledger->audit());

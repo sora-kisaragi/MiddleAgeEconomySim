@@ -101,7 +101,7 @@ TEST(PublicFinanceTest, Loan_BorrowerOverflow_PreservesBalancesAndLoanList) {
     EXPECT_FALSE(lender.provideLoan(&borrower, 10));
     EXPECT_EQ(lender.cash(), 100);
     EXPECT_EQ(borrower.cash(), std::numeric_limits<int64_t>::max());
-    EXPECT_TRUE(lender.active_loans.empty());
+    EXPECT_TRUE(lender.activeLoans().empty());
 }
 
 TEST(PublicFinanceTest, Loan_InvalidRateOrSelf_IsRejected) {
@@ -109,13 +109,12 @@ TEST(PublicFinanceTest, Loan_InvalidRateOrSelf_IsRejected) {
     lender.money = 100;
     EXPECT_FALSE(lender.provideLoan(&lender, 10));
     Agent borrower;
-    for (float rate : {-1.0f, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()}) {
-        lender.base_interest_rate = rate;
-        EXPECT_FALSE(lender.provideLoan(&borrower, 10));
-        EXPECT_EQ(lender.cash(), 100);
-        EXPECT_EQ(borrower.cash(), 0);
-        EXPECT_TRUE(lender.active_loans.empty());
-    }
+    bindCash({&lender,&borrower});
+    lender.contract_rate_basis_points = -1;
+    EXPECT_FALSE(lender.provideLoan(&borrower,10));
+    EXPECT_EQ(lender.cash(),100);
+    EXPECT_EQ(borrower.cash(),0);
+    EXPECT_TRUE(lender.activeLoans().empty());
 }
 
 TEST(PublicFinanceTest, Loan_MaximumPrincipal_IsRecordedAndTransferred) {
@@ -128,8 +127,8 @@ TEST(PublicFinanceTest, Loan_MaximumPrincipal_IsRecordedAndTransferred) {
     EXPECT_TRUE(lender.provideLoan(&borrower, std::numeric_limits<int64_t>::max()));
     EXPECT_EQ(lender.cash(), 0);
     EXPECT_EQ(borrower.cash(), std::numeric_limits<int64_t>::max());
-    ASSERT_EQ(lender.active_loans.size(), 1u);
-    EXPECT_EQ(lender.active_loans[0].amount, std::numeric_limits<int64_t>::max());
+    ASSERT_EQ(lender.activeLoans().size(), 1u);
+    EXPECT_EQ(lender.activeLoans()[0].principal.value(), std::numeric_limits<int64_t>::max());
 }
 
 TEST(PublicFinanceTest, Loan_MissingIdentity_PreservesBalancesAndLoanList) {
@@ -141,13 +140,13 @@ TEST(PublicFinanceTest, Loan_MissingIdentity_PreservesBalancesAndLoanList) {
     EXPECT_FALSE(lender.provideLoan(&borrower, 50));
     EXPECT_EQ(lender.cash(), 100);
     EXPECT_EQ(borrower.cash(), 10);
-    EXPECT_TRUE(lender.active_loans.empty());
+    EXPECT_TRUE(lender.activeLoans().empty());
 
     lender.id = economy::ActorId(1);
     EXPECT_FALSE(lender.provideLoan(&borrower, 50));
     EXPECT_EQ(lender.cash(), 100);
     EXPECT_EQ(borrower.cash(), 10);
-    EXPECT_TRUE(lender.active_loans.empty());
+    EXPECT_TRUE(lender.activeLoans().empty());
 }
 
 TEST(PublicFinanceTest, Tax_RateEndpointsAndFractionalRounding) {

@@ -74,7 +74,29 @@ public:
             throw std::invalid_argument("runtime actor kind, activity or account mismatch");
         }
     }
-    void beginDay() { ++day_; sequence_ = 0; }
+    void beginDay() {
+        if (day_ == static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
+            throw std::overflow_error("runtime day exhausted");
+        ++day_; sequence_ = 0;
+        const auto loans = service_.loans();
+        if (!loans.empty()) {
+            const auto lender = loans.front().lender;
+            const economy::LoanAccrualCommand command{economy::CommandId(++command_),std::string(64,'a'),
+                service_.stateVersion(),economy::GameTime(day_,1,++sequence_),lender,{}};
+            if (service_.execute(command).status != economy::SettlementStatus::Succeeded)
+                throw std::runtime_error("daily loan interest accrual rejected");
+        }
+    }
+    bool originateLoan(economy::ActorId lender, economy::ActorId borrower, std::int64_t amount,
+                       std::int64_t rate_basis_points) {
+        if (amount <= 0 || rate_basis_points < 0) return false;
+        const economy::LoanOriginationCommand command{economy::CommandId(++command_),std::string(64,'a'),
+            service_.stateVersion(),economy::GameTime(day_,6,++sequence_),lender,{},borrower,
+            economy::Money(amount),rate_basis_points};
+        return service_.execute(command).status == economy::SettlementStatus::Succeeded;
+    }
+    std::vector<economy::LoanRecord> loans() const { return service_.loans(); }
+    std::vector<economy::LoanEntry> loanHistory() const { return service_.loanHistory(); }
     std::int64_t balance(economy::ActorId actor, const std::string& product) const {
         return service_.goodsBalance(actor, products_.at(product)).value();
     }

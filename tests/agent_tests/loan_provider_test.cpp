@@ -12,7 +12,7 @@ protected:
         // 基本設定
         lender->id = economy::ActorId(1);
         lender->money = 1000;
-        lender->base_interest_rate = 0.05f;
+        lender->contract_rate_basis_points = 500;
         
         borrower->id = economy::ActorId(2);
         borrower->money = 100;
@@ -31,8 +31,8 @@ TEST_F(LoanProviderTest, Creation) {
     LoanProvider provider;
     EXPECT_FALSE(provider.id.has_value());
     EXPECT_EQ(provider.cash(), 0);
-    EXPECT_TRUE(provider.active_loans.empty());
-    EXPECT_FLOAT_EQ(provider.base_interest_rate, 0.05f);
+    EXPECT_TRUE(provider.activeLoans().empty());
+    EXPECT_EQ(provider.contract_rate_basis_points, 500);
 }
 
 TEST_F(LoanProviderTest, ProvideLoan_Success) {
@@ -43,14 +43,14 @@ TEST_F(LoanProviderTest, ProvideLoan_Success) {
     EXPECT_TRUE(result);
     EXPECT_EQ(lender->cash(), 500); // 1000 - 500
     EXPECT_EQ(borrower->cash(), 600); // 100 + 500
-    EXPECT_EQ(lender->active_loans.size(), 1);
+    EXPECT_EQ(lender->activeLoans().size(), 1);
     
-    const Loan& loan = lender->active_loans[0];
-    EXPECT_EQ(loan.lender_id, lender->id);
-    EXPECT_EQ(loan.borrower_id, borrower->id);
-    EXPECT_EQ(loan.amount, loan_amount);
-    EXPECT_FLOAT_EQ(loan.interest_rate, lender->base_interest_rate);
-    EXPECT_FALSE(loan.defaulted);
+    const auto loan = lender->activeLoans()[0];
+    EXPECT_EQ(loan.lender, *lender->id);
+    EXPECT_EQ(loan.borrower, *borrower->id);
+    EXPECT_EQ(loan.principal.value(), loan_amount);
+    EXPECT_EQ(loan.rate_basis_points, lender->contract_rate_basis_points);
+    EXPECT_EQ(loan.state, economy::LoanState::Active);
 }
 
 TEST_F(LoanProviderTest, ProvideLoan_InsufficientFunds) {
@@ -61,7 +61,7 @@ TEST_F(LoanProviderTest, ProvideLoan_InsufficientFunds) {
     EXPECT_FALSE(result);
     EXPECT_EQ(lender->cash(), 1000); // 変化なし
     EXPECT_EQ(borrower->cash(), 100); // 変化なし
-    EXPECT_TRUE(lender->active_loans.empty());
+    EXPECT_TRUE(lender->activeLoans().empty());
 }
 
 TEST_F(LoanProviderTest, ProvideLoan_InvalidAmount) {
@@ -74,7 +74,7 @@ TEST_F(LoanProviderTest, ProvideLoan_InvalidAmount) {
     
     EXPECT_EQ(lender->cash(), 1000); // 変化なし
     EXPECT_EQ(borrower->cash(), 100); // 変化なし
-    EXPECT_TRUE(lender->active_loans.empty());
+    EXPECT_TRUE(lender->activeLoans().empty());
 }
 
 TEST_F(LoanProviderTest, ProvideLoan_NullBorrower) {
@@ -82,5 +82,5 @@ TEST_F(LoanProviderTest, ProvideLoan_NullBorrower) {
     bool result = lender->provideLoan(nullptr, 500);
     EXPECT_FALSE(result);
     EXPECT_EQ(lender->cash(), 1000); // 変化なし
-    EXPECT_TRUE(lender->active_loans.empty());
+    EXPECT_TRUE(lender->activeLoans().empty());
 }
