@@ -15,10 +15,14 @@ TEST(RuntimeCashTest, InitialHouseholdCapitalAndEveryRuntimeTransferKeepM0) {
     ASSERT_TRUE(owner.provideService(&business,"work",50));
     EXPECT_EQ(ledger->totalCash(),400);
     government.tax_rate=10;
-    ASSERT_TRUE(government.collectTax(&owner));
+    ASSERT_FALSE(government.collectTax(&owner));
+    EXPECT_EQ(ledger->incomeTax(*owner.id).income,Money(50));
+    EXPECT_EQ(ledger->incomeTax(*owner.id).tax,Money(5));
     EXPECT_EQ(ledger->totalCash(),400);
     government.sector_subsidies["farm"]=10; business.sector="farm";
-    ASSERT_TRUE(government.implementPolicy("subsidy",&business));
+    ledger->beginDay();
+    ASSERT_TRUE(government.freezeBudget({business}));
+    ASSERT_TRUE(government.spendBudget());
     ASSERT_TRUE(lender.provideLoan(&owner,40));
     EXPECT_EQ(lender.activeLoans().size(),1U);
     EXPECT_EQ(ledger->totalCash(),400); // loan principal is a claim, not extra cash

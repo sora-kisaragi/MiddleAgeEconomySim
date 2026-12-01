@@ -15,14 +15,14 @@ TEST(PublicFinanceTest, Tax_RecipientOverflow_PreservesBothBalances) {
     EXPECT_FLOAT_EQ(government.approval_rating, 50.0f);
 }
 
-TEST(PublicFinanceTest, Tax_LargeBalance_ComputesExactAmountWithoutOverflow) {
+TEST(PublicFinanceTest, Tax_LargeBalanceIsNotTaxableWithoutIncome) {
     Government government;
     Person citizen;
     citizen.money = std::numeric_limits<int64_t>::max();
     bindCash({&government,&citizen});
-    EXPECT_TRUE(government.collectTax(&citizen));
-    EXPECT_EQ(government.cash(), 922337203685477580LL);
-    EXPECT_EQ(citizen.cash(), 8301034833169298227LL);
+    EXPECT_FALSE(government.collectTax(&citizen));
+    EXPECT_EQ(government.cash(), 0);
+    EXPECT_EQ(citizen.cash(), std::numeric_limits<int64_t>::max());
 }
 
 TEST(PublicFinanceTest, Tax_InvalidRates_AreRejectedForPeopleAndBusinesses) {
@@ -85,11 +85,12 @@ TEST(PublicFinanceTest, ApprovalRating_RemainsWithinBounds) {
     business.sector = "farm";
     Person citizen; citizen.money=1000;
     bindCash({&government,&business,&citizen});
-    EXPECT_TRUE(government.implementPolicy("subsidy", &business));
+    business.price=100;
+    EXPECT_TRUE(government.implementPolicy("price_control", &business));
     EXPECT_FLOAT_EQ(government.approval_rating, 100.0f);
     government.approval_rating = 0;
 
-    EXPECT_TRUE(government.collectTax(&citizen));
+    EXPECT_FALSE(government.collectTax(&citizen));
     EXPECT_FLOAT_EQ(government.approval_rating, 0.0f);
 }
 
@@ -149,41 +150,32 @@ TEST(PublicFinanceTest, Loan_MissingIdentity_PreservesBalancesAndLoanList) {
     EXPECT_TRUE(lender.activeLoans().empty());
 }
 
-TEST(PublicFinanceTest, Tax_RateEndpointsAndFractionalRounding) {
-    Government government;
-    Person citizen;
-    citizen.money = 199;
-    government.tax_rate = 0;
-    bindCash({&government,&citizen});
-    EXPECT_TRUE(government.collectTax(&citizen));
-    EXPECT_EQ(citizen.cash(), 199);
-    government.tax_rate = 33;
-    EXPECT_TRUE(government.collectTax(&citizen));
-    EXPECT_EQ(government.cash(), 65);
-    EXPECT_EQ(citizen.cash(), 134);
-    government.tax_rate = 100;
-    EXPECT_TRUE(government.collectTax(&citizen));
-    EXPECT_EQ(government.cash(), 199);
-    EXPECT_EQ(citizen.cash(), 0);
+TEST(PublicFinanceTest, TaxRateEndpointsAndFractionalRoundingUseFixedIncomeRule) {
+    using namespace economy;
+    EXPECT_EQ(splitIncomeTax(Money(0),Money(0),Money(199),0).tax,Money(0));
+    EXPECT_EQ(splitIncomeTax(Money(0),Money(0),Money(199),3300).tax,Money(65));
+    EXPECT_EQ(splitIncomeTax(Money(0),Money(0),Money(199),10000).tax,Money(199));
+    Government government;Person citizen;citizen.money=199;
+    auto runtime=bindCash({&government,&citizen});
+    government.tax_rate=100; // changing legacy input cannot change a fixed run
+    EXPECT_EQ(runtime->taxBasisPoints(),1000);
+    EXPECT_FALSE(government.collectTax(&citizen));EXPECT_EQ(citizen.cash(),199);
 }
 
 TEST(PublicFinanceTest, Subsidy_FractionAndLargeValidAmount) {
-    Government government;
-    Business business;
-    business.sector = "farm";
-    government.money = std::numeric_limits<int64_t>::max();
-    government.sector_subsidies["farm"] = 50.75f;
-    bindCash({&government,&business});
-    EXPECT_TRUE(government.implementPolicy("subsidy", &business));
-    EXPECT_EQ(business.cash(), 50);
-    const float large = std::nextafter(9223372036854775808.0f, 0.0f);
-    government.sector_subsidies["farm"] = large;
-    EXPECT_TRUE(government.implementPolicy("subsidy", &business));
-    EXPECT_EQ(business.cash(), 50 + static_cast<int64_t>(large));
-    EXPECT_EQ(government.cash(), std::numeric_limits<int64_t>::max() - business.cash());
-    government.sector_subsidies["farm"] = 9223372036854775808.0f;
-    EXPECT_FALSE(government.implementPolicy("subsidy", &business));
-    EXPECT_EQ(government.policies.size(), 2u);
+    Government government;Business business;business.sector="farm";
+    government.money=std::numeric_limits<int64_t>::max();government.daily_budget=government.money;
+    government.sector_subsidies["farm"]=50.75f;
+    auto runtime=bindCash({&government,&business});
+    ASSERT_TRUE(government.freezeBudget({business}));ASSERT_TRUE(government.spendBudget());
+    EXPECT_EQ(business.cash(),50);
+    const float large=std::nextafter(9223372036854775808.0f,0.0f);
+    government.sector_subsidies["farm"]=large;runtime->beginDay();
+    ASSERT_TRUE(government.freezeBudget({business}));ASSERT_TRUE(government.spendBudget());
+    EXPECT_EQ(business.cash(),50+static_cast<int64_t>(large));
+    EXPECT_EQ(government.cash(),std::numeric_limits<int64_t>::max()-business.cash());
+    government.sector_subsidies["farm"]=9223372036854775808.0f;runtime->beginDay();
+    EXPECT_FALSE(government.freezeBudget({business}));EXPECT_EQ(runtime->spendingHistory().size(),2U);
 }
 
 TEST(PublicFinanceTest, Subsidy_InsufficientTreasury_PreservesPolicyAndApproval) {

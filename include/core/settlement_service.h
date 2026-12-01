@@ -5,6 +5,7 @@
 #include "market/quote.h"
 #include "market/purchase_intent.h"
 #include "core/labor.h"
+#include "core/fiscal.h"
 
 #include <functional>
 #include <map>
@@ -118,6 +119,21 @@ struct CancelPurchaseOrderCommand {
     OrderId order_id;
 };
 
+// Trusted phase11 bridge; #54 supplies profit/retention/debt authorization.
+struct IncomePaymentCommand {
+    CommandId command_id;std::string request_hash;std::uint64_t expected_state_version;
+    GameTime time;ActorId actor_id;std::optional<ActorId> controller_person_id;
+    ActorId recipient;Money gross;
+};
+struct GovernmentBudgetCommand {
+    CommandId command_id;std::string request_hash;std::uint64_t expected_state_version;
+    GameTime time;ActorId actor_id;std::optional<ActorId> controller_person_id;
+    Money daily_limit;std::vector<SpendingRequest> requests;
+};
+struct GovernmentSpendCommand {
+    CommandId command_id;std::string request_hash;std::uint64_t expected_state_version;
+    GameTime time;ActorId actor_id;std::optional<ActorId> controller_person_id;
+};
 struct LaborDayCommand {
     CommandId command_id;
     std::string request_hash;
@@ -304,7 +320,7 @@ public:
     SettlementService(const ActorRegistry& registry,
                       const std::map<AccountId, Money>& initial_cash,
                       SettlementFaultProbe fault_probe = {},
-                      GoodsSetup goods = {});
+                      GoodsSetup goods = {}, FiscalSetup fiscal = {});
     ~SettlementService();
 
     // Economic rejections are saved once. Calculation/allocation exceptions
@@ -338,6 +354,14 @@ public:
     Quantity foodDemand(IntentId id) const;
     Quantity productDemand(ProductId product,std::uint64_t day) const;
     std::vector<PurchaseOrderHistoryEntry> orderHistory() const;
+    SettlementResult execute(const IncomePaymentCommand& command);
+    SettlementResult execute(const GovernmentBudgetCommand& command);
+    SettlementResult execute(const GovernmentSpendCommand& command);
+    IncomeTaxState incomeTax(ActorId person) const;
+    std::int64_t taxBasisPoints() const noexcept { return fiscal_setup_.tax_basis_points; }
+    std::vector<IncomeEntry> incomeHistory() const;
+    std::vector<SpendingEntry> spendingHistory() const;
+    std::optional<GovernmentBudget> governmentBudget(std::uint64_t day) const;
     SettlementResult execute(const LaborDayCommand& command);
     SettlementResult execute(const EmploymentCommand& command);
     std::vector<LaborSlot> laborSlots() const;
@@ -368,6 +392,7 @@ private:
     std::unique_ptr<State> state_;
     SettlementFaultProbe fault_probe_;
     const GoodsSetup goods_setup_;
+    const FiscalSetup fiscal_setup_;
     bool executing_ = false;
 
     void probe(SettlementStage stage) const;

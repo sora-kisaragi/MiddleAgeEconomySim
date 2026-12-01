@@ -97,6 +97,19 @@ bool sameRequest(const CancelPurchaseOrderCommand& a,const CancelPurchaseOrderCo
         a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id && a.order_id==b.order_id;
 }
 
+bool sameRequest(const IncomePaymentCommand& a,const IncomePaymentCommand& b) {
+    return a.request_hash==b.request_hash && a.expected_state_version==b.expected_state_version && a.time==b.time &&
+        a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id && a.recipient==b.recipient && a.gross==b.gross;
+}
+bool sameRequest(const GovernmentBudgetCommand& a,const GovernmentBudgetCommand& b) {
+    return a.request_hash==b.request_hash && a.expected_state_version==b.expected_state_version && a.time==b.time &&
+        a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id && a.daily_limit==b.daily_limit && a.requests==b.requests;
+}
+bool sameRequest(const GovernmentSpendCommand& a,const GovernmentSpendCommand& b) {
+    return a.request_hash==b.request_hash && a.expected_state_version==b.expected_state_version && a.time==b.time &&
+        a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id;
+}
+
 bool sameRequest(const LaborDayCommand& a,const LaborDayCommand& b) {
     return a.request_hash==b.request_hash && a.expected_state_version==b.expected_state_version && a.time==b.time &&
         a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id && a.action==b.action && a.capacities==b.capacities;
@@ -131,7 +144,7 @@ struct ExecutionGuard {
 
 struct SettlementService::State {
     struct Record {
-        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand, LaborDayCommand, EmploymentCommand> command;
+        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand, LaborDayCommand, EmploymentCommand, IncomePaymentCommand, GovernmentBudgetCommand, GovernmentSpendCommand> command;
         SettlementResult result;
     };
     std::map<AccountId, Money> cash;
@@ -139,6 +152,11 @@ struct SettlementService::State {
     std::map<std::tuple<std::uint64_t,ActorId,ActorId>,LaborSlot> labor_slots;
     std::map<std::pair<std::uint64_t,ActorId>,Quantity> capacities;
     std::vector<LaborEntry> labor_history;
+    std::map<ActorId,IncomeTaxState> income_tax;
+    std::vector<IncomeEntry> income_history;
+    std::map<std::uint64_t,GovernmentBudget> government_budgets;
+    std::map<std::uint64_t,Money> government_opening_cash;
+    std::vector<SpendingEntry> spending_history;
     std::uint64_t labor_day=0;
     bool labor_initialized=false,labor_closed=false;
 
@@ -267,9 +285,10 @@ struct SettlementService::State {
 
 SettlementService::SettlementService(const ActorRegistry& registry,
                                    const std::map<AccountId, Money>& initial_cash,
-                                   SettlementFaultProbe fault_probe, GoodsSetup goods)
+                                   SettlementFaultProbe fault_probe, GoodsSetup goods, FiscalSetup fiscal)
     : registry_(registry), state_(std::make_unique<State>()),
-      fault_probe_(std::move(fault_probe)), goods_setup_(std::move(goods)) {
+      fault_probe_(std::move(fault_probe)), goods_setup_(std::move(goods)), fiscal_setup_(fiscal) {
+    if(fiscal.tax_basis_points<0 || fiscal.tax_basis_points>10000)throw std::invalid_argument("invalid fixed income tax rate");
     for (const auto& entry : initial_cash) {
         registry_.account(entry.first);
         state_->cash.emplace(entry);
@@ -383,6 +402,16 @@ Quantity SettlementService::goodsBalance(ActorId actor, ProductId product) const
     return it == state_->goods.end() ? Quantity(0) : it->second;
 }
 
+IncomeTaxState SettlementService::incomeTax(ActorId person) const {
+    if(registry_.actor(person).kind!=ActorKind::Person)throw std::invalid_argument("tax state belongs to person");
+    const auto found=state_->income_tax.find(person);return found==state_->income_tax.end()?IncomeTaxState{}:found->second;
+}
+std::vector<IncomeEntry> SettlementService::incomeHistory() const {return state_->income_history;}
+std::vector<SpendingEntry> SettlementService::spendingHistory() const {return state_->spending_history;}
+std::optional<GovernmentBudget> SettlementService::governmentBudget(std::uint64_t day) const {
+    const auto found=state_->government_budgets.find(day);
+    return found==state_->government_budgets.end()?std::nullopt:std::optional<GovernmentBudget>(found->second);
+}
 Quantity SettlementService::availableLabor(ActorId actor) const {
     registry_.actor(actor);return state_->laborFor(actor);
 }
@@ -480,6 +509,9 @@ Quantity SettlementService::productDemand(ProductId product,std::uint64_t day) c
     return state_->demand(product,day);
 }
 std::vector<PurchaseOrderHistoryEntry> SettlementService::orderHistory() const {return state_->order_history;}
+SettlementResult SettlementService::execute(const IncomePaymentCommand& c) {return executeCommand(c);}
+SettlementResult SettlementService::execute(const GovernmentBudgetCommand& c) {return executeCommand(c);}
+SettlementResult SettlementService::execute(const GovernmentSpendCommand& c) {return executeCommand(c);}
 SettlementResult SettlementService::execute(const LaborDayCommand& c) {return executeCommand(c);}
 SettlementResult SettlementService::execute(const EmploymentCommand& c) {return executeCommand(c);}
 LoanRecord SettlementService::loan(LoanId id) const { return state_->loans.at(id); }
@@ -568,7 +600,7 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         try {
             const auto& actor = registry_.actor(command.actor_id);
             if constexpr (std::is_same_v<Command, CashTransferCommand>) {
-                if (registry_.account(command.source_account).owner_actor_id != actor.id) {
+                if (actor.kind==ActorKind::Government || registry_.account(command.source_account).owner_actor_id != actor.id) {
                     return SettlementReason::Unauthorized;
                 }
             } else if constexpr (std::is_same_v<Command, GoodsProcessingCommand>) {
@@ -581,7 +613,9 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
                                  std::is_same_v<Command,PurchaseOrderCommand> || std::is_same_v<Command,CancelPurchaseOrderCommand>) {
                 if (actor.kind != ActorKind::Person && actor.kind != ActorKind::Business)
                     return SettlementReason::Unauthorized;
-            } else if constexpr (std::is_same_v<Command,LaborDayCommand>) {
+            } else if constexpr (std::is_same_v<Command,IncomePaymentCommand>) {
+                if(actor.kind!=ActorKind::Business)return SettlementReason::Unauthorized;
+            } else if constexpr (std::is_same_v<Command,LaborDayCommand> || std::is_same_v<Command,GovernmentBudgetCommand> || std::is_same_v<Command,GovernmentSpendCommand>) {
                 if(actor.kind!=ActorKind::Government)return SettlementReason::Unauthorized;
             } else if constexpr (std::is_same_v<Command,EmploymentCommand>) {
                 if(actor.kind!=ActorKind::Business && actor.kind!=ActorKind::Government)return SettlementReason::Unauthorized;
@@ -622,6 +656,31 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
     Quantity filled_quantity(0);
     auto status = SettlementStatus::Succeeded;
     auto candidate = std::make_unique<State>(*state_);
+    const auto payIncome = [&](ActorId payer,ActorId recipient,Money gross,IncomeKind kind) {
+        const auto prior=candidate->income_tax.find(recipient);
+        const auto previous=prior==candidate->income_tax.end()?IncomeTaxState{}:prior->second;
+        const auto split=splitIncomeTax(previous.income,previous.tax,gross,fiscal_setup_.tax_basis_points);
+        const auto source=registry_.accountFor(payer).id,destination=registry_.accountFor(recipient).id;
+        const auto treasury=registry_.accountFor(registry_.institution(ActorKind::Government)).id;
+        candidate->cash.insert_or_assign(source,candidate->balance(source).subtract(gross));probe(SettlementStage::AfterDebit);
+        candidate->cash.insert_or_assign(destination,candidate->balance(destination).add(split.net));probe(SettlementStage::AfterCredit);
+        candidate->cash.insert_or_assign(treasury,candidate->balance(treasury).add(split.tax));
+        candidate->income_tax.insert_or_assign(recipient,IncomeTaxState{split.cumulative_income,split.cumulative_tax});
+        candidate->income_history.push_back({command.command_id,command.time,kind,payer,recipient,gross,split.net,split.tax,
+            split.cumulative_income,split.cumulative_tax});
+    };
+    const auto allocateSlot = [&](ActorId employer,ActorId worker,Quantity units,Money wage) {
+        candidate->laborFor(employer).add(units);
+        const auto key=std::make_tuple(command.time.day,worker,employer);
+        auto found=candidate->labor_slots.find(key);
+        if(found==candidate->labor_slots.end())candidate->labor_slots.emplace(key,LaborSlot{worker,employer,
+            command.time.day,units,units,Quantity(0),Quantity(0),wage});
+        else {
+            found->second.granted=found->second.granted.add(units);found->second.remaining=found->second.remaining.add(units);
+            found->second.paid_wage=found->second.paid_wage.add(wage);
+        }
+        candidate->labor_history.push_back({command.command_id,command.time,LaborEntryKind::Allocated,worker,employer,units,wage});
+    };
     const auto recordGoods = [&](ActorId actor, ProductId product,
                                  GoodsEntryKind kind, Quantity quantity) {
         candidate->goods_history.push_back({command.command_id, command.time,
@@ -790,6 +849,75 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         candidate->trades.push_back({EventId(candidate->next_trade++),command.command_id,command.time,quote.id,
             command.actor_id,quote.seller,quote.product,filled_quantity,quote.unit_price,total,std::move(ids)});
         if(quantity<command.quantity.value()) status=SettlementStatus::PartiallySucceeded;
+    } else if constexpr(std::is_same_v<Command,IncomePaymentCommand>) {
+        const auto& payer=registry_.actor(command.actor_id);
+        if(command.time.phase!=11 || !command.gross.value())return reject(SettlementReason::InvalidRequest);
+        if(!payer.owner_person_id || *payer.owner_person_id!=command.recipient || !registry_.actor(command.recipient).active)
+            return reject(SettlementReason::Unauthorized);
+        if(candidate->balance(registry_.accountFor(payer.id).id).value()<command.gross.value())return reject(SettlementReason::InsufficientFunds);
+        try {payIncome(payer.id,command.recipient,command.gross,IncomeKind::ProfitDistribution);}
+        catch(const std::overflow_error&) {return reject(SettlementReason::AmountOverflow);}
+        total=command.gross;
+    } else if constexpr(std::is_same_v<Command,GovernmentBudgetCommand>) {
+        if(command.time.phase!=1 || candidate->government_budgets.count(command.time.day))return reject(SettlementReason::InvalidRequest);
+        std::set<std::pair<SpendingKind,ActorId>> unique;
+        for(const auto& r:command.requests) {
+            if(!r.amount.value() || r.need<0 || !unique.emplace(r.kind,r.recipient).second)return reject(SettlementReason::InvalidRequest);
+            try {
+                const auto& recipient=registry_.actor(r.recipient);
+                if(!recipient.active)return reject(SettlementReason::InactiveActor);
+                if((r.kind==SpendingKind::LifeSupport || r.kind==SpendingKind::PublicWage) && recipient.kind!=ActorKind::Person)
+                    return reject(SettlementReason::Unauthorized);
+                if(r.kind==SpendingKind::BusinessSubsidy && recipient.kind!=ActorKind::Business)return reject(SettlementReason::Unauthorized);
+                if(r.kind!=SpendingKind::LifeSupport && r.kind!=SpendingKind::PublicWage && r.kind!=SpendingKind::BusinessSubsidy)
+                    return reject(SettlementReason::InvalidRequest);
+            } catch(const std::out_of_range&) {return reject(SettlementReason::InvalidReference);}
+        }
+        auto requests=command.requests;
+        std::map<std::pair<SpendingKind,std::int64_t>,std::vector<ActorId>> groups;
+        for(const auto& r:requests)groups[{r.kind,r.need}].push_back(r.recipient);
+        for(auto& group:groups)std::sort(group.second.begin(),group.second.end());
+        const auto rank=[&](const SpendingRequest& request) {
+            const auto& recipients=groups.at({request.kind,request.need});
+            const auto index=static_cast<std::size_t>(std::lower_bound(recipients.begin(),recipients.end(),request.recipient)-recipients.begin());
+            return (index+recipients.size()-(command.time.day-1)%recipients.size())%recipients.size();
+        };
+        std::sort(requests.begin(),requests.end(),[&](const auto& a,const auto& b){
+            if(a.kind!=b.kind)return a.kind<b.kind;
+            if(a.need!=b.need)return a.need>b.need;
+            return rank(a)<rank(b);
+        });
+        const auto openingAt=candidate->government_opening_cash.find(command.time.day);
+        if(openingAt==candidate->government_opening_cash.end())return reject(SettlementReason::InvalidRequest);
+        const auto opening=openingAt->second;
+        candidate->government_budgets.emplace(command.time.day,GovernmentBudget{command.time.day,opening,command.daily_limit,
+            Money(std::min(opening.value(),command.daily_limit.value())),Money(0),std::move(requests),false});
+        probe(SettlementStage::AfterInput);
+    } else if constexpr(std::is_same_v<Command,GovernmentSpendCommand>) {
+        const auto found=candidate->government_budgets.find(command.time.day);
+        if(command.time.phase!=2 || found==candidate->government_budgets.end() || found->second.executed)
+            return reject(SettlementReason::InvalidRequest);
+        auto& budget=found->second;
+        const auto source=registry_.accountFor(command.actor_id).id;
+        for(const auto& r:budget.requests) {
+            Money paid(std::min({r.amount.value(),budget.limit.subtract(budget.spent).value(),candidate->balance(source).value()}));
+            if(!registry_.actor(r.recipient).active)paid=Money(0);
+            if(r.kind==SpendingKind::PublicWage) {
+                const bool labor_ready=candidate->labor_day==command.time.day && candidate->labor_initialized && !candidate->labor_closed;
+                if(!(paid==r.amount) || !labor_ready || !candidate->capacityLeft(r.recipient).value())paid=Money(0);
+                if(paid.value()) {
+                    try {allocateSlot(command.actor_id,r.recipient,Quantity(1),paid);payIncome(command.actor_id,r.recipient,paid,IncomeKind::Wage);}
+                    catch(const std::overflow_error&) {return reject(SettlementReason::AmountOverflow);}
+                }
+            } else if(paid.value()) {
+                const auto destination=registry_.accountFor(r.recipient).id;
+                candidate->cash.insert_or_assign(source,candidate->balance(source).subtract(paid));probe(SettlementStage::AfterDebit);
+                candidate->cash.insert_or_assign(destination,candidate->balance(destination).add(paid));probe(SettlementStage::AfterCredit);
+            }
+            budget.spent=budget.spent.add(paid);
+            candidate->spending_history.push_back({command.command_id,command.time,r.recipient,r.kind,r.amount,paid,r.amount.subtract(paid)});
+        }
+        budget.executed=true;total=budget.spent;
     } else if constexpr(std::is_same_v<Command,LaborDayCommand>) {
         if(command.time.day<candidate->labor_day)return reject(SettlementReason::InvalidTime);
         const auto expire = [&]() {
@@ -804,6 +932,8 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         };
         switch(command.action) {
         case LaborDayAction::Advance:
+            if(command.time.phase!=1)return reject(SettlementReason::InvalidRequest);
+            candidate->government_opening_cash.emplace(command.time.day,candidate->balance(registry_.accountFor(command.actor_id).id));
             if(!command.capacities.empty())return reject(SettlementReason::InvalidRequest);
             if(command.time.day>candidate->labor_day) {
                 expire();candidate->labor_day=command.time.day;candidate->labor_initialized=false;candidate->labor_closed=false;
@@ -844,26 +974,13 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         if(!command.wage.value() && (!employer.owner_person_id || *employer.owner_person_id!=command.worker))
             return reject(SettlementReason::InvalidRequest);
         if(candidate->capacityLeft(command.worker).value()<command.units.value())return reject(SettlementReason::LaborCapacityExceeded);
-        const auto source=registry_.accountFor(command.actor_id).id,destination=registry_.accountFor(command.worker).id;
+        if(employer.kind==ActorKind::Government)return reject(SettlementReason::Unauthorized); // public wages only through frozen budget
+        const auto source=registry_.accountFor(command.actor_id).id;
         if(candidate->balance(source).value()<command.wage.value())return reject(SettlementReason::InsufficientFunds);
-        const auto key=std::make_tuple(command.time.day,command.worker,command.actor_id);
         try {
-            candidate->laborFor(command.actor_id).add(command.units);
-            auto found=candidate->labor_slots.find(key);
-            if(found==candidate->labor_slots.end())candidate->labor_slots.emplace(key,LaborSlot{command.worker,command.actor_id,
-                command.time.day,command.units,command.units,Quantity(0),Quantity(0),command.wage});
-            else {
-                found->second.granted=found->second.granted.add(command.units);
-                found->second.remaining=found->second.remaining.add(command.units);
-                found->second.paid_wage=found->second.paid_wage.add(command.wage);
-            }
+            allocateSlot(command.actor_id,command.worker,command.units,command.wage);
+            if(command.wage.value())payIncome(command.actor_id,command.worker,command.wage,IncomeKind::Wage);
         } catch(const std::overflow_error&) {return reject(SettlementReason::AmountOverflow);}
-        candidate->cash.insert_or_assign(source,candidate->balance(source).subtract(command.wage));
-        probe(SettlementStage::AfterDebit);
-        candidate->cash.insert_or_assign(destination,candidate->balance(destination).add(command.wage));
-        probe(SettlementStage::AfterCredit);
-        candidate->labor_history.push_back({command.command_id,command.time,LaborEntryKind::Allocated,
-            command.worker,command.actor_id,command.units,command.wage});
         total=command.wage;
     } else if constexpr(std::is_same_v<Command,FoodIntentCommand> || std::is_same_v<Command,ProductIntentCommand>) {
         std::optional<ProductId> product;
@@ -1188,6 +1305,15 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
                 candidate->balance(payment.account_id).add(payment.amount));
             probe(SettlementStage::AfterCredit);
         }
+    }
+    for(const auto& row:candidate->income_tax) {
+        const auto expected=splitIncomeTax(Money(0),Money(0),row.second.income,fiscal_setup_.tax_basis_points);
+        if(!(expected.cumulative_tax==row.second.tax))throw std::logic_error("cumulative income tax invariant failed");
+    }
+    for(const auto& row:candidate->government_budgets) {
+        const auto& b=row.second;
+        if(b.spent.value()>b.limit.value() || b.limit.value()>b.opening_cash.value() || b.limit.value()>b.configured_limit.value())
+            throw std::logic_error("government budget invariant failed");
     }
     for(const auto& row:candidate->labor_slots) {
         const auto& slot=row.second;

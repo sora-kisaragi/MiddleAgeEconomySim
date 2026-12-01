@@ -62,6 +62,8 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         std::map<economy::ActorId,economy::Quantity> capacities;
         for(const auto& person:people)capacities.emplace(*person.id,economy::Quantity(person.labor_capacity));
         if(!runtime->startLaborDay(capacities))throw std::runtime_error("previous-day labor capacity rejected");
+        if(!government.freezeBudget(businesses) || !government.spendBudget())
+            throw std::runtime_error("government budget rejected");
         // Pay before production. The same person's total commitments are bounded
         // across all employers, including the business they own.
         for(std::size_t i=0;i<people.size();++i) {
@@ -106,17 +108,6 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
 
     market.captureGoodsSupply();
 
-    // 政府による税収
-    std::cout << "\n=== 政府活動 ===\n";
-    for (auto& person : people) {
-        if (person.cash() > 100) {  // 所持金が100以上の場合のみ課税
-            bool tax_collected = government.collectTax(&person);
-            if (tax_collected) {
-                std::cout << person.name << "から税金を徴収しました。\n";
-            }
-        }
-    }
-    
     // 個人の消費活動
     for (size_t person_index = 0; person_index < people.size(); ++person_index) {
         auto& person = people[person_index];
@@ -164,26 +155,6 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
             person.setSatisfaction(std::max(0, person.satisfaction - satisfaction_decrease));
             std::cout << person.name << "の満足度が" << satisfaction_decrease << "ポイント低下し、" 
                      << person.satisfaction << "になりました。\n";
-        }
-    }
-    
-    // 政府の政策実施
-    if (government.cash() > 500) {
-        std::cout << "\n=== 政府政策 ===\n";
-        // 補助金政策の例（各業者の业种に基づいて）
-        for (auto& business : businesses) {
-            if (business.product == "小麦") {
-                business.sector = "農業";
-            } else if (business.product == "パン") {
-                business.sector = "製造業";
-            }
-            
-            // 補助金制度を設定
-            government.sector_subsidies[business.sector] = 50.0f;
-            bool policy_implemented = government.implementPolicy("subsidy", &business);
-            if (policy_implemented) {
-                std::cout << business.product << "生産者(" << business.sector << ")に補助金を支給しました。\n";
-            }
         }
     }
     

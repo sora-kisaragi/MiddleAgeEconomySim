@@ -7,14 +7,14 @@ class RuntimeGoods {
 public:
     RuntimeGoods(std::shared_ptr<const economy::ActorRegistry> registry, economy::GoodsSetup setup,
                  std::map<std::string, economy::ProductId> products,
-                 std::map<economy::AccountId, economy::Money> cash = {})
+                 std::map<economy::AccountId, economy::Money> cash = {}, economy::FiscalSetup fiscal = {})
         : registry_owner_(std::move(registry)), registry_(requireRegistry(registry_owner_)), products_(std::move(products)), food_units_(setup.food_units),
-          service_(registry_, cash, {}, setup), opening_(openingBalances(setup)) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
+          service_(registry_, cash, {}, setup, fiscal), opening_(openingBalances(setup)) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
     RuntimeGoods(const economy::ActorRegistry& registry, economy::GoodsSetup setup,
                  std::map<std::string, economy::ProductId> products,
-                 std::map<economy::AccountId, economy::Money> cash = {})
+                 std::map<economy::AccountId, economy::Money> cash = {}, economy::FiscalSetup fiscal = {})
         : registry_(registry), products_(std::move(products)), food_units_(setup.food_units),
-          service_(registry, cash, {}, setup), opening_(openingBalances(setup)) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
+          service_(registry, cash, {}, setup, fiscal), opening_(openingBalances(setup)) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
     std::int64_t cash(economy::ActorId actor) const {
         return service_.balance(registry_.accountFor(actor).id).value();
     }
@@ -181,6 +181,29 @@ public:
             if (service_.execute(command).status != economy::SettlementStatus::Succeeded)
                 throw std::runtime_error("daily loan interest accrual rejected");
         }
+    }
+    std::int64_t taxBasisPoints() const noexcept {return service_.taxBasisPoints();}
+    economy::IncomeTaxState incomeTax(economy::ActorId person) const {return service_.incomeTax(person);}
+    std::vector<economy::IncomeEntry> incomeHistory() const {return service_.incomeHistory();}
+    std::vector<economy::SpendingEntry> spendingHistory() const {return service_.spendingHistory();}
+    std::optional<economy::GovernmentBudget> governmentBudget() const {return service_.governmentBudget(day_);}
+    bool freezeGovernmentBudget(std::int64_t limit,const std::vector<economy::SpendingRequest>& requests) {
+        if(limit<0)return false;
+        return service_.execute(economy::GovernmentBudgetCommand{economy::CommandId(++command_),std::string(64,'a'),
+            service_.stateVersion(),economy::GameTime(day_,1,++sequence_),registry_.institution(economy::ActorKind::Government),{},
+            economy::Money(limit),requests}).status==economy::SettlementStatus::Succeeded;
+    }
+    bool spendGovernmentBudget() {
+        return service_.execute(economy::GovernmentSpendCommand{economy::CommandId(++command_),std::string(64,'a'),
+            service_.stateVersion(),economy::GameTime(day_,2,++sequence_),registry_.institution(economy::ActorKind::Government),{}
+            }).status==economy::SettlementStatus::Succeeded;
+    }
+    bool payDistribution(economy::ActorId business,std::int64_t gross) {
+        const auto& record=registry_.actor(business);
+        if(!record.owner_person_id || gross<=0)return false;
+        return service_.execute(economy::IncomePaymentCommand{economy::CommandId(++command_),std::string(64,'a'),
+            service_.stateVersion(),economy::GameTime(day_,11,++sequence_),business,record.owner_person_id,
+            *record.owner_person_id,economy::Money(gross)}).status==economy::SettlementStatus::Succeeded;
     }
     bool startLaborDay(const std::map<economy::ActorId,economy::Quantity>& capacity) {
         return service_.execute(economy::LaborDayCommand{economy::CommandId(++command_),std::string(64,'a'),

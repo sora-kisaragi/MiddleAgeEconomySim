@@ -1236,3 +1236,37 @@ phase12で残枠を失効する。源泉徴収は#51、12段階全体の正式�
 Agent.provideServiceの労働指定も同じ雇用コマンドを通す。
 既存加工試験のGoodsSetup.laborは、明示されたworker_capacity内でのDay1事業主就労に
 限定する。匿名労働枠を生成せず、これを有給労働の証拠とはしない。
+
+### 3.19 累積所得税と日初政府予算（#51）
+
+FiscalSetup.tax_basis_pointsを実行開始時に0〜10000の整数で固定する。
+PersonごとのIncomeTaxStateは実行累積の給与・分配総額Yと徴収済累積税額を保持し、
+今回税額をfloor((Y+gross)×bps/10000)−前回税額で求める。
+商と剰余へ分解して乗算overflowを避ける。課税標準の加算overflowは全体を拒否する。
+税額0も総額・税引後額・税額・累積標準をIncomeEntryへ記録し、端数は日を越えて持ち越す。
+給与では人物別枠、支払元gross減額、Personのnet増額、Governmentのtax増額を同時公開する。
+借入元本、出資、事業売上、生活補助、免責はこの課税標準へ加えない。
+
+IncomePaymentCommandはphase11の信頼済み分配用送金部品で、Businessの登録所有者にだけ
+共通の源泉計算を適用する。分配可能利益・留保・期限到来債務による承認は#54が行い、
+本部品だけを正式な分配判断APIとはしない。実日次への分配接続は#55に残す。
+一般CashTransferCommandは用途を自動推測して所得認定せず、給与はEmploymentCommandへ集約する。
+
+LaborDay Advance時にGovernmentの現金を一度保存し、GovernmentBudgetCommandがphase1で
+min(日初現金,設定日額)を固定する。同日の予算再設定を拒否し、当日後から流入する税収で
+上限を増やさない。政府の一般送金・直接Employmentを拒否し、支出は凍結した計画を
+phase2のGovernmentSpendCommandで処理する。
+計画は生活補助→公的給与→事業補助の順、同区分では必要度降順、同順位はActorIdの安定順を
+日番号で巡回する。計画内同区分・同受取人の重複を拒否する。
+
+補助は要求額・残予算・現金の最小値を支払い、公的給与は人物能力1枠とgross全額を
+確保できた場合だけ払う。公的給与の源泉税が政府へ戻ってもgross全額を予算消費にする。
+公的枠も同じ人物の民間枠・事業主枠と能力を共有する。
+要求額/支給額/未支給額をSpendingEntryへ残す。未支給給与は雇用不成立の診断記録であり、
+未払債務や労働枠を作らない。凍結後に廃業した事業には支払わず未支給を記録する。
+計画全体の現金・税・枠・予算・履歴は一つの候補状態で確定し、例外時は一括破棄する。
+
+実simulateDayは能力設定後に予算を凍結してphase2支出、phase3民間給与へ進む。
+旧collectTax（残高課税）とimplementPolicy("subsidy")（随時の予算外支出）は拒否専用。
+Governmentのspending_requestsと事前設定sector_subsidiesから日初計画を作り、自動補助追加はしない。
+legacy tax_rateはDay0の百分率入力であり、bound runtimeの税率変更には使わない。

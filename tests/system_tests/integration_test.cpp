@@ -138,9 +138,9 @@ TEST_F(EconomicSimulationIntegrationTest, GovernmentTaxCollection) {
     bindCash({government,&merchant});
     bool tax_collected = government->collectTax(&merchant);
     
-    EXPECT_TRUE(tax_collected);
-    EXPECT_GT(government->cash(), initial_government_money);
-    EXPECT_LT(merchant.cash(), initial_merchant_money);
+    EXPECT_FALSE(tax_collected); // no tax on preexisting balances
+    EXPECT_EQ(government->cash(), initial_government_money);
+    EXPECT_EQ(merchant.cash(), initial_merchant_money);
 }
 
 TEST_F(EconomicSimulationIntegrationTest, LoanProviderService) {

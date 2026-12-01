@@ -9,10 +9,10 @@ protected:
     ActorRegistry registry=ActorRegistry::fromSpecs({
         {"person","person",ActorKind::Person},{"owner","owner",ActorKind::Person},
         {"business","business",ActorKind::Business,"owner"},
-        {"lender","lender",ActorKind::Lender},{"government","government",ActorKind::Government}});
+        {"lender","lender",ActorKind::Lender},{"donor","donor",ActorKind::Person},{"government","government",ActorKind::Government}});
     ActorId lender=registry.actorByKey("lender").id, person=registry.actorByKey("person").id,
         owner=registry.actorByKey("owner").id,business=registry.actorByKey("business").id,
-        government=registry.actorByKey("government").id;
+        donor=registry.actorByKey("donor").id;
     std::uint64_t next=0;
     std::optional<ActorId> controller(ActorId id) {
         const auto& actor=registry.actor(id);
@@ -49,7 +49,7 @@ protected:
 TEST_F(LoanRepaymentTest, Day31DueDay32OverdueAndDay38FinalRecoveryThenForgiveness) {
     SettlementService s(registry,{{registry.accountFor(lender).id,Money(1000)}});
     ASSERT_EQ(s.execute(lend(s,person)).status,SettlementStatus::Succeeded);
-    move(s,person,government,100);
+    move(s,person,donor,100);
     accrue(s,31);EXPECT_EQ(s.loan(LoanId(1)).state,LoanState::Due);
     ASSERT_EQ(s.execute(repay(s,person,31)).status,SettlementStatus::Succeeded);
     EXPECT_EQ(s.loan(LoanId(1)).state,LoanState::Due);
@@ -75,11 +75,11 @@ TEST_F(LoanRepaymentTest, Day31DueDay32OverdueAndDay38FinalRecoveryThenForgivene
 TEST_F(LoanRepaymentTest, PartialRecoveryPaysInterestBeforePrincipalAndNeverReaccruesPaidInterest) {
     SettlementService s(registry,{{registry.accountFor(lender).id,Money(1000)}});
     ASSERT_EQ(s.execute(lend(s,person)).status,SettlementStatus::Succeeded);
-    move(s,person,government,97);
+    move(s,person,donor,97);
     ASSERT_EQ(s.execute(repay(s,person,31)).amount,Money(3));
     auto loan=s.loan(LoanId(1));EXPECT_EQ(loan.principal,Money(100));EXPECT_EQ(loan.accrued_interest,Money(2));
     EXPECT_EQ(loan.interest_repaid,Money(3));EXPECT_EQ(loan.principal_repaid,Money(0));equations(loan);
-    move(s,government,person,12,32);
+    move(s,donor,person,12,32);
     ASSERT_EQ(s.execute(repay(s,person,32)).amount,Money(12));
     loan=s.loan(LoanId(1));EXPECT_EQ(loan.principal,Money(90));EXPECT_EQ(loan.accrued_interest,Money(0));
     EXPECT_EQ(loan.interest_repaid,Money(5));EXPECT_EQ(loan.principal_repaid,Money(10));equations(loan);
@@ -92,7 +92,7 @@ TEST_F(LoanRepaymentTest, ContractsAreRecoveredByDueDateThenLoanId) {
     ASSERT_EQ(s.execute(lend(s,person,50,1,7,0)).status,SettlementStatus::Succeeded);
     ASSERT_EQ(s.execute(lend(s,person,50,1,7,0)).status,SettlementStatus::Succeeded);
     ASSERT_EQ(s.execute(lend(s,person,50,2,7,0)).status,SettlementStatus::Succeeded);
-    move(s,person,government,90,2);
+    move(s,person,donor,90,2);
     ASSERT_EQ(s.execute(repay(s,person,32)).amount,Money(60));
     EXPECT_EQ(s.loan(LoanId(1)).state,LoanState::Repaid);
     EXPECT_EQ(s.loan(LoanId(2)).principal,Money(40));
@@ -106,7 +106,7 @@ TEST_F(LoanRepaymentTest, BusinessDebtNeverUsesOwnerHouseholdAndCanSettleAfterCl
     SettlementService s(registry,{{registry.accountFor(lender).id,Money(1000)},
         {registry.accountFor(owner).id,Money(2000)}});
     ASSERT_EQ(s.execute(lend(s,business)).status,SettlementStatus::Succeeded);
-    move(s,business,government,100);
+    move(s,business,donor,100);
     registry.closeBusiness(business);
     ASSERT_EQ(s.execute(repay(s,business,38)).status,SettlementStatus::Succeeded);
     EXPECT_EQ(s.loan(LoanId(1)).state,LoanState::WrittenOff);
@@ -118,7 +118,7 @@ TEST_F(LoanRepaymentTest, BusinessDebtNeverUsesOwnerHouseholdAndCanSettleAfterCl
 TEST_F(LoanRepaymentTest, ZeroGraceWritesOffOnlyAfterFinalRecoveryAtDueDate) {
     SettlementService s(registry,{{registry.accountFor(lender).id,Money(1000)}});
     ASSERT_EQ(s.execute(lend(s,person,100,1,0)).status,SettlementStatus::Succeeded);
-    move(s,person,government,1);
+    move(s,person,donor,1);
     const auto result=s.execute(repay(s,person,31));EXPECT_EQ(result.amount,Money(99));
     const auto loan=s.loan(LoanId(1));EXPECT_EQ(loan.state,LoanState::WrittenOff);
     EXPECT_EQ(loan.interest_repaid,Money(5));EXPECT_EQ(loan.principal_repaid,Money(94));
@@ -129,9 +129,9 @@ TEST_F(LoanRepaymentTest, ZeroGraceWritesOffOnlyAfterFinalRecoveryAtDueDate) {
 
 TEST_F(LoanRepaymentTest, FullRepaymentRetainsContractAndDoesNotBanLaterNewBorrowing) {
     SettlementService s(registry,{{registry.accountFor(lender).id,Money(1000)},
-        {registry.accountFor(government).id,Money(5)}});
+        {registry.accountFor(donor).id,Money(5)}});
     ASSERT_EQ(s.execute(lend(s,person)).status,SettlementStatus::Succeeded);
-    move(s,government,person,5,31);
+    move(s,donor,person,5,31);
     ASSERT_EQ(s.execute(repay(s,person,31)).amount,Money(105));
     EXPECT_EQ(s.loan(LoanId(1)).state,LoanState::Repaid);equations(s.loan(LoanId(1)));
     accrue(s,100);EXPECT_EQ(s.loan(LoanId(1)).total_interest_accrued,Money(5));
@@ -156,7 +156,7 @@ TEST_F(LoanRepaymentTest, FaultsRollbackFinalRecoveryForgivenessCashAndHistoryAn
         SettlementService s(registry,{{registry.accountFor(lender).id,Money(1000)}},
             [&](SettlementStage point){if(fail&&point==stage)throw std::bad_alloc();});
         ASSERT_EQ(s.execute(lend(s,person)).status,SettlementStatus::Succeeded);
-        move(s,person,government,100);move(s,government,person,7,38);
+        move(s,person,donor,100);move(s,donor,person,7,38);
         auto c=repay(s,person,38);const auto version=s.stateVersion(),processed=s.processedCount();
         const auto history=s.loanHistory().size();fail=true;
         EXPECT_THROW(s.execute(c),std::bad_alloc);

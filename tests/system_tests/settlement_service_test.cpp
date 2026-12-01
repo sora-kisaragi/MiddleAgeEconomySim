@@ -234,17 +234,15 @@ TEST_F(SettlementServiceTest, RejectsReentrantExecutionFromFaultProbe) {
 }
 
 TEST_F(SettlementServiceTest, RepeatedRecipientAndInstitutionTransfersPreserveCash) {
-    SettlementService service(registry, {{treasury, Money(100)}});
-    auto subsidy = command();
-    subsidy.actor_id = government;
-    subsidy.controller_person_id = std::nullopt;
-    subsidy.source_account = treasury;
-    subsidy.payments = {{household, Money(20)}, {household, Money(30)}, {business, Money(50)}};
-    EXPECT_EQ(service.execute(subsidy).status, SettlementStatus::Succeeded);
-    EXPECT_EQ(service.balance(household).value(), 50);
-    EXPECT_EQ(service.balance(business).value(), 50);
-    EXPECT_EQ(service.balance(treasury).value(), 0);
-    EXPECT_EQ(service.totalCash().value(), 100);
+    const auto lender=registry.actorByKey("lender").id;
+    const auto source=registry.accountFor(lender).id;
+    SettlementService service(registry, {{source, Money(100)}});
+    auto transfer = command();
+    transfer.actor_id=lender;transfer.controller_person_id={};transfer.source_account=source;
+    transfer.payments={{household,Money(20)},{household,Money(30)},{business,Money(50)}};
+    EXPECT_EQ(service.execute(transfer).status,SettlementStatus::Succeeded);
+    EXPECT_EQ(service.balance(household).value(),50);EXPECT_EQ(service.balance(business).value(),50);
+    EXPECT_EQ(service.balance(source).value(),0);EXPECT_EQ(service.totalCash().value(),100);
 }
 
 TEST_F(SettlementServiceTest, RejectedResultPublicationFailureDoesNotConsumeCommandId) {
