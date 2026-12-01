@@ -11,11 +11,14 @@ class SettlementServiceTest : public ::testing::Test {
 protected:
     ActorRegistry registry = ActorRegistry::fromSpecs({
         {"person", "household", ActorKind::Person},
+        {"recipient", "recipient", ActorKind::Person},
         {"shop", "shop", ActorKind::Business, "person", true},
         {"lender", "lender", ActorKind::Lender},
         {"government", "government", ActorKind::Government}
     });
     ActorId person = registry.actorByKey("person").id;
+    ActorId recipient_actor=registry.actorByKey("recipient").id;
+    AccountId recipient=registry.accountFor(recipient_actor).id;
     ActorId shop = registry.actorByKey("shop").id;
     ActorId government = registry.actorByKey("government").id;
     AccountId household = registry.accountFor(person).id;
@@ -26,7 +29,7 @@ protected:
                                 std::uint64_t version = 0) const {
         return {CommandId(id), std::string(64, 'a'), version,
                 GameTime(1, 2, id), person, person, household,
-                {{business, Money(30)}, {treasury, Money(10)}}};
+                {{recipient, Money(30)}, {treasury, Money(10)}}};
     }
 
     void expectInitial(const SettlementService& service) const {
@@ -48,11 +51,12 @@ TEST_F(SettlementServiceTest, CommitsBatchAndKeepsHouseholdSeparateFromBusiness)
     EXPECT_EQ(result.version_before, 0);
     EXPECT_EQ(result.version_after, 1);
     EXPECT_EQ(service.balance(household).value(), 60);
-    EXPECT_EQ(service.balance(business).value(), 50);
+    EXPECT_EQ(service.balance(business).value(), 20);
+    EXPECT_EQ(service.balance(recipient).value(), 30);
     EXPECT_EQ(service.balance(treasury).value(), 10);
     EXPECT_EQ(service.totalCash().value(), 120);
     EXPECT_EQ(service.processedCount(), 1);
-    EXPECT_EQ(registry.population(), 1);
+    EXPECT_EQ(registry.population(), 2);
 }
 
 TEST_F(SettlementServiceTest, SuccessReplayReturnsOriginalResultAfterLaterCommand) {
@@ -71,14 +75,15 @@ TEST_F(SettlementServiceTest, SuccessReplayReturnsOriginalResultAfterLaterComman
 }
 
 TEST_F(SettlementServiceTest, RejectionReplayDoesNotAddHistoryOrRetryChangedFunds) {
-    SettlementService service(registry, {{household, Money(100)}, {business, Money(20)}});
+    SettlementService service(registry, {{household, Money(100)}, {recipient, Money(20)}});
     auto rejected = command();
-    rejected.payments = {{business, Money(101)}};
+    rejected.payments = {{recipient, Money(101)}};
     const auto first = service.execute(rejected);
     ASSERT_EQ(first.reason, SettlementReason::InsufficientFunds);
     auto funding = command(2);
-    funding.actor_id = shop;
-    funding.source_account = business;
+    funding.actor_id = recipient_actor;
+    funding.controller_person_id=recipient_actor;
+    funding.source_account = recipient;
     funding.payments = {{household, Money(20)}};
     ASSERT_EQ(service.execute(funding).status, SettlementStatus::Succeeded);
     EXPECT_EQ(service.execute(rejected).reason, SettlementReason::InsufficientFunds);
@@ -131,7 +136,8 @@ TEST_F(SettlementServiceTest, RejectsUnauthorizedSourceAndController) {
 TEST_F(SettlementServiceTest, ReadsLiveRegistryAndRejectsClosedBusiness) {
     SettlementService service(registry, {{household, Money(100)}, {business, Money(20)}});
     registry.closeBusiness(shop);
-    EXPECT_EQ(service.execute(command()).reason, SettlementReason::InactiveActor);
+    const CapitalCommand c{CommandId(1),std::string(64,'a'),0,GameTime(1,2,1),person,person,shop,Money(1)};
+    EXPECT_EQ(service.execute(c).reason, SettlementReason::InactiveActor);
     expectInitial(service);
 }
 
@@ -170,14 +176,14 @@ TEST_F(SettlementServiceTest, RejectsAggregateOverflowAndAllowsExactMaximum) {
     const auto max = std::numeric_limits<std::int64_t>::max();
     SettlementService service(registry, {{household, Money(max)}});
     auto input = command();
-    input.payments = {{business, Money(max)}, {treasury, Money(1)}};
+    input.payments = {{recipient, Money(max)}, {treasury, Money(1)}};
     EXPECT_EQ(service.execute(input).reason, SettlementReason::AmountOverflow);
     EXPECT_EQ(service.balance(household).value(), max);
     input.command_id = CommandId(2);
     input.payments.pop_back();
     ASSERT_EQ(service.execute(input).status, SettlementStatus::Succeeded);
     EXPECT_EQ(service.balance(household).value(), 0);
-    EXPECT_EQ(service.balance(business).value(), max);
+    EXPECT_EQ(service.balance(recipient).value(), max);
     EXPECT_EQ(service.totalCash().value(), max);
 }
 
@@ -216,7 +222,8 @@ TEST_F(SettlementServiceTest, FailureKeepsPreviouslyCommittedTransferAndAllowsRe
     fail = true;
     EXPECT_THROW(service.execute(command(2, 1)), std::bad_alloc);
     EXPECT_EQ(service.balance(household).value(), 60);
-    EXPECT_EQ(service.balance(business).value(), 50);
+    EXPECT_EQ(service.balance(business).value(), 20);
+    EXPECT_EQ(service.balance(recipient).value(), 30);
     EXPECT_EQ(service.processedCount(), 1);
     EXPECT_EQ(service.stateVersion(), 1);
     fail = false;
@@ -234,15 +241,11 @@ TEST_F(SettlementServiceTest, RejectsReentrantExecutionFromFaultProbe) {
 }
 
 TEST_F(SettlementServiceTest, RepeatedRecipientAndInstitutionTransfersPreserveCash) {
-    const auto lender=registry.actorByKey("lender").id;
-    const auto source=registry.accountFor(lender).id;
-    SettlementService service(registry, {{source, Money(100)}});
-    auto transfer = command();
-    transfer.actor_id=lender;transfer.controller_person_id={};transfer.source_account=source;
-    transfer.payments={{household,Money(20)},{household,Money(30)},{business,Money(50)}};
+    SettlementService service(registry, {{household, Money(100)}});
+    auto transfer=command();transfer.payments={{recipient,Money(20)},{recipient,Money(30)},{treasury,Money(50)}};
     EXPECT_EQ(service.execute(transfer).status,SettlementStatus::Succeeded);
-    EXPECT_EQ(service.balance(household).value(),50);EXPECT_EQ(service.balance(business).value(),50);
-    EXPECT_EQ(service.balance(source).value(),0);EXPECT_EQ(service.totalCash().value(),100);
+    EXPECT_EQ(service.balance(recipient).value(),50);EXPECT_EQ(service.balance(treasury).value(),50);
+    EXPECT_EQ(service.balance(household).value(),0);EXPECT_EQ(service.totalCash().value(),100);
 }
 
 TEST_F(SettlementServiceTest, RejectedResultPublicationFailureDoesNotConsumeCommandId) {
@@ -270,7 +273,7 @@ TEST_F(SettlementServiceTest, PhaseChangesCannotReuseOrReverseDailySequence) {
                               std::uint64_t sequence) {
         return CashTransferCommand{CommandId(id), std::string(64, 'a'), version,
             GameTime(day, phase, sequence), person, person, household,
-            {{business, Money(1)}}};
+            {{recipient, Money(1)}}};
     };
     ASSERT_EQ(service.execute(transfer(1, 0, 1, 2, 5)).status, SettlementStatus::Succeeded);
     EXPECT_EQ(service.execute(transfer(2, 1, 1, 3, 5)).reason, SettlementReason::InvalidTime);

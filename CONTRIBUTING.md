@@ -181,3 +181,15 @@ RuntimeGoods.openFoodIntent/openProductIntent、Market.placeOrder/transactOrder/
 充足だけを残必要量で上限処理します。取消は未成立残量だけで、成立済み代金は返しません。
 新しい独自driverではfood_unitsを指定し、初期値のPerson.inventoryを実行時残高として使わないでください。
 実simulateDayは手持ち食料を控除して同じ食料Intentで小麦/パンを探索し、1食の現物消費へ接続します。
+
+## 出資・利益分配APIの移行（#54）
+
+一般のtransferMoneyTo/transferManyは家計側の送金に限定し、事業向けの出資や
+事業・金貸・政府からの一般支払には使いません。所有者から登録事業への追加資金は
+`owner.contributeCapital(&business, amount)` を使い、払込資本と現金を同時更新します。
+事業の日初留保額は任意の `working_capital_reserve` に設定します。省略は前の留保の継承で、
+明示的な0と区別します。分配は
+`business.distributeProfit(gross)` で利益・現金・留保・期限到来債務・同日成功済みを照合します。
+給与、売買、融資/返済、政府予算はそれぞれの専用入口を使ってください。
+出資返還・汎用持出し・家計の自動立替は無効です。家計/事業間や制度主体を経由する
+無償のGoodsFlow Transferも拒否します。原価付きの事業間物流と家計間移転だけを残します。

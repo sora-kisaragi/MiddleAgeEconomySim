@@ -150,6 +150,7 @@ TEST_F(ToolLifecycleTest, RejectsDuplicateIndependentBalancesMalformedToolsAndFu
 }
 
 TEST_F(ToolLifecycleTest, ProductionProcessingAndTransfersUseTheSameToolIdsAndGoodsHistory) {
+    const auto recipient=registry.addBusiness("recipient","recipient",owner,false);
     SettlementService s(registry,{}, {},setup());
     GoodsProcessingCommand c{CommandId(1),std::string(64,'a'),0,GameTime(1,6,1),shop,owner,"tool",Quantity(2)};
     ASSERT_EQ(s.execute(c).status,SettlementStatus::Succeeded);
@@ -162,13 +163,13 @@ TEST_F(ToolLifecycleTest, ProductionProcessingAndTransfersUseTheSameToolIdsAndGo
         EXPECT_EQ(entry.durability_after,Quantity(3));
     }
     GoodsFlowCommand transfer{CommandId(2),std::string(64,'a'),1,GameTime(1,6,2),shop,owner,
-        GoodsFlowKind::Transfer,tool_product,Quantity(2),buyer};
+        GoodsFlowKind::Transfer,tool_product,Quantity(2),recipient};
     ASSERT_EQ(s.execute(transfer).status,SettlementStatus::Succeeded);
-    EXPECT_EQ(s.tool(ToolId(7)).owner,buyer); EXPECT_EQ(s.tool(ToolId(8)).owner,buyer);
+    EXPECT_EQ(s.tool(ToolId(7)).owner,recipient); EXPECT_EQ(s.tool(ToolId(8)).owner,recipient);
     EXPECT_EQ(s.tool(ToolId(7)).remaining_durability,Quantity(3));
-    EXPECT_EQ(s.toolBookValue(buyer,tool_product),Money(11));
+    EXPECT_EQ(s.toolBookValue(recipient,tool_product),Money(11));
     EXPECT_EQ(s.goodsBalance(shop,tool_product),Quantity(1));
-    EXPECT_EQ(s.goodsBalance(buyer,tool_product),Quantity(2));
+    EXPECT_EQ(s.goodsBalance(recipient,tool_product),Quantity(2));
     EXPECT_EQ(s.execute(transfer).version_after,2U);
     EXPECT_EQ(s.toolHistory().size(),4U);
 }

@@ -7,6 +7,7 @@
 #include "core/labor.h"
 #include "core/fiscal.h"
 #include "core/accounting.h"
+#include "core/capital.h"
 
 #include <functional>
 #include <map>
@@ -120,7 +121,17 @@ struct CancelPurchaseOrderCommand {
     OrderId order_id;
 };
 
-// Trusted phase11 bridge; #54 supplies profit/retention/debt authorization.
+struct CapitalCommand {
+    CommandId command_id;std::string request_hash;std::uint64_t expected_state_version;
+    GameTime time;ActorId actor_id;std::optional<ActorId> controller_person_id;
+    ActorId business;Money amount;CapitalAction action=CapitalAction::Contribute;
+};
+struct BusinessFinanceCommand {
+    CommandId command_id;std::string request_hash;std::uint64_t expected_state_version;
+    GameTime time;ActorId actor_id;std::optional<ActorId> controller_person_id;
+    Money working_reserve;
+};
+// Phase11 distribution with ownership, profit, cash, reserve and due-debt authorization.
 struct IncomePaymentCommand {
     CommandId command_id;std::string request_hash;std::uint64_t expected_state_version;
     GameTime time;ActorId actor_id;std::optional<ActorId> controller_person_id;
@@ -240,6 +251,7 @@ struct GoodsSetup {
     std::map<ActorId,Quantity> worker_capacity; // optional explicit Day1 owner-work bootstrap
     std::map<std::pair<ActorId,ProductId>,Money> book_values; // non-tool opening inventory, default 0
     std::map<ToolId,ToolWearBasis> tool_wear_bases; // required for opening used tools with nonzero value
+    std::map<ActorId,Money> working_reserves; // trusted opening finance policy, persists until next day plan
 };
 
 struct GoodsProcessingCommand {
@@ -288,7 +300,7 @@ enum class SettlementReason {
     ToolUnavailable, UsedTool, LoanNotDue, BorrowingRestricted,
     ExpiredQuote, StaleQuote, SelfTrade, TradeFlowNotAllowed,
     IntentLimit, StaleIntent, ExpiredIntent, IntentRequired, OrderClosed,
-    LaborCapacityExceeded, LaborDayClosed
+    LaborCapacityExceeded, LaborDayClosed, CapitalReturnDisabled, DistributionLimit, OutstandingDueDebt, DistributionAlreadyDone
 };
 
 struct SettlementResult {
@@ -357,6 +369,12 @@ public:
     Quantity foodDemand(IntentId id) const;
     Quantity productDemand(ProductId product,std::uint64_t day) const;
     std::vector<PurchaseOrderHistoryEntry> orderHistory() const;
+    SettlementResult execute(const CapitalCommand& command);
+    SettlementResult execute(const BusinessFinanceCommand& command);
+    Money paidInCapital(ActorId business) const;
+    Money workingReserve(ActorId business) const;
+    Money distributionLimit(ActorId business,std::uint64_t day) const;
+    std::vector<CapitalEntry> capitalHistory() const;
     SettlementResult execute(const IncomePaymentCommand& command);
     SettlementResult execute(const GovernmentBudgetCommand& command);
     SettlementResult execute(const GovernmentSpendCommand& command);

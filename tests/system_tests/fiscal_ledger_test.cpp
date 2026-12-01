@@ -7,7 +7,7 @@ namespace {
 class FiscalLedgerTest : public ::testing::Test {
 protected:
     ActorRegistry registry=ActorRegistry::fromSpecs({{"p","p",ActorKind::Person},{"q","q",ActorKind::Person},
-        {"b","b",ActorKind::Business,"p"},{"g","g",ActorKind::Government},{"l","l",ActorKind::Lender}});
+        {"b","b",ActorKind::Business,"p",true},{"g","g",ActorKind::Government},{"l","l",ActorKind::Lender}});
     ActorId p=registry.actorByKey("p").id,q=registry.actorByKey("q").id,b=registry.actorByKey("b").id,
         g=registry.actorByKey("g").id,l=registry.actorByKey("l").id;
     std::uint64_t seq=0,day=1;
@@ -48,8 +48,13 @@ TEST_F(FiscalLedgerTest, SplitAndCombinedIncomeHaveSameTaxIncludingZeroTaxUpdate
     EXPECT_EQ(whole.incomeTax(p).tax,split.incomeTax(p).tax);EXPECT_EQ(whole.totalCash(),Money(2100));
 }
 TEST_F(FiscalLedgerTest, WageAndDistributionShareLifetimeRemainderAcrossDayBoundary) {
-    SettlementService s(registry,cash(),{}, {},FiscalSetup{1000});start(s);
+    GoodsSetup setup;setup.products={ProductId(1)};setup.balances.emplace(std::make_pair(b,ProductId(1)),Quantity(1));
+    auto opening=cash();opening.emplace(account(q),Money(9));
+    SettlementService s(registry,opening,{},setup,FiscalSetup{1000});start(s);
     ASSERT_EQ(s.execute(wage(s,6)).status,SettlementStatus::Succeeded);
+    const auto quote=s.publishQuote(b,ProductId(1),Money(9),1,1,TradeChannel::Retail,registry.storeFor(b));
+    auto id=++seq;ASSERT_EQ(s.execute(TradeCommand{CommandId(id),std::string(64,'a'),s.stateVersion(),GameTime(day,6,id),q,q,
+        quote.id,quote.price_version,Quantity(1),Money(9),false}).status,SettlementStatus::Succeeded);
     ASSERT_EQ(s.execute(dividend(s,3)).status,SettlementStatus::Succeeded);
     ++day;start(s);ASSERT_EQ(s.execute(wage(s,1)).status,SettlementStatus::Succeeded);
     EXPECT_EQ(s.incomeTax(p).income,Money(10));EXPECT_EQ(s.incomeTax(p).tax,Money(1));
@@ -69,7 +74,7 @@ TEST_F(FiscalLedgerTest, LoanCapitalAndDebtWriteoffNeverBecomeTaxableIncome) {
     SettlementService s(registry,cash(),{}, {},FiscalSetup{1000});start(s);
     auto id=++seq;const auto loan=s.execute(LoanOriginationCommand{CommandId(id),std::string(64,'a'),s.stateVersion(),GameTime(1,6,id),l,{},p,Money(100),0,0});
     ASSERT_EQ(loan.status,SettlementStatus::Succeeded);
-    id=++seq;ASSERT_EQ(s.execute(CashTransferCommand{CommandId(id),std::string(64,'a'),s.stateVersion(),GameTime(1,6,id),p,p,account(p),{{account(b),Money(100)}}}).status,SettlementStatus::Succeeded);
+    id=++seq;ASSERT_EQ(s.execute(CapitalCommand{CommandId(id),std::string(64,'a'),s.stateVersion(),GameTime(1,6,id),p,p,b,Money(100)}).status,SettlementStatus::Succeeded);
     id=++seq;ASSERT_EQ(s.execute(LoanRepaymentCommand{CommandId(id),std::string(64,'a'),s.stateVersion(),GameTime(31,10,id),p,p}).status,SettlementStatus::Succeeded);
     EXPECT_EQ(s.incomeTax(p).income,Money(0));EXPECT_TRUE(s.incomeHistory().empty());EXPECT_EQ(s.totalCash(),Money(2100));
 }
@@ -161,7 +166,7 @@ TEST_F(FiscalLedgerTest, GovernmentPlanFailuresDoNotPublishEarlierPaymentsOrBudg
 TEST_F(FiscalLedgerTest, DistributionRejectsNonOwnerInsufficientFundsAndWrongPhase) {
     SettlementService s(registry,cash(),{}, {},FiscalSetup{1000});start(s);
     auto c=dividend(s,1);c.recipient=q;EXPECT_EQ(s.execute(c).reason,SettlementReason::Unauthorized);
-    EXPECT_EQ(s.execute(dividend(s,1001)).reason,SettlementReason::InsufficientFunds);
+    EXPECT_EQ(s.execute(dividend(s,1001)).reason,SettlementReason::DistributionLimit);
     EXPECT_TRUE(s.incomeHistory().empty());EXPECT_EQ(s.incomeTax(p).income,Money(0));
 }
 TEST(FiscalDailyTest, ActualDayUsesIncomeNotBalanceTaxAndCarriesBudgetUnmetRecords) {
@@ -190,10 +195,11 @@ TEST_F(FiscalLedgerTest, MaximumSalaryAndLifetimeIncomeOverflowPreserveAtomicity
     seq=0;SettlementService untaxed(registry,{{account(b),max}},{},{},FiscalSetup{0});start(untaxed);
     ASSERT_EQ(untaxed.execute(wage(untaxed,max.value())).status,SettlementStatus::Succeeded);
     auto id=++seq;
-    ASSERT_EQ(untaxed.execute(CashTransferCommand{CommandId(id),std::string(64,'a'),untaxed.stateVersion(),GameTime(day,3,id),p,p,account(p),{{account(b),max}}}).status,SettlementStatus::Succeeded);
+    ASSERT_EQ(untaxed.execute(CashTransferCommand{CommandId(id),std::string(64,'a'),untaxed.stateVersion(),GameTime(day,3,id),p,p,account(p),{{account(l),max}}}).status,SettlementStatus::Succeeded);
+    id=++seq;ASSERT_EQ(untaxed.execute(LoanOriginationCommand{CommandId(id),std::string(64,'a'),untaxed.stateVersion(),GameTime(day,3,id),l,{},b,Money(1),0}).status,SettlementStatus::Succeeded);
     const auto version=untaxed.stateVersion();
     EXPECT_EQ(untaxed.execute(wage(untaxed,1)).reason,SettlementReason::AmountOverflow);
-    EXPECT_EQ(untaxed.balance(account(b)),max);EXPECT_EQ(untaxed.stateVersion(),version);
+    EXPECT_EQ(untaxed.balance(account(b)),Money(1));EXPECT_EQ(untaxed.stateVersion(),version);
     EXPECT_EQ(untaxed.incomeHistory().size(),1U);EXPECT_EQ(untaxed.laborSlots()[0].granted,Quantity(1));
 }
 TEST_F(FiscalLedgerTest, ClosingBusinessAfterBudgetFreezeRecordsUnmetWithoutPaying) {

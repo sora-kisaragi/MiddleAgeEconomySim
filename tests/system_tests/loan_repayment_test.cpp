@@ -8,7 +8,7 @@ class LoanRepaymentTest : public ::testing::Test {
 protected:
     ActorRegistry registry=ActorRegistry::fromSpecs({
         {"person","person",ActorKind::Person},{"owner","owner",ActorKind::Person},
-        {"business","business",ActorKind::Business,"owner"},
+        {"business","business",ActorKind::Business,"owner"},{"vendor","vendor",ActorKind::Business,"donor"},
         {"lender","lender",ActorKind::Lender},{"donor","donor",ActorKind::Person},{"government","government",ActorKind::Government}});
     ActorId lender=registry.actorByKey("lender").id, person=registry.actorByKey("person").id,
         owner=registry.actorByKey("owner").id,business=registry.actorByKey("business").id,
@@ -103,10 +103,14 @@ TEST_F(LoanRepaymentTest, ContractsAreRecoveredByDueDateThenLoanId) {
 }
 
 TEST_F(LoanRepaymentTest, BusinessDebtNeverUsesOwnerHouseholdAndCanSettleAfterClosure) {
+    const auto vendor=registry.actorByKey("vendor").id;GoodsSetup goods;goods.products={ProductId(1)};
+    goods.balances.emplace(std::make_pair(vendor,ProductId(1)),Quantity(1));
     SettlementService s(registry,{{registry.accountFor(lender).id,Money(1000)},
-        {registry.accountFor(owner).id,Money(2000)}});
+        {registry.accountFor(owner).id,Money(2000)}},{},goods);
     ASSERT_EQ(s.execute(lend(s,business)).status,SettlementStatus::Succeeded);
-    move(s,business,donor,100);
+    const auto quote=s.publishQuote(vendor,ProductId(1),Money(100),1,1,TradeChannel::ProducerInput,{});
+    const auto id=++next;ASSERT_EQ(s.execute(TradeCommand{CommandId(id),std::string(64,'a'),s.stateVersion(),GameTime(1,6,id),business,owner,
+        quote.id,quote.price_version,Quantity(1),Money(100),false}).status,SettlementStatus::Succeeded);
     registry.closeBusiness(business);
     ASSERT_EQ(s.execute(repay(s,business,38)).status,SettlementStatus::Succeeded);
     EXPECT_EQ(s.loan(LoanId(1)).state,LoanState::WrittenOff);

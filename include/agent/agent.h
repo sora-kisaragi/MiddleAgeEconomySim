@@ -29,6 +29,10 @@ public:
 
     // Transfer nonnegative funds only when both balances can be updated safely.
     bool transferMoneyTo(Agent* recipient, int64_t amount);
+    bool contributeCapital(Agent* business,std::int64_t amount) {
+        if(!business || !runtime_goods || runtime_goods!=business->runtime_goods || !id || !business->id)return false;
+        return runtime_goods->contributeCapital(*id,*business->id,amount);
+    }
 
     // Agent interaction methods
     virtual bool canInteractWith(const Agent* other) const {

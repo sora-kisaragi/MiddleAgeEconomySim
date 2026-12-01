@@ -45,7 +45,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         for (const auto& business : businesses) {
             if (business.product.empty() || business.price <= 0 ||
                 business.price > std::numeric_limits<int>::max() ||
-                business.daily_production < 0 || business.goodsStock() < 0 ||
+                business.daily_production < 0 || (business.working_capital_reserve && *business.working_capital_reserve<0) || business.goodsStock() < 0 ||
                 business.goodsStock() > std::numeric_limits<int>::max() - business.daily_production) {
                 throw std::invalid_argument("Invalid business product, price, stock or production");
             }
@@ -62,6 +62,8 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         std::map<economy::ActorId,economy::Quantity> capacities;
         for(const auto& person:people)capacities.emplace(*person.id,economy::Quantity(person.labor_capacity));
         if(!runtime->startLaborDay(capacities))throw std::runtime_error("previous-day labor capacity rejected");
+        for(const auto& business:businesses)if(business.working_capital_reserve && !runtime->freezeBusinessFinance(*business.id,*business.working_capital_reserve))
+            throw std::runtime_error("business finance plan rejected");
         if(!government.freezeBudget(businesses) || !government.spendBudget())
             throw std::runtime_error("government budget rejected");
         // Pay before production. The same person's total commitments are bounded

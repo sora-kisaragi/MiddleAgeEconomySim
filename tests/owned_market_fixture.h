@@ -74,7 +74,7 @@ public:
             business->id = registry->actorByKey("seller" + std::to_string(next++)).id;
             const auto funding = business->money;
             business->runtime_goods = goods;
-            if (funding > 0 && !goods->transfer(*buyer.id, *business->id, funding)) return false;
+            if (funding > 0 && !goods->contributeCapital(*buyer.id, *business->id, funding)) return false;
             if (!products.count(business->product)) return false;
             if (business->stock) {
                 auto it = suppliers.find(business->product);
