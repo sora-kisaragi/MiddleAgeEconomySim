@@ -45,6 +45,13 @@ bool sameRequest(const GoodsFlowCommand& lhs, const GoodsFlowCommand& rhs) {
         lhs.quantity == rhs.quantity && lhs.recipient == rhs.recipient;
 }
 
+bool sameRequest(const ToolCommand& lhs, const ToolCommand& rhs) {
+    return lhs.request_hash == rhs.request_hash &&
+        lhs.expected_state_version == rhs.expected_state_version && lhs.time == rhs.time &&
+        lhs.actor_id == rhs.actor_id && lhs.controller_person_id == rhs.controller_person_id &&
+        lhs.tool_id == rhs.tool_id && lhs.action == rhs.action && lhs.wear == rhs.wear;
+}
+
 bool validRequestHash(const std::string& hash) {
     return hash.size() == 64 && std::all_of(hash.begin(), hash.end(), [](char c) {
         return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
@@ -69,13 +76,16 @@ struct ExecutionGuard {
 
 struct SettlementService::State {
     struct Record {
-        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand> command;
+        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand> command;
         SettlementResult result;
     };
     std::map<AccountId, Money> cash;
     std::map<std::pair<ActorId, ProductId>, Quantity> goods;
     std::map<ActorId, Quantity> labor;
     std::vector<GoodsEntry> goods_history;
+    std::map<ToolId, ToolRecord> tools;
+    std::vector<ToolEntry> tool_history;
+    std::uint64_t next_tool = 1;
     Money initial_total{0};
     std::uint64_t version = 0;
     std::optional<GameTime> last_time;
@@ -127,6 +137,31 @@ SettlementService::SettlementService(const ActorRegistry& registry,
             throw std::invalid_argument("processing labor belongs to a business");
         }
     }
+    for (const auto& definition : goods_setup_.tool_products) {
+        if (!goods_setup_.products.count(definition.first) || definition.second.durability.value() == 0)
+            throw std::invalid_argument("invalid tool definition");
+    }
+    for (const auto& balance : goods_setup_.balances) {
+        if (goods_setup_.tool_products.count(balance.first.second))
+            throw std::invalid_argument("tool balances must be derived from ToolId records");
+    }
+    for (const auto& recipe : goods_setup_.recipes) for (const auto& input : recipe.second.inputs) {
+        if (goods_setup_.tool_products.count(input.first))
+            throw std::invalid_argument("tools cannot be fungible recipe inputs");
+    }
+    for (const auto& tool : goods_setup_.tools) {
+        const auto def = goods_setup_.tool_products.find(tool.product);
+        registry_.actor(tool.owner);
+        if (def == goods_setup_.tool_products.end() ||
+            !(tool.initial_durability == def->second.durability) ||
+            tool.remaining_durability.value() > tool.initial_durability.value() ||
+            (tool.state != ToolState::Stored && tool.state != ToolState::Equipped && tool.state != ToolState::Disposed) ||
+            ((tool.state == ToolState::Disposed) != (tool.remaining_durability.value() == 0)) ||
+            (tool.state == ToolState::Disposed && tool.book_value.value() != 0) ||
+            !state_->tools.emplace(tool.id, tool).second)
+            throw std::invalid_argument("invalid opening tool record");
+        state_->next_tool = std::max(state_->next_tool, tool.id.value() + 1);
+    }
     state_->goods = goods_setup_.balances;
     state_->labor = goods_setup_.labor;
 }
@@ -155,6 +190,12 @@ std::optional<SettlementResult> SettlementService::result(CommandId id) const {
 Quantity SettlementService::goodsBalance(ActorId actor, ProductId product) const {
     registry_.actor(actor);
     if (!goods_setup_.products.count(product)) throw std::out_of_range("unknown product");
+    if (goods_setup_.tool_products.count(product)) {
+        std::int64_t count = 0;
+        for (const auto& row : state_->tools) if (row.second.owner == actor &&
+            row.second.product == product && row.second.state != ToolState::Disposed) count = checkedAdd(count, 1);
+        return Quantity(count);
+    }
     const auto it = state_->goods.find({actor, product});
     return it == state_->goods.end() ? Quantity(0) : it->second;
 }
@@ -175,6 +216,23 @@ SettlementResult SettlementService::execute(const GoodsProcessingCommand& comman
 
 SettlementResult SettlementService::execute(const GoodsFlowCommand& command) {
     return executeCommand(command);
+}
+
+SettlementResult SettlementService::execute(const ToolCommand& command) { return executeCommand(command); }
+ToolRecord SettlementService::tool(ToolId id) const { return state_->tools.at(id); }
+std::vector<ToolRecord> SettlementService::tools() const {
+    std::vector<ToolRecord> result;
+    for (const auto& row : state_->tools) result.push_back(row.second);
+    return result;
+}
+std::vector<ToolEntry> SettlementService::toolHistory() const { return state_->tool_history; }
+Money SettlementService::toolBookValue(ActorId actor, ProductId product) const {
+    registry_.actor(actor);
+    if (!goods_setup_.tool_products.count(product)) throw std::out_of_range("not a tool product");
+    Money sum(0);
+    for (const auto& row : state_->tools) if (row.second.owner == actor &&
+        row.second.product == product && row.second.state != ToolState::Disposed) sum = sum.add(row.second.book_value);
+    return sum;
 }
 
 std::vector<GoodsEntry> SettlementService::goodsHistory() const {
@@ -234,8 +292,9 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
                 }
             } else if constexpr (std::is_same_v<Command, GoodsProcessingCommand>) {
                 if (actor.kind != ActorKind::Business) return SettlementReason::Unauthorized;
-            } else if (command.kind == GoodsFlowKind::Production && actor.kind != ActorKind::Business) {
-                return SettlementReason::Unauthorized;
+            } else if constexpr (std::is_same_v<Command, GoodsFlowCommand>) {
+                if (command.kind == GoodsFlowKind::Production && actor.kind != ActorKind::Business)
+                    return SettlementReason::Unauthorized;
             }
             if (!actor.active) return SettlementReason::InactiveActor;
             const auto controller = actor.kind == ActorKind::Person
@@ -264,7 +323,80 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         candidate->goods_history.push_back({command.command_id, command.time,
                                             actor, product, kind, quantity});
     };
-    if constexpr (std::is_same_v<Command, GoodsFlowCommand>) {
+    const auto toolEntry = [&](const ToolRecord& before, const ToolRecord& after, ToolEntryKind kind) {
+        candidate->tool_history.push_back({command.command_id, command.time, before.id, kind,
+            before.owner, after.owner, before.remaining_durability, after.remaining_durability});
+    };
+    const auto createTools = [&](ActorId owner, ProductId product, Quantity count) {
+        const auto max = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+        if (static_cast<std::uint64_t>(count.value()) > max - candidate->next_tool + 1)
+            return SettlementReason::AmountOverflow;
+        const auto durability = goods_setup_.tool_products.at(product).durability;
+        for (std::int64_t i = 0; i < count.value(); ++i) {
+            ToolRecord tool{ToolId(candidate->next_tool++), owner, product, durability, durability, Money(0)};
+            candidate->tools.emplace(tool.id, tool);
+            auto before = tool;
+            before.remaining_durability = Quantity(0);
+            toolEntry(before, tool, ToolEntryKind::Created);
+        }
+        return SettlementReason::None;
+    };
+    const auto transferTools = [&](ActorId seller, ActorId buyer, ProductId product, Quantity count,
+                                   std::optional<Money> price) {
+        std::vector<ToolId> selected;
+        for (const auto& row : candidate->tools) {
+            const auto& tool = row.second;
+            if (tool.owner == seller && tool.product == product && tool.state == ToolState::Stored &&
+                tool.remaining_durability == tool.initial_durability) {
+                selected.push_back(tool.id);
+                if (selected.size() == static_cast<std::uint64_t>(count.value())) break;
+            }
+        }
+        if (selected.size() != static_cast<std::uint64_t>(count.value())) return SettlementReason::UsedTool;
+        for (std::size_t i = 0; i < selected.size(); ++i) {
+            auto& tool = candidate->tools.at(selected[i]);
+            const auto before = tool;
+            tool.owner = buyer;
+            if (price) tool.book_value = Money(price->value() / count.value() +
+                (static_cast<std::int64_t>(i) < price->value() % count.value() ? 1 : 0));
+            toolEntry(before, tool, ToolEntryKind::Transferred);
+        }
+        return SettlementReason::None;
+    };
+    if constexpr (std::is_same_v<Command, ToolCommand>) {
+        const auto it = candidate->tools.find(command.tool_id);
+        if (it == candidate->tools.end()) return reject(SettlementReason::InvalidReference);
+        auto& tool = it->second;
+        if (tool.owner != command.actor_id) return reject(SettlementReason::Unauthorized);
+        if (tool.state == ToolState::Disposed) return reject(SettlementReason::ToolUnavailable);
+        const auto before = tool;
+        switch (command.action) {
+        case ToolAction::Equip:
+            if (command.wear.value() || tool.state != ToolState::Stored) return reject(SettlementReason::InvalidRequest);
+            tool.state = ToolState::Equipped;
+            toolEntry(before, tool, ToolEntryKind::Equipped);
+            break;
+        case ToolAction::Store:
+            if (command.wear.value() || tool.state != ToolState::Equipped) return reject(SettlementReason::InvalidRequest);
+            tool.state = ToolState::Stored;
+            toolEntry(before, tool, ToolEntryKind::Stored);
+            break;
+        case ToolAction::Wear:
+            if (tool.state != ToolState::Equipped || command.wear.value() == 0 ||
+                command.wear.value() > tool.remaining_durability.value()) return reject(SettlementReason::InvalidRequest);
+            tool.remaining_durability = tool.remaining_durability.subtract(command.wear);
+            toolEntry(before, tool, ToolEntryKind::Worn);
+            if (tool.remaining_durability.value() == 0) {
+                tool.state = ToolState::Disposed;
+                tool.book_value = Money(0);
+                toolEntry(tool, tool, ToolEntryKind::Broken);
+                recordGoods(tool.owner, tool.product, GoodsEntryKind::Disposal, Quantity(1));
+            }
+            break;
+        default: return reject(SettlementReason::InvalidRequest);
+        }
+        probe(SettlementStage::AfterInput);
+    } else if constexpr (std::is_same_v<Command, GoodsFlowCommand>) {
         if (command.quantity.value() == 0) return reject(SettlementReason::InvalidRequest);
         if (!goods_setup_.products.count(command.product_id)) {
             return reject(SettlementReason::InvalidReference);
@@ -292,7 +424,21 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         }
         const auto before = goodsBalance(command.actor_id, command.product_id);
         const auto key = std::make_pair(command.actor_id, command.product_id);
-        if (command.kind == GoodsFlowKind::Production) {
+        const bool isTool = goods_setup_.tool_products.count(command.product_id);
+        if (isTool) {
+            SettlementReason reason = SettlementReason::InvalidRequest;
+            if (command.kind == GoodsFlowKind::Production) {
+                reason = createTools(command.actor_id, command.product_id, command.quantity);
+                recordGoods(command.actor_id, command.product_id, GoodsEntryKind::Production, command.quantity);
+            } else if (command.kind == GoodsFlowKind::Transfer) {
+                if (before.value() < command.quantity.value()) return reject(SettlementReason::InsufficientGoods);
+                reason = transferTools(command.actor_id, *command.recipient, command.product_id, command.quantity, {});
+                recordGoods(command.actor_id, command.product_id, GoodsEntryKind::Delivery, command.quantity);
+                recordGoods(*command.recipient, command.product_id, GoodsEntryKind::Receipt, command.quantity);
+            }
+            if (reason != SettlementReason::None) return reject(reason);
+            probe(SettlementStage::AfterOutput);
+        } else if (command.kind == GoodsFlowKind::Production) {
             try {
                 candidate->goods.insert_or_assign(key, before.add(command.quantity));
             } catch (const std::overflow_error&) {
@@ -360,7 +506,10 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             } catch (const std::overflow_error&) {
                 return reject(SettlementReason::AmountOverflow);
             }
-            candidate->goods.insert_or_assign(key, after);
+            if (goods_setup_.tool_products.count(output.first)) {
+                const auto reason = createTools(command.actor_id, output.first, output.second);
+                if (reason != SettlementReason::None) return reject(reason);
+            } else candidate->goods.insert_or_assign(key, after);
             recordGoods(command.actor_id, output.first, GoodsEntryKind::Production, output.second);
             probe(SettlementStage::AfterOutput);
         }
@@ -394,7 +543,10 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             } catch (const std::out_of_range&) { return reject(SettlementReason::InvalidReference); }
             const auto owned = goodsBalance(goods.seller, goods.product);
             if (owned.value() < goods.quantity.value()) return reject(SettlementReason::InsufficientGoods);
-            try {
+            if (goods_setup_.tool_products.count(goods.product)) {
+                const auto reason = transferTools(goods.seller, command.actor_id, goods.product, goods.quantity, total);
+                if (reason != SettlementReason::None) return reject(reason);
+            } else try {
                 candidate->goods.insert_or_assign({goods.seller, goods.product}, owned.subtract(goods.quantity));
                 candidate->goods.insert_or_assign({command.actor_id, goods.product},
                     goodsBalance(command.actor_id, goods.product).add(goods.quantity));

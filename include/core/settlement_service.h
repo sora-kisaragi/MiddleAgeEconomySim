@@ -17,6 +17,43 @@ struct CashPayment {
     Money amount;
 };
 
+enum class ToolState { Stored, Equipped, Disposed };
+struct ToolRecord {
+    ToolId id;
+    ActorId owner;
+    ProductId product;
+    Quantity initial_durability;
+    Quantity remaining_durability;
+    Money book_value;
+    ToolState state = ToolState::Stored;
+};
+struct ToolDefinition {
+    Quantity durability;
+};
+enum class ToolAction { Equip, Store, Wear };
+struct ToolCommand {
+    CommandId command_id;
+    std::string request_hash;
+    std::uint64_t expected_state_version;
+    GameTime time;
+    ActorId actor_id;
+    std::optional<ActorId> controller_person_id;
+    ToolId tool_id;
+    ToolAction action;
+    Quantity wear{0};
+};
+enum class ToolEntryKind { Created, Equipped, Stored, Transferred, Worn, Broken };
+struct ToolEntry {
+    CommandId command_id;
+    GameTime time;
+    ToolId tool_id;
+    ToolEntryKind kind;
+    ActorId owner_before;
+    ActorId owner_after;
+    Quantity durability_before;
+    Quantity durability_after;
+};
+
 struct PaidGoods {
     ActorId seller;
     ProductId product;
@@ -50,6 +87,8 @@ struct GoodsSetup {
     std::map<std::string, ProcessingRecipe> recipes;
     std::map<std::pair<ActorId, ProductId>, Quantity> balances;
     std::map<ActorId, Quantity> labor;
+    std::map<ProductId, ToolDefinition> tool_products;
+    std::vector<ToolRecord> tools;
 };
 
 struct GoodsProcessingCommand {
@@ -93,7 +132,8 @@ enum class SettlementStatus { Succeeded, PartiallySucceeded, Rejected };
 enum class SettlementReason {
     None, IdConflict, InvalidRequest, InvalidTime, StaleState,
     InvalidReference, Unauthorized, InactiveActor, InsufficientFunds,
-    AmountOverflow, VersionOverflow, InsufficientGoods, InsufficientLabor
+    AmountOverflow, VersionOverflow, InsufficientGoods, InsufficientLabor,
+    ToolUnavailable, UsedTool
 };
 
 struct SettlementResult {
@@ -127,6 +167,11 @@ public:
     SettlementResult execute(const GoodsProcessingCommand& command);
 
     SettlementResult execute(const GoodsFlowCommand& command);
+    SettlementResult execute(const ToolCommand& command);
+    ToolRecord tool(ToolId id) const;
+    std::vector<ToolRecord> tools() const;
+    std::vector<ToolEntry> toolHistory() const;
+    Money toolBookValue(ActorId actor, ProductId product) const;
     // Snapshot by value: callers cannot alter committed entries.
     std::vector<GoodsEntry> goodsHistory() const;
 

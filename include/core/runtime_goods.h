@@ -9,12 +9,12 @@ public:
                  std::map<std::string, economy::ProductId> products,
                  std::map<economy::AccountId, economy::Money> cash = {})
         : registry_owner_(std::move(registry)), registry_(requireRegistry(registry_owner_)), products_(std::move(products)),
-          service_(registry_, cash, {}, setup), opening_(std::move(setup.balances)) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
+          service_(registry_, cash, {}, setup), opening_(openingBalances(setup)) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
     RuntimeGoods(const economy::ActorRegistry& registry, economy::GoodsSetup setup,
                  std::map<std::string, economy::ProductId> products,
                  std::map<economy::AccountId, economy::Money> cash = {})
         : registry_(registry), products_(std::move(products)),
-          service_(registry, cash, {}, setup), opening_(std::move(setup.balances)) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
+          service_(registry, cash, {}, setup), opening_(openingBalances(setup)) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
     std::int64_t cash(economy::ActorId actor) const {
         return service_.balance(registry_.accountFor(actor).id).value();
     }
@@ -96,6 +96,18 @@ public:
             actor, record.owner_person_id, recipe, economy::Quantity(batches)};
         return service_.execute(command).status == economy::SettlementStatus::Succeeded;
     }
+    std::vector<economy::ToolRecord> tools() const { return service_.tools(); }
+    std::vector<economy::ToolEntry> toolHistory() const { return service_.toolHistory(); }
+    bool operateTool(economy::ActorId owner, economy::ToolId id, economy::ToolAction action,
+                     std::int64_t wear = 0) {
+        if (wear < 0) return false;
+        const auto& actor = registry_.actor(owner);
+        const auto controller = actor.kind == economy::ActorKind::Person
+            ? std::optional<economy::ActorId>(owner) : actor.owner_person_id;
+        return service_.execute(economy::ToolCommand{economy::CommandId(++command_), std::string(64,'a'),
+            service_.stateVersion(), economy::GameTime(day_,6,++sequence_), owner, controller,
+            id, action, economy::Quantity(wear)}).status == economy::SettlementStatus::Succeeded;
+    }
     bool audit() const {
         if (!(service_.totalCash() == initial_cash_)) return false;
         std::map<std::pair<economy::ActorId, economy::ProductId>, std::int64_t> balances;
@@ -119,6 +131,17 @@ public:
     }
     std::vector<economy::GoodsEntry> history() const { return service_.goodsHistory(); }
 private:
+    static std::map<std::pair<economy::ActorId,economy::ProductId>,economy::Quantity>
+    openingBalances(const economy::GoodsSetup& setup) {
+        auto result = setup.balances;
+        for (const auto& tool : setup.tools) if (tool.state != economy::ToolState::Disposed) {
+            const auto key = std::make_pair(tool.owner,tool.product);
+            const auto it = result.find(key);
+            const auto count = it == result.end() ? economy::Quantity(0) : it->second;
+            result.insert_or_assign(key,count.add(economy::Quantity(1)));
+        }
+        return result;
+    }
     void validateProducts(const std::set<economy::ProductId>& catalog) const {
         std::set<economy::ProductId> used;
         for (const auto& row : products_) {

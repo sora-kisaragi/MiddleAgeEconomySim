@@ -116,3 +116,13 @@ RuntimeGoods.transferManyを使います。addMoney、相手不在payWorkers/upd
 未接続transferMoneyToでは経済処理を実行できません。日次給与・税・補助・融資・
 市場売買は共通台帳を使用します。テストではcash_fixture.h/owned_day_fixture.hの
 固定初期配分を使い、資金を後付けで追加せず必要な相手から移転してください。
+
+
+## 道具APIの移行（#46）
+
+道具商品はGoodsSetup.tool_productsへ初期耐久を登録し、期首保有はToolRecordで渡します。
+同じ商品のbalancesは使えません。通常商品と同じgoodsBalance/RuntimeGoods.balanceで
+未廃棄ID件数を照会できます。商品生産・加工出力・PaidGoods売買は個別IDへ接続済みです。
+装備/保管/摩耗はToolCommandまたはRuntimeGoods.operateToolを使い、ToolIdとownerを指定します。
+使用済み/装備中の品を売る、汎用商品消費で道具を消す、独立数量を設定する操作は拒否されます。
+道具台帳/履歴の読出しはコピーです。試験例はtool_lifecycle_test.cppを参照してください。
