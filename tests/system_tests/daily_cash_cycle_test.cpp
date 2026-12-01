@@ -20,9 +20,9 @@ protected:
     }
 
     int64_t totalMoney() const {
-        int64_t total = government.money + lender.money;
-        for (const auto& person : people) total += person.money;
-        for (const auto& business : businesses) total += business.money;
+        int64_t total = government.cash() + lender.cash();
+        for (const auto& person : people) total += person.cash();
+        for (const auto& business : businesses) total += business.cash();
         return total;
     }
 
@@ -56,8 +56,8 @@ TEST_F(DailyCashCycleTest, Purchase_CreditsSellerAndConsumesItsStock) {
     businesses[0].money = 0;
     government.money = lender.money = 0;
     runDay();
-    EXPECT_EQ(people[0].money, 95);
-    EXPECT_EQ(businesses[0].money, 5);
+    EXPECT_EQ(people[0].cash(), 95);
+    EXPECT_EQ(businesses[0].cash(), 5);
     EXPECT_EQ(businesses[0].goodsStock(), 9);
     EXPECT_EQ(market.getStock("小麦"), 9);
 }
@@ -68,7 +68,7 @@ TEST_F(DailyCashCycleTest, UnfundedEmployer_DoesNotCreateIncome) {
     businesses[0].daily_production = 0;
     government.money = lender.money = 0;
     runDay();
-    EXPECT_EQ(people[0].money, 0);
+    EXPECT_EQ(people[0].cash(), 0);
     EXPECT_EQ(totalMoney(), 0);
 }
 

@@ -7,7 +7,7 @@ TEST(PersonTest, Creation) {
     
     // Agent部分の初期化を確認
     EXPECT_FALSE(person.id.has_value());
-    EXPECT_EQ(person.money, 0);
+    EXPECT_EQ(person.cash(), 0);
     
     // Person固有のフィールドが正しく初期化されているか確認
     EXPECT_EQ(person.name, "");
@@ -34,7 +34,7 @@ TEST(PersonTest, SetPersonInfo) {
     EXPECT_EQ(person.id, economy::ActorId(101));
     EXPECT_EQ(person.name, "John Doe");
     EXPECT_EQ(person.job, "Farmer");
-    EXPECT_EQ(person.money, 500);
+    EXPECT_EQ(person.cash(), 500);
 }
 
 // 経済活動の設定テスト
@@ -118,7 +118,7 @@ TEST(PersonTest, InheritanceCheck) {
     agent->money = 1000;
     
     EXPECT_EQ(person.id, economy::ActorId(202));
-    EXPECT_EQ(person.money, 1000);
+    EXPECT_EQ(person.cash(), 1000);
 }
 
 // 範囲チェックのテスト
@@ -146,35 +146,19 @@ TEST(PersonTest, RangeValidation) {
 
 // 日次更新のテスト
 TEST(PersonTest, DailyUpdate) {
-    Person person;
-    person.setDailyIncome(100);
-    person.setDailyExpense(30);
-    
-    // 日次更新の実行
-    person.updateDaily();
-    
-    // 収支が正しく反映されているか確認
-    EXPECT_EQ(person.money, 70);  // 100(収入) - 30(支出) = 70
-    
-    // 複数日のテスト
-    person.updateDaily();
-    EXPECT_EQ(person.money, 140);  // 70 + (100 - 30) = 140
+    Person person; person.money=100; person.daily_income=100; person.daily_expense=30;
+    EXPECT_THROW(person.updateDaily(),std::logic_error);
+    EXPECT_EQ(person.cash(),100);
 }
 
-// 金銭管理のテスト
 TEST(PersonTest, MoneyManagement) {
     Person person;
-    
-    // 正常な金銭の追加
-    person.addMoney(1000);
-    EXPECT_EQ(person.money, 1000);
-    
-    // 負の金額の処理（支出）
-    person.addMoney(-500);
-    EXPECT_EQ(person.money, 500);
+    person.money=1000;
+    EXPECT_THROW(person.addMoney(100),std::logic_error);
+    EXPECT_THROW(person.addMoney(-500),std::logic_error);
+    EXPECT_EQ(person.cash(),1000);
 }
 
-// ステータス管理のテスト
 TEST(PersonTest, StatusManagement) {
     Person person;
     

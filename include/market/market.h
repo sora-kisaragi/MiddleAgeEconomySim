@@ -117,17 +117,14 @@ public:
             auto quoted = price.find(product);
             if (quoted == price.end()) return false;
             const auto cost = static_cast<std::int64_t>(quoted->second) * quantity;
-            if (buyer->money < cost || buyer->money < 0 || seller->money < 0 ||
-                seller->money > std::numeric_limits<std::int64_t>::max() - cost) return false;
+            if (buyer->cash() < cost || buyer->cash() < 0 || seller->cash() < 0 ||
+                seller->cash() > std::numeric_limits<std::int64_t>::max() - cost) return false;
             if (daily_demand[product] > std::numeric_limits<std::int64_t>::max() - quantity) return false;
             if (seller->goodsStock() < quantity) { addDemand(product, quantity); return false; }
             // All cash checks and map allocations precede goods publication.
             // Integer assignments below cannot throw; no callbacks run between them.
             auto& demand = daily_demand[product];
-            if (!runtime_goods->move(*seller->id, product, quantity,
-                    economy::GoodsFlowKind::Transfer, buyer->id)) return false;
-            buyer->money -= cost;
-            seller->money += cost;
+            if (!runtime_goods->purchase(*buyer->id, *seller->id, product, quantity, cost)) return false;
             demand += quantity;
             return true;
         }

@@ -27,7 +27,8 @@ protected:
         setup.balances.emplace(std::make_pair(owner, wheat), Quantity(2));
         setup.balances.emplace(std::make_pair(shop, wheat), Quantity(5));
         goods = std::make_shared<RuntimeGoods>(registry, setup,
-            std::map<std::string, ProductId>{{"小麦", wheat}});
+            std::map<std::string, ProductId>{{"小麦", wheat}},
+            std::map<AccountId,Money>{{registry.accountFor(owner).id,Money(100)}, {registry.accountFor(shop).id,Money(200)}});
         people[0].id = owner; people[0].money = 100;
         people[0].daily_income = 0; people[0].runtime_goods = goods;
         businesses[0].id = shop; businesses[0].money = 200;
@@ -35,19 +36,20 @@ protected:
         businesses[0].daily_production = 0; businesses[0].runtime_goods = goods;
         government.id = registry.actorByKey("government").id;
         lender.id = registry.actorByKey("lender").id;
+        government.runtime_goods = goods; lender.runtime_goods = goods;
         market.bindGoods(goods); market.registerProduct("小麦", 5);
         market.listOwner(businesses[0]);
     }
     bool run() { return simulateDay(people, businesses, market, government, lender, routes); }
     void expectUnchangedRejection() {
-        const auto cash = people[0].money;
-        const auto business_cash = businesses[0].money;
+        const auto cash = goods->cash(owner);
+        const auto business_cash = goods->cash(shop);
         const auto satisfaction = people[0].satisfaction;
         const auto displayed = market.getStock("小麦");
         EXPECT_FALSE(run());
-        EXPECT_EQ(people[0].money, cash);
-        EXPECT_EQ(businesses[0].money, business_cash);
-        EXPECT_EQ(government.money, 0); EXPECT_EQ(lender.money, 0);
+        EXPECT_EQ(goods->cash(owner), cash);
+        EXPECT_EQ(goods->cash(shop), business_cash);
+        EXPECT_EQ(goods->cash(registry.actorByKey("government").id), 0); EXPECT_EQ(goods->cash(registry.actorByKey("lender").id), 0);
         EXPECT_EQ(people[0].satisfaction, satisfaction);
         EXPECT_EQ(goods->balance(owner, "小麦"), 2);
         EXPECT_EQ(goods->balance(shop, "小麦"), 5);
@@ -63,7 +65,7 @@ TEST_F(RegistryRuntimeTest, P17B4StoreKeepsSeparateCashAndGoodsThroughActualDay)
     EXPECT_EQ(registry.accountFor(shop).owner_actor_id, shop);
     EXPECT_NE(registry.accountFor(owner).id, registry.accountFor(shop).id);
     ASSERT_TRUE(run());
-    EXPECT_EQ(people[0].money, 95); EXPECT_EQ(businesses[0].money, 205);
+    EXPECT_EQ(people[0].cash(), 95); EXPECT_EQ(businesses[0].cash(), 205);
     // Household receives one then consumes one. The store only displays B4 stock.
     EXPECT_EQ(goods->balance(owner, "小麦"), 2);
     EXPECT_EQ(goods->balance(shop, "小麦"), 4);
@@ -112,19 +114,19 @@ TEST_F(RegistryRuntimeTest, DirectMarketRejectsForgedHouseholdIdentity) {
     for (const auto id : {government.id.value(), lender.id.value(), shop, ActorId(999)}) {
         people[0].id = id;
         EXPECT_FALSE(market.transact(&people[0], &businesses[0], "小麦", 1));
-        EXPECT_EQ(people[0].money, 100); EXPECT_EQ(businesses[0].money, 200);
+        EXPECT_EQ(goods->cash(owner), 100); EXPECT_EQ(businesses[0].cash(), 200);
         EXPECT_EQ(goods->balance(owner, "小麦"), 2);
         EXPECT_EQ(goods->balance(shop, "小麦"), 5);
         EXPECT_TRUE(goods->history().empty());
     }
     people[0].id = owner;
     ASSERT_TRUE(market.transact(&people[0], &businesses[0], "小麦", 1));
-    EXPECT_EQ(people[0].money, 95); EXPECT_EQ(businesses[0].money, 205);
+    EXPECT_EQ(goods->cash(owner), 95); EXPECT_EQ(businesses[0].cash(), 205);
 }
 TEST_F(RegistryRuntimeTest, DirectMarketRejectsClosedSellerWithoutAssetMutation) {
     goods->beginDay(); registry.closeBusiness(shop);
     EXPECT_FALSE(market.transact(&people[0], &businesses[0], "小麦", 1));
-    EXPECT_EQ(people[0].money, 100); EXPECT_EQ(businesses[0].money, 200);
+    EXPECT_EQ(people[0].cash(), 100); EXPECT_EQ(businesses[0].cash(), 200);
     EXPECT_EQ(goods->balance(owner, "小麦"), 2);
     EXPECT_EQ(goods->balance(shop, "小麦"), 5);
     EXPECT_TRUE(goods->history().empty());

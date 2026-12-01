@@ -12,8 +12,8 @@ TEST(TransferBalanceValidationTest, NegativeRecipientRejectsPaymentWithoutChangi
             payer.money = std::numeric_limits<int64_t>::max();
             recipient.money = balance;
             EXPECT_FALSE(payer.transferMoneyTo(&recipient, amount));
-            EXPECT_EQ(payer.money, std::numeric_limits<int64_t>::max());
-            EXPECT_EQ(recipient.money, balance);
+            EXPECT_EQ(payer.cash(), std::numeric_limits<int64_t>::max());
+            EXPECT_EQ(recipient.cash(), balance);
         }
     }
 }
@@ -24,12 +24,12 @@ TEST(TransferBalanceValidationTest, EconomicEntryPointsRejectNegativeRecipientBa
     payer.money = 10;
     recipient.money = -1;
     EXPECT_FALSE(payer.directTrade(&recipient, "grain", 1, 1));
-    EXPECT_EQ(payer.money, 10);
-    EXPECT_EQ(recipient.money, -1);
+    EXPECT_EQ(payer.cash(), 10);
+    EXPECT_EQ(recipient.cash(), -1);
     EXPECT_FALSE(recipient.provideService(&payer, "work", 1));
-    EXPECT_EQ(payer.money, 10);
-    EXPECT_EQ(recipient.money, -1);
+    EXPECT_EQ(payer.cash(), 10);
+    EXPECT_EQ(recipient.cash(), -1);
     EXPECT_FALSE(recipient.requestLoan(&payer, 1, 0.0f));
-    EXPECT_EQ(payer.money, 10);
-    EXPECT_EQ(recipient.money, -1);
+    EXPECT_EQ(payer.cash(), 10);
+    EXPECT_EQ(recipient.cash(), -1);
 }

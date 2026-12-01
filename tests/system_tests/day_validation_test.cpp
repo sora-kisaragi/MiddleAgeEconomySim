@@ -22,13 +22,13 @@ protected:
     }
     void expectRejectedWithoutMutation() {
         const auto original = businesses;
-        const int64_t person_cash = people[0].money;
+        const int64_t person_cash = people[0].cash();
         EXPECT_FALSE(runOwnedDay(people, businesses, market, government, lender, routes));
         for (size_t i = 0; i < businesses.size(); ++i) {
             EXPECT_EQ(businesses[i].stock, original[i].stock);
-            EXPECT_EQ(businesses[i].money, original[i].money);
+            EXPECT_EQ(businesses[i].cash(), original[i].cash());
         }
-        EXPECT_EQ(people[0].money, person_cash);
+        EXPECT_EQ(people[0].cash(), person_cash);
         EXPECT_EQ(market.getStock("小麦"), 0); // Anonymous setup no longer creates inventory.
         EXPECT_EQ(market.getPrice("小麦"), 12);
     }

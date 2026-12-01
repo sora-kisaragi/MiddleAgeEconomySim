@@ -43,8 +43,8 @@ TEST_F(FoodConsumptionTest, PurchasedFood_IsConsumedWithoutRemovingTools) {
     runDay();
     EXPECT_EQ(people[0].runtime_goods->balance(*people[0].id, "道具"), 1);
     EXPECT_EQ(people[0].satisfaction, 60);
-    EXPECT_EQ(people[0].money, 90);
-    EXPECT_EQ(businesses[0].money, 10);
+    EXPECT_EQ(people[0].cash(), 90);
+    EXPECT_EQ(businesses[0].cash(), 10);
     EXPECT_EQ(businesses[0].goodsStock(), 0);
 }
 TEST_F(FoodConsumptionTest, FoodReserve_LastTwoDaysThenHunger) {

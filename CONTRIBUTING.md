@@ -105,3 +105,14 @@ Business.goodsStock/RuntimeGoods.balanceで照会します。生産・加工・�
 旧成功テストの補助はtests/owned_market_fixture.h、実日次試験はowned_day_fixture.hで
 登録主体と実台帳を作ります。製品の境界検証はテスト補助を通さず製品APIを直接呼び、
 資金・双方の在庫・履歴の不変を確認してください。
+
+
+## 現金APIの移行（#44）
+
+期首のAgent.moneyは、RuntimeGoodsを構築するときに登録AccountId別Moneyへ一度だけ
+配分してください。接続後はAgent.cash()で照会します。moneyの再代入は実行時残高を
+変更しません。現金移転は両主体を同じ台帳へ接続したtransferMoneyTo、複数受取先は
+RuntimeGoods.transferManyを使います。addMoney、相手不在payWorkers/updateDaily、
+未接続transferMoneyToでは経済処理を実行できません。日次給与・税・補助・融資・
+市場売買は共通台帳を使用します。テストではcash_fixture.h/owned_day_fixture.hの
+固定初期配分を使い、資金を後付けで追加せず必要な相手から移転してください。

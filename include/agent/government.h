@@ -38,14 +38,19 @@ public:
                 if (!std::isfinite(value) || value < 1.0f ||
                     static_cast<double>(value) >= 9223372036854775808.0) return false;
                 const int64_t amount = static_cast<int64_t>(value);
-                if (money < amount || target->money > std::numeric_limits<int64_t>::max() - amount) {
+                if (cash() < amount || target->cash() > std::numeric_limits<int64_t>::max() - amount) {
                     return false;
                 }
                 // Allocate history before transferring; allocation failure leaves cash unchanged.
                 policies.push_back(policy);
-                if (!transferMoneyTo(target, amount)) {
+                try {
+                    if (!transferMoneyTo(target, amount)) {
+                        policies.pop_back();
+                        return false;
+                    }
+                } catch (...) {
                     policies.pop_back();
-                    return false;
+                    throw;
                 }
                 approval_rating = std::clamp(approval_rating + 5.0f, 0.0f, 100.0f);
                 return true;
@@ -74,11 +79,11 @@ public:
     }
 private:
     bool collectTaxFrom(Agent* payer, int64_t minimum_balance) {
-        if (!payer || payer->money <= minimum_balance || tax_rate < 0 || tax_rate > 100) {
+        if (!payer || payer->cash() <= minimum_balance || tax_rate < 0 || tax_rate > 100) {
             return false;
         }
-        const int64_t tax = (payer->money / 100) * tax_rate +
-                            (payer->money % 100) * tax_rate / 100;
+        const int64_t tax = (payer->cash() / 100) * tax_rate +
+                            (payer->cash() % 100) * tax_rate / 100;
         if (!payer->transferMoneyTo(this, tax)) return false;
         approval_rating = std::clamp(approval_rating - 1.0f, 0.0f, 100.0f);
         return true;

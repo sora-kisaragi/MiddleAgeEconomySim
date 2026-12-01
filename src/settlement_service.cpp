@@ -18,6 +18,9 @@ bool sameRequest(const CashTransferCommand& lhs, const CashTransferCommand& rhs)
         lhs.payments.size() != rhs.payments.size()) {
         return false;
     }
+    if (lhs.goods.has_value() != rhs.goods.has_value()) return false;
+    if (lhs.goods && (lhs.goods->seller != rhs.goods->seller ||
+        lhs.goods->product != rhs.goods->product || !(lhs.goods->quantity == rhs.goods->quantity))) return false;
     for (std::size_t i = 0; i < lhs.payments.size(); ++i) {
         if (lhs.payments[i].account_id != rhs.payments[i].account_id ||
             !(lhs.payments[i].amount == rhs.payments[i].amount)) {
@@ -377,6 +380,29 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             return reject(SettlementReason::InsufficientFunds);
         }
 
+        if (command.goods) {
+            const auto& goods = *command.goods;
+            if (goods.quantity.value() == 0 || goods.seller == command.actor_id ||
+                command.payments.size() != 1 || !goods_setup_.products.count(goods.product))
+                return reject(SettlementReason::InvalidRequest);
+            try {
+                if (!registry_.actor(goods.seller).active ||
+                    registry_.actor(goods.seller).kind != ActorKind::Business ||
+                    registry_.actor(command.actor_id).kind != ActorKind::Person ||
+                    registry_.accountFor(goods.seller).id != command.payments[0].account_id)
+                    return reject(SettlementReason::Unauthorized);
+            } catch (const std::out_of_range&) { return reject(SettlementReason::InvalidReference); }
+            const auto owned = goodsBalance(goods.seller, goods.product);
+            if (owned.value() < goods.quantity.value()) return reject(SettlementReason::InsufficientGoods);
+            try {
+                candidate->goods.insert_or_assign({goods.seller, goods.product}, owned.subtract(goods.quantity));
+                candidate->goods.insert_or_assign({command.actor_id, goods.product},
+                    goodsBalance(command.actor_id, goods.product).add(goods.quantity));
+            } catch (const std::overflow_error&) { return reject(SettlementReason::AmountOverflow); }
+            recordGoods(goods.seller, goods.product, GoodsEntryKind::Delivery, goods.quantity);
+            recordGoods(command.actor_id, goods.product, GoodsEntryKind::Receipt, goods.quantity);
+            probe(SettlementStage::AfterInput);
+        }
         candidate->cash.insert_or_assign(command.source_account,
             candidate->balance(command.source_account).subtract(total));
         probe(SettlementStage::AfterDebit);

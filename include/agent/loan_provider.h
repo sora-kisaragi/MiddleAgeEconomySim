@@ -17,7 +17,7 @@ public:
     bool provideLoan(Agent* borrower, int64_t amount) {
         if (!borrower || borrower == this || !id.has_value() || !borrower->id.has_value() || amount <= 0 ||
             !std::isfinite(base_interest_rate) || base_interest_rate < 0) return false;
-        if (money < amount || borrower->money > std::numeric_limits<int64_t>::max() - amount) {
+        if (cash() < amount || borrower->cash() > std::numeric_limits<int64_t>::max() - amount) {
             return false;
         }
 
@@ -30,9 +30,14 @@ public:
         loan.defaulted = false;
 
         active_loans.push_back(loan);
-        if (!transferMoneyTo(borrower, amount)) {
+        try {
+            if (!transferMoneyTo(borrower, amount)) {
+                active_loans.pop_back();
+                return false;
+            }
+        } catch (...) {
             active_loans.pop_back();
-            return false;
+            throw;
         }
 
         return true;
@@ -51,14 +56,13 @@ public:
             }
 
             int64_t interest = static_cast<int64_t>(loan.amount * loan.interest_rate);
-            if (borrower->money < interest) {
+            if (borrower->cash() < interest) {
                 loan.defaulted = true;
                 all_collected = false;
                 continue;
             }
 
-            borrower->addMoney(-interest);
-            addMoney(interest);
+            if (!borrower->transferMoneyTo(this, interest)) { all_collected = false; continue; }
             loan.days_remaining--;
         }
         return all_collected;
