@@ -16,6 +16,7 @@
 
 Government一般送金と直接Employmentを拒否し、日初計画・phase2支出へ限定。
 旧残高collectTaxと随時implementPolicy("subsidy")は拒否専用に移行。
+LLDの旧累進/法人/取引税案・残高閾値・税率随時変更の記述も採用規則へ更新。
 実simulateDayから旧自動補助・残高課税を除き、事前設定計画と源泉徴収へ接続。
 税率はFiscalSetupで実行内固定し、Government.tax_rateはDay0入力に限定。
 
