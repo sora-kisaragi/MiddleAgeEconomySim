@@ -34,6 +34,9 @@ bool Agent::requestLoanBasisPoints(Agent* lender, int64_t amount, std::int64_t r
 
 bool Agent::provideService(Agent* client, const std::string& service, int64_t cost) {
     if (!canInteractWith(client) || cost < 0) return false;
+    if(runtime_goods && client->runtime_goods==runtime_goods && id && client->id &&
+        (service=="労働" || service=="work" || service=="labor") && runtime_goods->isEmployer(*client->id))
+        return runtime_goods->grantLabor(*client->id,*id,1,cost);
     if (!client->transferMoneyTo(this, cost)) return false;
     std::cout << "Service provided: " << service << " for " << cost << " coins" << std::endl;
     return true;

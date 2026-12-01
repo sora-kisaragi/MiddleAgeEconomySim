@@ -186,6 +186,7 @@ TEST_F(QuotedTradeTest, RealMarketBusinessPurchaseEntersSameWholesaleSettlement)
 TEST_F(QuotedTradeTest, ExistingMaterialPurchaseProcessingWholesaleAndRetailShareOneLedger) {
     auto config=setup(0);config.balances.emplace(std::make_pair(producer,wheat),Quantity(8));
     config.labor.emplace(producer2,Quantity(2));
+    config.worker_capacity.emplace(home,Quantity(2));
     config.recipes.emplace("bread",ProcessingRecipe{{{wheat,Quantity(2)}},{{bread,Quantity(3)}},Quantity(1)});
     auto runtime=std::make_shared<RuntimeGoods>(registry,config,std::map<std::string,ProductId>{{"bread",bread},{"wheat",wheat}},
         std::map<AccountId,Money>{{registry.accountFor(home).id,Money(100)},

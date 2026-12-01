@@ -17,11 +17,13 @@ protected:
     ProductId wheat{1}, fuel{2}, bread{3};
 
     GoodsSetup setup() const {
-        return {{wheat, fuel, bread},
+        GoodsSetup value{{wheat, fuel, bread},
             {{"bread", {{{wheat, Quantity(2)}, {fuel, Quantity(1)}},
                          {{bread, Quantity(3)}}, Quantity(2)}}},
             {{{bakery, wheat}, Quantity(10)}, {{bakery, fuel}, Quantity(5)},
              {{owner, wheat}, Quantity(100)}}, {{bakery, Quantity(10)}}};
+        value.worker_capacity.emplace(owner,Quantity(10));
+        return value;
     }
     GoodsProcessingCommand command(std::uint64_t id = 1, std::uint64_t version = 0,
                                    std::int64_t batches = 2) const {

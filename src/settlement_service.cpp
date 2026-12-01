@@ -43,7 +43,7 @@ bool sameRequest(const GoodsFlowCommand& lhs, const GoodsFlowCommand& rhs) {
         lhs.expected_state_version == rhs.expected_state_version && lhs.time == rhs.time &&
         lhs.actor_id == rhs.actor_id && lhs.controller_person_id == rhs.controller_person_id &&
         lhs.kind == rhs.kind && lhs.product_id == rhs.product_id &&
-        lhs.quantity == rhs.quantity && lhs.recipient == rhs.recipient;
+        lhs.quantity == rhs.quantity && lhs.recipient == rhs.recipient && lhs.labor_required == rhs.labor_required;
 }
 
 bool sameRequest(const ToolCommand& lhs, const ToolCommand& rhs) {
@@ -97,6 +97,16 @@ bool sameRequest(const CancelPurchaseOrderCommand& a,const CancelPurchaseOrderCo
         a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id && a.order_id==b.order_id;
 }
 
+bool sameRequest(const LaborDayCommand& a,const LaborDayCommand& b) {
+    return a.request_hash==b.request_hash && a.expected_state_version==b.expected_state_version && a.time==b.time &&
+        a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id && a.action==b.action && a.capacities==b.capacities;
+}
+bool sameRequest(const EmploymentCommand& a,const EmploymentCommand& b) {
+    return a.request_hash==b.request_hash && a.expected_state_version==b.expected_state_version && a.time==b.time &&
+        a.actor_id==b.actor_id && a.controller_person_id==b.controller_person_id && a.worker==b.worker &&
+        a.units==b.units && a.wage==b.wage;
+}
+
 bool validRequestHash(const std::string& hash) {
     return hash.size() == 64 && std::all_of(hash.begin(), hash.end(), [](char c) {
         return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
@@ -121,12 +131,35 @@ struct ExecutionGuard {
 
 struct SettlementService::State {
     struct Record {
-        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand> command;
+        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand, LaborDayCommand, EmploymentCommand> command;
         SettlementResult result;
     };
     std::map<AccountId, Money> cash;
     std::map<std::pair<ActorId, ProductId>, Quantity> goods;
-    std::map<ActorId, Quantity> labor;
+    std::map<std::tuple<std::uint64_t,ActorId,ActorId>,LaborSlot> labor_slots;
+    std::map<std::pair<std::uint64_t,ActorId>,Quantity> capacities;
+    std::vector<LaborEntry> labor_history;
+    std::uint64_t labor_day=0;
+    bool labor_initialized=false,labor_closed=false;
+
+    Quantity laborFor(ActorId employer) const {
+        Quantity sum(0);
+        if(labor_closed || !labor_initialized) return sum;
+        for(const auto& row:labor_slots) if(row.second.day==labor_day && row.second.employer==employer)
+            sum=sum.add(row.second.remaining);
+        return sum;
+    }
+    Quantity grantedTo(ActorId worker) const {
+        Quantity sum(0);
+        for(const auto& row:labor_slots) if(row.second.day==labor_day && row.second.worker==worker)
+            sum=sum.add(row.second.granted);
+        return sum;
+    }
+    Quantity capacityLeft(ActorId worker) const {
+        if(labor_closed || !labor_initialized) return Quantity(0);
+        const auto found=capacities.find({labor_day,worker});
+        return found==capacities.end()?Quantity(0):found->second.subtract(grantedTo(worker));
+    }
     std::vector<GoodsEntry> goods_history;
     std::map<ToolId, ToolRecord> tools;
     std::vector<ToolEntry> tool_history;
@@ -296,7 +329,24 @@ SettlementService::SettlementService(const ActorRegistry& registry,
         state_->next_tool = std::max(state_->next_tool, tool.id.value() + 1);
     }
     state_->goods = goods_setup_.balances;
-    state_->labor = goods_setup_.labor;
+    // A Day1 owner-work bootstrap is allowed only with explicit person capacity.
+    // It cannot mint anonymous/free employee slots or infer capacity from jobs.
+    for(const auto& row:goods_setup_.worker_capacity) {
+        if(registry_.actor(row.first).kind!=ActorKind::Person || !registry_.actor(row.first).active)
+            throw std::invalid_argument("worker capacity belongs to active person");
+        state_->capacities.emplace(std::make_pair(1,row.first),row.second);
+    }
+    if(!goods_setup_.worker_capacity.empty()) {state_->labor_day=1;state_->labor_initialized=true;}
+    for(const auto& row:goods_setup_.labor) {
+        if(!row.second.value()) continue;
+        const auto& employer=registry_.actor(row.first);
+        if(!employer.owner_person_id || !state_->labor_initialized ||
+            state_->capacityLeft(*employer.owner_person_id).value()<row.second.value())
+            throw std::invalid_argument("initial labor requires bounded explicit owner capacity");
+        const auto owner=*employer.owner_person_id;
+        state_->labor_slots.emplace(std::make_tuple(1,owner,employer.id),
+            LaborSlot{owner,employer.id,1,row.second,row.second,Quantity(0),Quantity(0),Money(0)});
+    }
 }
 
 SettlementService::~SettlementService() = default;
@@ -334,10 +384,15 @@ Quantity SettlementService::goodsBalance(ActorId actor, ProductId product) const
 }
 
 Quantity SettlementService::availableLabor(ActorId actor) const {
-    registry_.actor(actor);
-    const auto it = state_->labor.find(actor);
-    return it == state_->labor.end() ? Quantity(0) : it->second;
+    registry_.actor(actor);return state_->laborFor(actor);
 }
+Quantity SettlementService::remainingCapacity(ActorId worker) const {
+    registry_.actor(worker);return state_->capacityLeft(worker);
+}
+std::vector<LaborSlot> SettlementService::laborSlots() const {
+    std::vector<LaborSlot> result;for(const auto& row:state_->labor_slots)result.push_back(row.second);return result;
+}
+std::vector<LaborEntry> SettlementService::laborHistory() const {return state_->labor_history;}
 
 SettlementResult SettlementService::execute(const CashTransferCommand& command) {
     return executeCommand(command);
@@ -425,6 +480,8 @@ Quantity SettlementService::productDemand(ProductId product,std::uint64_t day) c
     return state_->demand(product,day);
 }
 std::vector<PurchaseOrderHistoryEntry> SettlementService::orderHistory() const {return state_->order_history;}
+SettlementResult SettlementService::execute(const LaborDayCommand& c) {return executeCommand(c);}
+SettlementResult SettlementService::execute(const EmploymentCommand& c) {return executeCommand(c);}
 LoanRecord SettlementService::loan(LoanId id) const { return state_->loans.at(id); }
 std::vector<LoanRecord> SettlementService::loans() const {
     std::vector<LoanRecord> result;
@@ -524,6 +581,10 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
                                  std::is_same_v<Command,PurchaseOrderCommand> || std::is_same_v<Command,CancelPurchaseOrderCommand>) {
                 if (actor.kind != ActorKind::Person && actor.kind != ActorKind::Business)
                     return SettlementReason::Unauthorized;
+            } else if constexpr (std::is_same_v<Command,LaborDayCommand>) {
+                if(actor.kind!=ActorKind::Government)return SettlementReason::Unauthorized;
+            } else if constexpr (std::is_same_v<Command,EmploymentCommand>) {
+                if(actor.kind!=ActorKind::Business && actor.kind!=ActorKind::Government)return SettlementReason::Unauthorized;
             } else if constexpr (std::is_same_v<Command, FoodIntentCommand>) {
                 if(actor.kind!=ActorKind::Person) return SettlementReason::Unauthorized;
             } else if constexpr (std::is_same_v<Command, GoodsFlowCommand>) {
@@ -627,6 +688,24 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             LoanEntryKind::InterestAccrued,loan.principal,delta});
         return SettlementReason::None;
     };
+    const auto consumeLabor = [&](ActorId employer,Quantity units) {
+        if(!units.value()) return SettlementReason::InvalidRequest;
+        if(candidate->labor_day!=command.time.day || !candidate->labor_initialized || candidate->labor_closed)
+            return SettlementReason::InsufficientLabor;
+        if(candidate->laborFor(employer).value()<units.value())return SettlementReason::InsufficientLabor;
+        auto remaining=units;
+        for(auto& row:candidate->labor_slots) {
+            auto& slot=row.second;
+            if(slot.day!=command.time.day || slot.employer!=employer || !slot.remaining.value())continue;
+            const Quantity used(std::min(remaining.value(),slot.remaining.value()));
+            slot.remaining=slot.remaining.subtract(used);slot.consumed=slot.consumed.add(used);
+            candidate->labor_history.push_back({command.command_id,command.time,LaborEntryKind::Consumed,
+                slot.worker,slot.employer,used,Money(0)});
+            remaining=remaining.subtract(used);if(!remaining.value())break;
+        }
+        if(remaining.value())throw std::logic_error("labor aggregate disagrees with person slots");
+        return SettlementReason::None;
+    };
     if constexpr (std::is_same_v<Command, TradeCommand> || std::is_same_v<Command,PurchaseOrderCommand>) {
         if (!command.quantity.value()) return reject(SettlementReason::InvalidRequest);
         const auto found=state_->quotes.find(command.quote_id);
@@ -711,6 +790,81 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         candidate->trades.push_back({EventId(candidate->next_trade++),command.command_id,command.time,quote.id,
             command.actor_id,quote.seller,quote.product,filled_quantity,quote.unit_price,total,std::move(ids)});
         if(quantity<command.quantity.value()) status=SettlementStatus::PartiallySucceeded;
+    } else if constexpr(std::is_same_v<Command,LaborDayCommand>) {
+        if(command.time.day<candidate->labor_day)return reject(SettlementReason::InvalidTime);
+        const auto expire = [&]() {
+            for(auto& row:candidate->labor_slots) {
+                auto& slot=row.second;
+                if(slot.remaining.value()) {
+                    candidate->labor_history.push_back({command.command_id,command.time,LaborEntryKind::Expired,
+                        slot.worker,slot.employer,slot.remaining,Money(0)});
+                    slot.expired=slot.expired.add(slot.remaining);slot.remaining=Quantity(0);
+                }
+            }
+        };
+        switch(command.action) {
+        case LaborDayAction::Advance:
+            if(!command.capacities.empty())return reject(SettlementReason::InvalidRequest);
+            if(command.time.day>candidate->labor_day) {
+                expire();candidate->labor_day=command.time.day;candidate->labor_initialized=false;candidate->labor_closed=false;
+            }
+            break;
+        case LaborDayAction::SetCapacity:
+            if(command.time.day!=candidate->labor_day || candidate->labor_closed)return reject(SettlementReason::LaborDayClosed);
+            for(const auto& row:command.capacities) {
+                try {
+                    if(registry_.actor(row.first).kind!=ActorKind::Person || !registry_.actor(row.first).active)
+                        return reject(SettlementReason::Unauthorized);
+                } catch(const std::out_of_range&) {return reject(SettlementReason::InvalidReference);}
+            }
+            if(candidate->labor_initialized) {
+                std::map<ActorId,Quantity> original;
+                for(const auto& row:candidate->capacities)if(row.first.first==command.time.day)original.emplace(row.first.second,row.second);
+                if(original!=command.capacities)return reject(SettlementReason::InvalidRequest);
+            } else {
+                for(const auto& row:command.capacities)candidate->capacities.emplace(std::make_pair(command.time.day,row.first),row.second);
+                candidate->labor_initialized=true;
+            }
+            break;
+        case LaborDayAction::Close:
+            if(!command.capacities.empty() || command.time.day!=candidate->labor_day)return reject(SettlementReason::InvalidRequest);
+            expire();candidate->labor_closed=true;break;
+        default:return reject(SettlementReason::InvalidRequest);
+        }
+        probe(SettlementStage::AfterInput);
+    } else if constexpr(std::is_same_v<Command,EmploymentCommand>) {
+        if(!command.units.value())return reject(SettlementReason::InvalidRequest);
+        if(candidate->labor_day!=command.time.day || !candidate->labor_initialized || candidate->labor_closed)
+            return reject(SettlementReason::LaborDayClosed);
+        try {
+            if(registry_.actor(command.worker).kind!=ActorKind::Person || !registry_.actor(command.worker).active)
+                return reject(SettlementReason::Unauthorized);
+        } catch(const std::out_of_range&) {return reject(SettlementReason::InvalidReference);}
+        const auto& employer=registry_.actor(command.actor_id);
+        if(!command.wage.value() && (!employer.owner_person_id || *employer.owner_person_id!=command.worker))
+            return reject(SettlementReason::InvalidRequest);
+        if(candidate->capacityLeft(command.worker).value()<command.units.value())return reject(SettlementReason::LaborCapacityExceeded);
+        const auto source=registry_.accountFor(command.actor_id).id,destination=registry_.accountFor(command.worker).id;
+        if(candidate->balance(source).value()<command.wage.value())return reject(SettlementReason::InsufficientFunds);
+        const auto key=std::make_tuple(command.time.day,command.worker,command.actor_id);
+        try {
+            candidate->laborFor(command.actor_id).add(command.units);
+            auto found=candidate->labor_slots.find(key);
+            if(found==candidate->labor_slots.end())candidate->labor_slots.emplace(key,LaborSlot{command.worker,command.actor_id,
+                command.time.day,command.units,command.units,Quantity(0),Quantity(0),command.wage});
+            else {
+                found->second.granted=found->second.granted.add(command.units);
+                found->second.remaining=found->second.remaining.add(command.units);
+                found->second.paid_wage=found->second.paid_wage.add(command.wage);
+            }
+        } catch(const std::overflow_error&) {return reject(SettlementReason::AmountOverflow);}
+        candidate->cash.insert_or_assign(source,candidate->balance(source).subtract(command.wage));
+        probe(SettlementStage::AfterDebit);
+        candidate->cash.insert_or_assign(destination,candidate->balance(destination).add(command.wage));
+        probe(SettlementStage::AfterCredit);
+        candidate->labor_history.push_back({command.command_id,command.time,LaborEntryKind::Allocated,
+            command.worker,command.actor_id,command.units,command.wage});
+        total=command.wage;
     } else if constexpr(std::is_same_v<Command,FoodIntentCommand> || std::is_same_v<Command,ProductIntentCommand>) {
         std::optional<ProductId> product;
         if constexpr(std::is_same_v<Command,ProductIntentCommand>) {
@@ -910,6 +1064,10 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         default:
             return reject(SettlementReason::InvalidRequest);
         }
+        if(command.kind==GoodsFlowKind::Production) {
+            const auto reason=consumeLabor(command.actor_id,command.labor_required);
+            if(reason!=SettlementReason::None)return reject(reason);
+        }
         const auto before = goodsBalance(command.actor_id, command.product_id);
         const auto key = std::make_pair(command.actor_id, command.product_id);
         const bool isTool = goods_setup_.tool_products.count(command.product_id);
@@ -972,11 +1130,8 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         } catch (const std::overflow_error&) {
             return reject(SettlementReason::AmountOverflow);
         }
-        if (labor.value() > availableLabor(command.actor_id).value()) {
-            return reject(SettlementReason::InsufficientLabor);
-        }
-        candidate->labor.insert_or_assign(command.actor_id,
-            availableLabor(command.actor_id).subtract(labor));
+        const auto labor_reason=consumeLabor(command.actor_id,labor);
+        if(labor_reason!=SettlementReason::None)return reject(labor_reason);
         for (const auto& input : inputs) {
             const auto before = goodsBalance(command.actor_id, input.first);
             if (input.second.value() > before.value()) return reject(SettlementReason::InsufficientGoods);
@@ -1033,6 +1188,11 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
                 candidate->balance(payment.account_id).add(payment.amount));
             probe(SettlementStage::AfterCredit);
         }
+    }
+    for(const auto& row:candidate->labor_slots) {
+        const auto& slot=row.second;
+        if(!(slot.granted==slot.remaining.add(slot.consumed).add(slot.expired)))
+            throw std::logic_error("labor slot conservation failed");
     }
     for (const auto& row : candidate->loans) {
         const auto& loan = row.second;

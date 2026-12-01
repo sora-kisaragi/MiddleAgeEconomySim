@@ -85,7 +85,7 @@ TEST_F(DayValidationTest, MaximumAggregateStock_IsAccepted) {
     businesses[0].stock = std::numeric_limits<int>::max() - 7;
     businesses[0].daily_production = 2;
     EXPECT_TRUE(runOwnedDay(people, businesses, market, government, lender, routes));
-    EXPECT_EQ(market.getStock("小麦"), std::numeric_limits<int>::max() - 1);
+    EXPECT_EQ(market.getStock("小麦"), std::numeric_limits<int>::max() - 3); // One person can work for only one business today.
 }
 
 TEST_F(DayValidationTest, InvalidNpcSatisfaction_IsRejectedBeforeMutation) {

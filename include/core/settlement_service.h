@@ -4,6 +4,7 @@
 #include "market/loan.h"
 #include "market/quote.h"
 #include "market/purchase_intent.h"
+#include "core/labor.h"
 
 #include <functional>
 #include <map>
@@ -117,6 +118,28 @@ struct CancelPurchaseOrderCommand {
     OrderId order_id;
 };
 
+struct LaborDayCommand {
+    CommandId command_id;
+    std::string request_hash;
+    std::uint64_t expected_state_version;
+    GameTime time;
+    ActorId actor_id; // government, used by trusted simulation driver
+    std::optional<ActorId> controller_person_id;
+    LaborDayAction action;
+    std::map<ActorId,Quantity> capacities;
+};
+struct EmploymentCommand {
+    CommandId command_id;
+    std::string request_hash;
+    std::uint64_t expected_state_version;
+    GameTime time;
+    ActorId actor_id; // employer business or government
+    std::optional<ActorId> controller_person_id;
+    ActorId worker;
+    Quantity units;
+    Money wage;
+};
+
 struct CashPayment {
     AccountId account_id;
     Money amount;
@@ -197,6 +220,7 @@ struct GoodsSetup {
     std::map<ProductId, ToolDefinition> tool_products;
     std::vector<ToolRecord> tools;
     std::map<ProductId,Quantity> food_units;
+    std::map<ActorId,Quantity> worker_capacity; // optional explicit Day1 owner-work bootstrap
 };
 
 struct GoodsProcessingCommand {
@@ -224,6 +248,7 @@ struct GoodsFlowCommand {
     ProductId product_id;
     Quantity quantity;
     std::optional<ActorId> recipient;
+    Quantity labor_required{1}; // trusted batch coefficient, used only for production
 };
 
 enum class GoodsEntryKind { Production, Receipt, Delivery, Input, Consumption, Disposal };
@@ -243,7 +268,8 @@ enum class SettlementReason {
     AmountOverflow, VersionOverflow, InsufficientGoods, InsufficientLabor,
     ToolUnavailable, UsedTool, LoanNotDue, BorrowingRestricted,
     ExpiredQuote, StaleQuote, SelfTrade, TradeFlowNotAllowed,
-    IntentLimit, StaleIntent, ExpiredIntent, IntentRequired, OrderClosed
+    IntentLimit, StaleIntent, ExpiredIntent, IntentRequired, OrderClosed,
+    LaborCapacityExceeded, LaborDayClosed
 };
 
 struct SettlementResult {
@@ -312,6 +338,11 @@ public:
     Quantity foodDemand(IntentId id) const;
     Quantity productDemand(ProductId product,std::uint64_t day) const;
     std::vector<PurchaseOrderHistoryEntry> orderHistory() const;
+    SettlementResult execute(const LaborDayCommand& command);
+    SettlementResult execute(const EmploymentCommand& command);
+    std::vector<LaborSlot> laborSlots() const;
+    std::vector<LaborEntry> laborHistory() const;
+    Quantity remainingCapacity(ActorId worker) const;
     LoanRecord loan(LoanId id) const;
     std::vector<LoanRecord> loans() const;
     std::vector<LoanEntry> loanHistory() const;

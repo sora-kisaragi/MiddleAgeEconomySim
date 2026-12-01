@@ -126,6 +126,12 @@ public:
     }
     const StoreRecord& store(StoreId id) const { return stores_.at(id); }
     StoreId storeFor(ActorId business_id) const { return business_stores_.at(business_id); }
+    ActorId institution(ActorKind kind) const {
+        if(kind!=ActorKind::Government && kind!=ActorKind::Lender)
+            throw std::invalid_argument("institution kind required");
+        for(const auto& row:actors_) if(row.second.kind==kind) return row.first;
+        throw std::logic_error("required institution missing");
+    }
     std::size_t population() const noexcept { return population_; }
     std::size_t actorCount() const noexcept { return actors_.size(); }
 

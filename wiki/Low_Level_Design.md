@@ -1205,3 +1205,34 @@ CommandGateway.submitOrderは準備済み候補と、trusted callerが観測し�
 PurchaseOrderCommandへ写し、既存の共通決済へ渡す。方針応答が数量や必要量を改変する経路はない。
 判断器全体の観測生成・canonical hash/transport結合は#89/#93、正式生活係数/栄養は#62/#69、
 永続化は#56の範囲。今回の実装をそれら全体の完了とはしない。
+
+### 3.18 前払賃金と人物別労働枠（#50）
+
+労働枠の正本はSettlementService内の `(day, worker, employer)` 別LaborSlotである。
+`granted = remaining + consumed + expired` を成功確定前に検査する。雇用主単位の
+availableLaborは当日残枠から導出し、別の集計残高を保持しない。
+
+信頼済み日次ドライバーがGovernment名義のLaborDayCommandで日をAdvanceし、
+SetCapacityで当日のPerson別能力を一度設定する。同日の同一値再送は残能力を
+戻さず、異なる値への変更は拒否する。前日の食料状態から能力を算出する式は
+#64の範囲であり、現在のPerson.labor_capacityはその算出済み入力（既定1）である。
+
+EmploymentCommandは雇用主Business/GovernmentからPersonへの前払賃金移転と
+枠割当を一つの候補状態で確定する。資金・能力不足、参照・権限不正、例外では
+現金・枠・履歴を公開しない。能力はその人物の当日全雇用主への累積割当で検査し、
+使用後も復元しない。無給割当は登録上の事業主本人だけを許可し、同じ能力上限を使う。
+CommandId、状態版、時刻、再送規則は既存の共通確定入口に従う。
+
+加工はRecipeのlabor_per_batch×batch数を消費する。一次生産は信頼済み
+GoodsFlowCommand.labor_requiredを消費する。現行CLIのdaily_productionは一つの
+生産batchとして1枠を使う開発用規則であり、商品別係数・道具効果の正式化は#67で行う。
+不足原料等で生産が拒否されても、以前に確定した賃金は返還・減額しない。
+労働枠の消費・日末失効を履歴化し、Closeで残枠を全失効する。
+Closeを経由せず翌日へAdvanceした場合も旧残枠を失効する。
+未使用賃金は支払済みのまま残し、新しい日に能力が回復しても新規割当なしで生産できない。
+
+実日次はphase1で能力を設定、phase3で賃金・事業主就労、phase6で生産し、
+phase12で残枠を失効する。源泉徴収は#51、12段階全体の正式結合は#55に残す。
+Agent.provideServiceの労働指定も同じ雇用コマンドを通す。
+既存加工試験のGoodsSetup.laborは、明示されたworker_capacity内でのDay1事業主就労に
+限定する。匿名労働枠を生成せず、これを有給労働の証拠とはしない。

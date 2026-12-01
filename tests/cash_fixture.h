@@ -24,6 +24,9 @@ inline std::shared_ptr<RuntimeGoods> bindCash(std::initializer_list<Agent*> agen
     for(const auto& row:keys) cash.emplace(registry->accountFor(registry->actorByKey(row.second).id).id,Money(row.first->money));
     auto runtime=std::make_shared<RuntimeGoods>(registry,GoodsSetup{},std::map<std::string,ProductId>{},cash);
     runtime->beginDay();
+    std::map<ActorId,Quantity> capacities;
+    for(const auto& spec:specs)if(spec.kind==ActorKind::Person)capacities.emplace(registry->actorByKey(spec.key).id,Quantity(1));
+    if(!runtime->startLaborDay(capacities))throw std::runtime_error("cash fixture capacity rejected");
     for(const auto& row:keys) {row.first->id=registry->actorByKey(row.second).id;row.first->runtime_goods=runtime;}
     return runtime;
 }

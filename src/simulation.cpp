@@ -35,6 +35,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         validateInstitution(government, economy::ActorKind::Government);
         validateInstitution(loan_provider, economy::ActorKind::Lender);
         for (const auto& person : people) {
+            if(person.labor_capacity<0)throw std::invalid_argument("negative previous-day labor capacity");
             if (person.satisfaction < 0 || person.satisfaction > 100) {
                 throw std::invalid_argument("NPC satisfaction must be between 0 and 100");
             }
@@ -57,9 +58,21 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         }
 
         market.beginGoodsDay();
+        const auto runtime=people.front().runtime_goods;
+        std::map<economy::ActorId,economy::Quantity> capacities;
+        for(const auto& person:people)capacities.emplace(*person.id,economy::Quantity(person.labor_capacity));
+        if(!runtime->startLaborDay(capacities))throw std::runtime_error("previous-day labor capacity rejected");
+        // Pay before production. The same person's total commitments are bounded
+        // across all employers, including the business they own.
+        for(std::size_t i=0;i<people.size();++i) {
+            auto& person=people[i];auto& employer=businesses[i%businesses.size()];
+            if(person.daily_income>0)runtime->grantLabor(*employer.id,*person.id,1,person.daily_income,3);
+        }
+        for(auto& business:businesses) if(business.daily_production>0 && !runtime->availableLabor(*business.id))
+            runtime->ownerWork(*business.id,1,3);
         // 生産活動
         for (auto& business : businesses) {
-            int production = business.daily_production;
+            int production = runtime->availableLabor(*business.id)>0?business.daily_production:0;
             business.produceGoods(production);
             std::cout << business.product << "の生産者が" << production << "個生産しました。在庫: " << business.goodsStock() << "\n";
         }
@@ -107,12 +120,6 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     // 個人の消費活動
     for (size_t person_index = 0; person_index < people.size(); ++person_index) {
         auto& person = people[person_index];
-        auto& employer = businesses[person_index % businesses.size()];
-        // Phase 1 assigns employers by position; wages are transfers from their cash.
-        if (person.daily_income > 0 && person.provideService(&employer, "労働", person.daily_income)) {
-            std::cout << person.name << "が" << person.daily_income << "コインの収入を得ました。所持金: " << person.cash() << "\n";
-        }
-        
         // 融資の検討（所持金が少ない場合）
         if (person.cash() < 50) {
             bool loan_granted = loan_provider.provideLoan(&person, 100);
@@ -183,6 +190,8 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     // After daily living/production cash flows, collect from each contractual
     // borrower only. Final recovery precedes non-cash debt forgiveness.
     people.front().runtime_goods->repayDueLoans();
+
+    people.front().runtime_goods->closeLaborDay();
 
     // 日末に需給を集計し、翌日の価格を決定
     market.clearDaily();

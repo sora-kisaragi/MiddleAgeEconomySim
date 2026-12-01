@@ -169,6 +169,10 @@ public:
         if (day_ == static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
             throw std::overflow_error("runtime day exhausted");
         ++day_; sequence_ = 0;
+        const auto advanced=service_.execute(economy::LaborDayCommand{economy::CommandId(++command_),std::string(64,'a'),
+            service_.stateVersion(),economy::GameTime(day_,1,++sequence_),registry_.institution(economy::ActorKind::Government),{},
+            economy::LaborDayAction::Advance,{}});
+        if(advanced.status!=economy::SettlementStatus::Succeeded)throw std::runtime_error("labor day advance rejected");
         const auto loans = service_.loans();
         if (!loans.empty()) {
             const auto lender = loans.front().lender;
@@ -177,6 +181,36 @@ public:
             if (service_.execute(command).status != economy::SettlementStatus::Succeeded)
                 throw std::runtime_error("daily loan interest accrual rejected");
         }
+    }
+    bool startLaborDay(const std::map<economy::ActorId,economy::Quantity>& capacity) {
+        return service_.execute(economy::LaborDayCommand{economy::CommandId(++command_),std::string(64,'a'),
+            service_.stateVersion(),economy::GameTime(day_,1,++sequence_),registry_.institution(economy::ActorKind::Government),{},
+            economy::LaborDayAction::SetCapacity,capacity}).status==economy::SettlementStatus::Succeeded;
+    }
+    void closeLaborDay() {
+        const auto result=service_.execute(economy::LaborDayCommand{economy::CommandId(++command_),std::string(64,'a'),
+            service_.stateVersion(),economy::GameTime(day_,12,++sequence_),registry_.institution(economy::ActorKind::Government),{},
+            economy::LaborDayAction::Close,{}});
+        if(result.status!=economy::SettlementStatus::Succeeded)throw std::runtime_error("labor day close rejected");
+    }
+    bool grantLabor(economy::ActorId employer,economy::ActorId worker,std::int64_t units,std::int64_t wage,unsigned int phase=6) {
+        if(units<=0 || wage<0)return false;
+        const auto& record=registry_.actor(employer);
+        return service_.execute(economy::EmploymentCommand{economy::CommandId(++command_),std::string(64,'a'),
+            service_.stateVersion(),economy::GameTime(day_,phase,++sequence_),employer,record.owner_person_id,
+            worker,economy::Quantity(units),economy::Money(wage)}).status==economy::SettlementStatus::Succeeded;
+    }
+    bool ownerWork(economy::ActorId employer,std::int64_t units=1,unsigned int phase=6) {
+        const auto& record=registry_.actor(employer);
+        return record.owner_person_id && grantLabor(employer,*record.owner_person_id,units,0,phase);
+    }
+    std::int64_t availableLabor(economy::ActorId employer) const {return service_.availableLabor(employer).value();}
+    std::int64_t remainingCapacity(economy::ActorId worker) const {return service_.remainingCapacity(worker).value();}
+    std::vector<economy::LaborSlot> laborSlots() const {return service_.laborSlots();}
+    std::vector<economy::LaborEntry> laborHistory() const {return service_.laborHistory();}
+    bool isEmployer(economy::ActorId actor) const {
+        const auto kind=registry_.actor(actor).kind;
+        return kind==economy::ActorKind::Business || kind==economy::ActorKind::Government;
     }
     bool originateLoan(economy::ActorId lender, economy::ActorId borrower, std::int64_t amount,
                        std::int64_t rate_basis_points, std::int64_t grace_days = 7) {

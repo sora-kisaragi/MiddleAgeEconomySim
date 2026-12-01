@@ -20,6 +20,8 @@ enum class CrimeTendency {
 };
 
 struct Person : public Agent {
+    // Trusted current-day ability supplied by the previous-day life model (#64).
+    std::int64_t labor_capacity = 1;
     std::string name;
     std::string job;
     int32_t daily_income;
