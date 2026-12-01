@@ -177,6 +177,10 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         }
     }
     
+    // After daily living/production cash flows, collect from each contractual
+    // borrower only. Final recovery precedes non-cash debt forgiveness.
+    people.front().runtime_goods->repayDueLoans();
+
     // 日末に需給を集計し、翌日の価格を決定
     market.clearDaily();
 

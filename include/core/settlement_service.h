@@ -23,6 +23,7 @@ struct LoanOriginationCommand {
     ActorId borrower;
     Money principal;
     std::int64_t rate_basis_points;
+    std::int64_t grace_days = 7;
 };
 struct LoanAccrualCommand {
     CommandId command_id;
@@ -32,7 +33,15 @@ struct LoanAccrualCommand {
     ActorId actor_id; // accrues all this lender's contracts atomically
     std::optional<ActorId> controller_person_id;
 };
-enum class LoanEntryKind { Originated, InterestAccrued };
+struct LoanRepaymentCommand {
+    CommandId command_id;
+    std::string request_hash;
+    std::uint64_t expected_state_version;
+    GameTime time;
+    ActorId actor_id; // borrower; no third-party account may pay its debt
+    std::optional<ActorId> controller_person_id;
+};
+enum class LoanEntryKind { Originated, InterestAccrued, InterestRepaid, PrincipalRepaid, WrittenOff, StateChanged };
 struct LoanEntry {
     CommandId command_id;
     GameTime time;
@@ -40,6 +49,8 @@ struct LoanEntry {
     LoanEntryKind kind;
     Money principal;
     Money interest_delta;
+    std::optional<LoanState> state_before = std::nullopt;
+    std::optional<LoanState> state_after = std::nullopt;
 };
 
 struct CashPayment {
@@ -163,7 +174,7 @@ enum class SettlementReason {
     None, IdConflict, InvalidRequest, InvalidTime, StaleState,
     InvalidReference, Unauthorized, InactiveActor, InsufficientFunds,
     AmountOverflow, VersionOverflow, InsufficientGoods, InsufficientLabor,
-    ToolUnavailable, UsedTool
+    ToolUnavailable, UsedTool, LoanNotDue, BorrowingRestricted
 };
 
 struct SettlementResult {
@@ -201,6 +212,7 @@ public:
     SettlementResult execute(const ToolCommand& command);
     SettlementResult execute(const LoanOriginationCommand& command);
     SettlementResult execute(const LoanAccrualCommand& command);
+    SettlementResult execute(const LoanRepaymentCommand& command);
     LoanRecord loan(LoanId id) const;
     std::vector<LoanRecord> loans() const;
     std::vector<LoanEntry> loanHistory() const;

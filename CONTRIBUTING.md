@@ -138,3 +138,14 @@ LoanProvider.provideLoanへ移行してください。浮動小数点を暗黙�
 RuntimeGoods.beginDayが利息を日初計上します。利息計上は回収送金ではありません。
 旧collectInterestの未実装探索や、別vectorを直接更新する経路はありません。
 検証例: loan_ledger_test.cpp（実31日経路を含む）、loan_test.cpp（整数利息境界）。
+
+
+## 返済APIの接続（#53）
+
+実simulateDayは日次の生活支出等の後でRuntimeGoods.repayDueLoans()を呼びます。
+独自driverも同じ入口または借手をactorとするLoanRepaymentCommandを使ってください。
+返済は借手口座限定で、owner家計からの自動肩代わりを行いません。LoanProvider.grace_daysは
+契約作成時の猶予（既定7）です。LoanRecordの総発生利息と未払利息は別項目です。
+activeLoans()は未完済/未免責だけを返し、過去契約はRuntimeGoods.loans()/loanHistory()で参照します。
+LoanEntryのStateChangedは前後状態、WrittenOffは元利別免責額を保持します。
+例外/再送時の原子性、期日31/延滞32/最終回収38、猶予0、元利の保存式はloan_repayment_test.cppを参照してください。

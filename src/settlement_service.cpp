@@ -55,9 +55,15 @@ bool sameRequest(const ToolCommand& lhs, const ToolCommand& rhs) {
 bool sameRequest(const LoanOriginationCommand& lhs, const LoanOriginationCommand& rhs) {
     return lhs.request_hash == rhs.request_hash && lhs.expected_state_version == rhs.expected_state_version &&
         lhs.time == rhs.time && lhs.actor_id == rhs.actor_id && lhs.controller_person_id == rhs.controller_person_id &&
-        lhs.borrower == rhs.borrower && lhs.principal == rhs.principal && lhs.rate_basis_points == rhs.rate_basis_points;
+        lhs.borrower == rhs.borrower && lhs.principal == rhs.principal && lhs.rate_basis_points == rhs.rate_basis_points &&
+        lhs.grace_days == rhs.grace_days;
 }
 bool sameRequest(const LoanAccrualCommand& lhs, const LoanAccrualCommand& rhs) {
+    return lhs.request_hash == rhs.request_hash && lhs.expected_state_version == rhs.expected_state_version &&
+        lhs.time == rhs.time && lhs.actor_id == rhs.actor_id && lhs.controller_person_id == rhs.controller_person_id;
+}
+
+bool sameRequest(const LoanRepaymentCommand& lhs, const LoanRepaymentCommand& rhs) {
     return lhs.request_hash == rhs.request_hash && lhs.expected_state_version == rhs.expected_state_version &&
         lhs.time == rhs.time && lhs.actor_id == rhs.actor_id && lhs.controller_person_id == rhs.controller_person_id;
 }
@@ -86,7 +92,7 @@ struct ExecutionGuard {
 
 struct SettlementService::State {
     struct Record {
-        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand> command;
+        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand> command;
         SettlementResult result;
     };
     std::map<AccountId, Money> cash;
@@ -234,6 +240,7 @@ SettlementResult SettlementService::execute(const GoodsFlowCommand& command) {
 SettlementResult SettlementService::execute(const ToolCommand& command) { return executeCommand(command); }
 SettlementResult SettlementService::execute(const LoanOriginationCommand& command) { return executeCommand(command); }
 SettlementResult SettlementService::execute(const LoanAccrualCommand& command) { return executeCommand(command); }
+SettlementResult SettlementService::execute(const LoanRepaymentCommand& command) { return executeCommand(command); }
 LoanRecord SettlementService::loan(LoanId id) const { return state_->loans.at(id); }
 std::vector<LoanRecord> SettlementService::loans() const {
     std::vector<LoanRecord> result;
@@ -317,11 +324,17 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             } else if constexpr (std::is_same_v<Command, LoanOriginationCommand> ||
                                  std::is_same_v<Command, LoanAccrualCommand>) {
                 if (actor.kind != ActorKind::Lender) return SettlementReason::Unauthorized;
+            } else if constexpr (std::is_same_v<Command, LoanRepaymentCommand>) {
+                if (actor.kind != ActorKind::Person && actor.kind != ActorKind::Business)
+                    return SettlementReason::Unauthorized;
             } else if constexpr (std::is_same_v<Command, GoodsFlowCommand>) {
                 if (command.kind == GoodsFlowKind::Production && actor.kind != ActorKind::Business)
                     return SettlementReason::Unauthorized;
             }
-            if (!actor.active) return SettlementReason::InactiveActor;
+            // Closed business metadata and its account are retained so debts can
+            // still be settled; closure cannot erase the repayment obligation.
+            if (!actor.active && !std::is_same_v<Command, LoanRepaymentCommand>)
+                return SettlementReason::InactiveActor;
             const auto controller = actor.kind == ActorKind::Person
                 ? std::optional<ActorId>(actor.id) : actor.owner_person_id;
             if (controller != command.controller_person_id) {
@@ -389,8 +402,29 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         }
         return SettlementReason::None;
     };
+    const auto changeLoanState = [&](LoanRecord& loan, LoanState after) {
+        if (loan.state == after) return;
+        candidate->loan_history.push_back({command.command_id,command.time,loan.id,
+            LoanEntryKind::StateChanged,loan.principal,Money(0),loan.state,after});
+        loan.state = after;
+    };
+    const auto accrueLoan = [&](LoanRecord& loan) {
+        if (loan.state == LoanState::Repaid || loan.state == LoanState::WrittenOff) return SettlementReason::None;
+        if (command.time.day < loan.last_accrual_day) return SettlementReason::InvalidTime;
+        const auto interest = cumulativeLoanInterest(loan.original_principal,loan.rate_basis_points,
+            command.time.day - loan.start_day);
+        const auto delta = interest.subtract(loan.total_interest_accrued);
+        loan.accrued_interest = loan.accrued_interest.add(delta);
+        loan.total_interest_accrued = interest;
+        loan.last_accrual_day = command.time.day;
+        if (command.time.day >= loan.due_day)
+            changeLoanState(loan,command.time.day == loan.due_day ? LoanState::Due : LoanState::Overdue);
+        if (delta.value()) candidate->loan_history.push_back({command.command_id,command.time,loan.id,
+            LoanEntryKind::InterestAccrued,loan.principal,delta});
+        return SettlementReason::None;
+    };
     if constexpr (std::is_same_v<Command, LoanOriginationCommand>) {
-        if (command.principal.value() == 0 || command.rate_basis_points < 0 || command.borrower == command.actor_id)
+        if (command.principal.value() == 0 || command.rate_basis_points < 0 || command.grace_days < 0 || command.borrower == command.actor_id)
             return reject(SettlementReason::InvalidRequest);
         AccountId lender_account = registry_.accountFor(command.actor_id).id;
         std::optional<AccountId> borrower_account;
@@ -403,8 +437,15 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         } catch (const std::out_of_range&) { return reject(SettlementReason::InvalidReference); }
         if (state_->balance(lender_account).value() < command.principal.value())
             return reject(SettlementReason::InsufficientFunds);
+        for (const auto& row : state_->loans) {
+            const auto& loan = row.second;
+            if (loan.borrower == command.borrower && (loan.state == LoanState::WrittenOff ||
+                (command.time.day > loan.due_day && (loan.principal.value() || loan.accrued_interest.value()))))
+                return reject(SettlementReason::BorrowingRestricted);
+        }
         const auto max = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
-        if (command.time.day > max - 30 || candidate->next_loan > max)
+        const auto grace = static_cast<std::uint64_t>(command.grace_days);
+        if (grace > max - 30 || command.time.day > max - 30 - grace || candidate->next_loan > max)
             return reject(SettlementReason::AmountOverflow);
         try {
             cumulativeLoanInterest(command.principal, command.rate_basis_points, 30);
@@ -416,7 +457,7 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         loan_id = LoanId(candidate->next_loan++);
         candidate->loans.emplace(*loan_id, LoanRecord{*loan_id, command.actor_id, command.borrower,
             command.principal, command.principal, Money(0),command.rate_basis_points,
-            command.time.day,command.time.day+30,command.time.day});
+            command.time.day,command.time.day+30,command.time.day,LoanState::Active,command.grace_days});
         candidate->loan_history.push_back({command.command_id,command.time,*loan_id,LoanEntryKind::Originated,
             command.principal,Money(0)});
         total = command.principal;
@@ -425,15 +466,53 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         for (auto& row : candidate->loans) {
             auto& loan = row.second;
             if (loan.lender != command.actor_id) continue;
-            if (command.time.day < loan.last_accrual_day) return reject(SettlementReason::InvalidTime);
-            const auto interest = cumulativeLoanInterest(loan.original_principal,loan.rate_basis_points,
-                command.time.day - loan.start_day);
-            const auto delta = interest.subtract(loan.accrued_interest);
-            loan.accrued_interest = interest;
-            loan.last_accrual_day = command.time.day;
-            if (command.time.day >= loan.due_day) loan.state = LoanState::Due;
-            if (delta.value()) candidate->loan_history.push_back({command.command_id,command.time,loan.id,
-                LoanEntryKind::InterestAccrued,loan.principal,delta});
+            const auto reason = accrueLoan(loan);
+            if (reason != SettlementReason::None) return reject(reason);
+        }
+        probe(SettlementStage::AfterInput);
+    } else if constexpr (std::is_same_v<Command, LoanRepaymentCommand>) {
+        std::vector<LoanId> due;
+        for (const auto& row : candidate->loans) if (row.second.borrower == command.actor_id &&
+            row.second.state != LoanState::Repaid && row.second.state != LoanState::WrittenOff &&
+            command.time.day >= row.second.due_day) due.push_back(row.first);
+        if (due.empty()) return reject(SettlementReason::LoanNotDue);
+        std::sort(due.begin(),due.end(),[&](LoanId a,LoanId b) {
+            const auto& lhs=candidate->loans.at(a); const auto& rhs=candidate->loans.at(b);
+            return lhs.due_day == rhs.due_day ? a < b : lhs.due_day < rhs.due_day;
+        });
+        const auto source = registry_.accountFor(command.actor_id).id;
+        for (const auto id : due) {
+            auto& loan = candidate->loans.at(id);
+            const auto reason = accrueLoan(loan);
+            if (reason != SettlementReason::None) return reject(reason);
+            const auto available = candidate->balance(source);
+            const Money interest(std::min(available.value(),loan.accrued_interest.value()));
+            const Money principal(std::min(available.subtract(interest).value(),loan.principal.value()));
+            const auto paid = interest.add(principal);
+            candidate->cash.insert_or_assign(source,available.subtract(paid));
+            probe(SettlementStage::AfterDebit);
+            const auto destination = registry_.accountFor(loan.lender).id;
+            candidate->cash.insert_or_assign(destination,candidate->balance(destination).add(paid));
+            probe(SettlementStage::AfterCredit);
+            loan.accrued_interest = loan.accrued_interest.subtract(interest);
+            loan.principal = loan.principal.subtract(principal);
+            loan.interest_repaid = loan.interest_repaid.add(interest);
+            loan.principal_repaid = loan.principal_repaid.add(principal);
+            total = total.add(paid);
+            if (interest.value()) candidate->loan_history.push_back({command.command_id,command.time,id,
+                LoanEntryKind::InterestRepaid,Money(0),interest});
+            if (principal.value()) candidate->loan_history.push_back({command.command_id,command.time,id,
+                LoanEntryKind::PrincipalRepaid,principal,Money(0)});
+            if (!loan.principal.value() && !loan.accrued_interest.value()) {
+                changeLoanState(loan,LoanState::Repaid);
+            } else if (command.time.day >= loan.due_day + static_cast<std::uint64_t>(loan.grace_days)) {
+                candidate->loan_history.push_back({command.command_id,command.time,id,LoanEntryKind::WrittenOff,
+                    loan.principal,loan.accrued_interest});
+                loan.principal_written_off = loan.principal_written_off.add(loan.principal);
+                loan.interest_written_off = loan.interest_written_off.add(loan.accrued_interest);
+                loan.principal = Money(0); loan.accrued_interest = Money(0);
+                changeLoanState(loan,LoanState::WrittenOff);
+            }
         }
         probe(SettlementStage::AfterInput);
     } else if constexpr (std::is_same_v<Command, ToolCommand>) {
@@ -644,6 +723,12 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
                 candidate->balance(payment.account_id).add(payment.amount));
             probe(SettlementStage::AfterCredit);
         }
+    }
+    for (const auto& row : candidate->loans) {
+        const auto& loan = row.second;
+        if (!(loan.original_principal == loan.principal.add(loan.principal_repaid).add(loan.principal_written_off)) ||
+            !(loan.total_interest_accrued == loan.accrued_interest.add(loan.interest_repaid).add(loan.interest_written_off)))
+            throw std::logic_error("loan principal/interest conservation failed");
     }
     if (!(candidate->total() == candidate->initial_total)) {
         throw std::logic_error("settlement violates cash conservation");

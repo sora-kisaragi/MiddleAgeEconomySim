@@ -3,7 +3,7 @@
 
 namespace economy {
 
-enum class LoanState { Active, Due };
+enum class LoanState { Active, Due, Overdue, Repaid, WrittenOff };
 struct LoanRecord {
     LoanId id;
     ActorId lender;
@@ -16,6 +16,12 @@ struct LoanRecord {
     std::uint64_t due_day;
     std::uint64_t last_accrual_day;
     LoanState state = LoanState::Active;
+    std::int64_t grace_days = 7;
+    Money total_interest_accrued{0};
+    Money principal_repaid{0};
+    Money interest_repaid{0};
+    Money principal_written_off{0};
+    Money interest_written_off{0};
 };
 
 // Exact floor(P*r*k/300000), without floating point or overflowing P*r.
