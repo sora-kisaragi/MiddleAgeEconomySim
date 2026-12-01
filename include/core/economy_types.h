@@ -41,6 +41,7 @@ struct IntentTag {};
 struct OrderTag {};
 struct CommandTag {};
 struct EventTag {};
+struct QuoteTag {};
 
 using ActorId = Id<ActorTag>;
 using AccountId = Id<AccountTag>;
@@ -52,6 +53,7 @@ using IntentId = Id<IntentTag>;
 using OrderId = Id<OrderTag>;
 using CommandId = Id<CommandTag>;
 using EventId = Id<EventTag>;
+using QuoteId = Id<QuoteTag>;
 
 // Sort stable configuration keys before assigning IDs; input traversal order is irrelevant.
 template <typename Tag>

@@ -101,7 +101,7 @@ build_dir=build
 Business.stockとPerson.inventoryは初期設定専用であり、接続後の残高は
 Business.goodsStock/RuntimeGoods.balanceで照会します。生産・加工・移転・消費・廃棄は
 共通コマンドを使います。市場出品はlistOwner、売買は登録済み両主体のtransactです。
-匿名Market.sell/buy、Business.sell、Agent.directTradeは拒否のみを返します。
+匿名Market.sell/buyとBusiness.sellは拒否のみを返します。Agent.directTradeは下記#47の公開済みQuoteへ接続します。
 旧成功テストの補助はtests/owned_market_fixture.h、実日次試験はowned_day_fixture.hで
 登録主体と実台帳を作ります。製品の境界検証はテスト補助を通さず製品APIを直接呼び、
 資金・双方の在庫・履歴の不変を確認してください。
@@ -122,7 +122,7 @@ RuntimeGoods.transferManyを使います。addMoney、相手不在payWorkers/upd
 
 道具商品はGoodsSetup.tool_productsへ初期耐久を登録し、期首保有はToolRecordで渡します。
 同じ商品のbalancesは使えません。通常商品と同じgoodsBalance/RuntimeGoods.balanceで
-未廃棄ID件数を照会できます。商品生産・加工出力・PaidGoods売買は個別IDへ接続済みです。
+未廃棄ID件数を照会できます。商品生産・加工出力・TradeCommand売買は個別IDへ接続済みです。
 装備/保管/摩耗はToolCommandまたはRuntimeGoods.operateToolを使い、ToolIdとownerを指定します。
 使用済み/装備中の品を売る、汎用商品消費で道具を消す、独立数量を設定する操作は拒否されます。
 道具台帳/履歴の読出しはコピーです。試験例はtool_lifecycle_test.cppを参照してください。
@@ -149,3 +149,20 @@ RuntimeGoods.beginDayが利息を日初計上します。利息計上は回収�
 activeLoans()は未完済/未免責だけを返し、過去契約はRuntimeGoods.loans()/loanHistory()で参照します。
 LoanEntryのStateChangedは前後状態、WrittenOffは元利別免責額を保持します。
 例外/再送時の原子性、期日31/延滞32/最終回収38、猶予0、元利の保存式はloan_repayment_test.cppを参照してください。
+
+
+## 売買APIの移行（#47）
+
+売手はQuoteを公開し、買手はQuoteId・数量・支出上限・部分約定可否でTradeCommandを実行します。
+Market.publishQuoteで店舗別提示価格、transactOrderでBusiness購入と部分約定を指定できます。
+従来のPerson向けtransactも同じ決済へ入り、全量成立時だけtrueです。部分成立を扱う呼出元は
+型付き結果のstatus/filled_quantity/amountを確認してください。
+
+家計販売は登録店舗を持つBusinessだけです。既存fixture/CLIの直売店も店舗を登録しました。
+生産主体のQuoteはWholesaleまたはProducerInputを使います。原材料の商人からの補充は
+ProducerInputへ含め、家計から生産者への直接購入は許可しません。
+
+参考価格はQuote/約定価格と別です。公開済み提示は日中に改変できません。
+Agent.directTradeは既存Quoteと単価上限だけを使い、独自の売手価格を作りません。
+旧PaidGoods付きCashTransferCommandは拒否します。新規経路の例はquoted_trade_test.cpp、
+旧APIからの移行例はpaid_goods_test.cpp/tool_lifecycle_test.cppを参照してください。

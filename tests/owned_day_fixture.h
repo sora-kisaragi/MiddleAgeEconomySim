@@ -25,7 +25,7 @@ inline bool runOwnedDay(std::vector<Person>& people, std::vector<Business>& busi
                 sums[b.product]+=static_cast<std::int64_t>(b.stock)+b.daily_production;
                 if(sums[b.product]>std::numeric_limits<int>::max()) return false;
                 names.push_back(b.product);
-                specs.emplace_back("business"+std::to_string(i),"business",economy::ActorKind::Business,"person0");
+                specs.emplace_back("business"+std::to_string(i),"business",economy::ActorKind::Business,"person0",true);
             }
             auto registry=std::make_shared<economy::ActorRegistry>(economy::ActorRegistry::fromSpecs(specs));
             std::sort(names.begin(),names.end()); names.erase(std::unique(names.begin(),names.end()),names.end());

@@ -9,7 +9,7 @@ class ToolLifecycleTest : public ::testing::Test {
 protected:
     ActorRegistry registry = ActorRegistry::fromSpecs({
         {"owner", "owner", ActorKind::Person}, {"buyer", "buyer", ActorKind::Person},
-        {"shop", "shop", ActorKind::Business,"owner"},
+        {"shop", "shop", ActorKind::Business,"owner",true},
         {"government", "government", ActorKind::Government},
         {"lender", "lender", ActorKind::Lender}});
     ActorId owner = registry.actorByKey("owner").id;
@@ -31,17 +31,17 @@ protected:
         return {CommandId(id),std::string(64,'a'),version,GameTime(1,6,id),actor,
             actor == shop ? owner : actor,tool,action,Quantity(wear)};
     }
-    CashTransferCommand purchase(std::uint64_t id, std::uint64_t version, std::int64_t cost = 10) const {
+    TradeCommand purchase(SettlementService& service, std::uint64_t id, std::uint64_t version, std::int64_t cost = 10) const {
+        const auto quote=service.publishQuote(shop,tool_product,Money(cost),1,1,TradeChannel::Retail,registry.storeFor(shop));
         return {CommandId(id),std::string(64,'a'),version,GameTime(1,6,id),buyer,buyer,
-            registry.accountFor(buyer).id,{{registry.accountFor(shop).id,Money(cost)}},
-            PaidGoods{shop,tool_product,Quantity(1)}};
+            quote.id,quote.price_version,Quantity(1),Money(cost),false};
     }
 };
 }
 
 TEST_F(ToolLifecycleTest, SaleEquipmentWearAndBreakPreserveIdentityAndDisposeExactlyOnce) {
     SettlementService s(registry,{{registry.accountFor(buyer).id,Money(100)}},{},setup());
-    const auto sale = purchase(1,0);
+    const auto sale = purchase(s,1,0);
     ASSERT_EQ(s.execute(sale).status,SettlementStatus::Succeeded);
     EXPECT_EQ(s.tool(ToolId(7)).owner,buyer);
     EXPECT_EQ(s.tool(ToolId(7)).remaining_durability,Quantity(3));
@@ -79,7 +79,7 @@ TEST_F(ToolLifecycleTest, UsedAndEquippedToolsCannotBeSoldAndFailuresLeaveCashOw
             ASSERT_EQ(s.execute(operation(3,2,ToolAction::Store,shop)).status,SettlementStatus::Succeeded);
         }
         const auto before = s.toolHistory().size();
-        auto c=purchase(4,s.stateVersion());
+        auto c=purchase(s,4,s.stateVersion());
         EXPECT_EQ(s.execute(c).reason,SettlementReason::UsedTool);
         EXPECT_EQ(s.execute(c).reason,SettlementReason::UsedTool);
         EXPECT_EQ(s.tool(ToolId(7)).owner,shop);
@@ -96,7 +96,7 @@ TEST_F(ToolLifecycleTest, ExceptionsNeverPublishCashToolsHistoriesOrCommandResul
         bool fail = true;
         SettlementService s(registry,{{registry.accountFor(buyer).id,Money(100)}},
             [&](SettlementStage point){if (fail && stage == point) throw std::bad_alloc();},setup());
-        auto c = purchase(1,0);
+        auto c = purchase(s,1,0);
         EXPECT_THROW(s.execute(c),std::bad_alloc);
         EXPECT_EQ(s.tool(ToolId(7)).owner,shop);
         EXPECT_EQ(s.toolBookValue(shop,tool_product),Money(11));
@@ -122,7 +122,7 @@ TEST_F(ToolLifecycleTest, ValidatesOwnershipTransitionsReferencesAndSharedComman
     EXPECT_EQ(s.execute(operation(7,1,ToolAction::Wear,shop)).reason,SettlementReason::InvalidRequest);
     equip.wear=Quantity(1);
     EXPECT_EQ(s.execute(equip).reason,SettlementReason::IdConflict);
-    EXPECT_EQ(s.execute(purchase(5,0)).reason,SettlementReason::IdConflict);
+    EXPECT_EQ(s.execute(purchase(s,5,0)).reason,SettlementReason::IdConflict);
     EXPECT_EQ(s.tool(ToolId(7)).remaining_durability,Quantity(3));
     EXPECT_EQ(s.toolHistory().size(),1U);
 }
@@ -199,7 +199,7 @@ TEST_F(ToolLifecycleTest, RuntimeAdapterUsesRealDailyProductionAndMarketWithDeri
 TEST_F(ToolLifecycleTest, CreationExhaustionAndInsufficientFundsNeverPublishPartialState) {
     auto config=setup(); config.tools[0].id=ToolId(std::numeric_limits<std::int64_t>::max());
     SettlementService s(registry,{{registry.accountFor(buyer).id,Money(5)}},{},config);
-    EXPECT_EQ(s.execute(purchase(1,0)).reason,SettlementReason::InsufficientFunds);
+    EXPECT_EQ(s.execute(purchase(s,1,0)).reason,SettlementReason::InsufficientFunds);
     GoodsProcessingCommand create{CommandId(2),std::string(64,'a'),0,GameTime(1,6,2),shop,owner,"tool",Quantity(1)};
     EXPECT_EQ(s.execute(create).reason,SettlementReason::AmountOverflow);
     EXPECT_EQ(s.availableLabor(shop),Quantity(2));
