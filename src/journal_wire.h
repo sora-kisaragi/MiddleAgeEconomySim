@@ -212,12 +212,12 @@ JOURNAL_SHAPE(GovernmentBudgetCommand, COMMAND_HEADER, v.daily_limit, v.requests
 JOURNAL_SHAPE(GovernmentSpendCommand, COMMAND_HEADER)
 JOURNAL_SHAPE(CapitalCommand, COMMAND_HEADER, v.business, v.amount, v.action)
 JOURNAL_SHAPE(BusinessFinanceCommand, COMMAND_HEADER, v.working_reserve)
-JOURNAL_SHAPE(PrimaryProductionCommand, COMMAND_HEADER, v.recipe, v.batches, v.labor, v.tools)
+JOURNAL_SHAPE(PlannedProductionCommand, COMMAND_HEADER, v.recipe, v.batches, v.labor, v.tools)
 #undef COMMAND_HEADER
 JOURNAL_SHAPE(SettlementResult, v.command_id, v.status, v.reason, v.version_before, v.version_after, v.amount,
               v.loan_id, v.filled_quantity, v.intent_id, v.order_id, v.intent_version)
 JOURNAL_SHAPE(Quote, v.id, v.seller, v.product, v.unit_price, v.day, v.price_version, v.channel, v.store)
-JOURNAL_SHAPE(PrimaryProductionRule, v.recipe, v.product, v.tool_product, v.daily_batches, v.units_per_batch,
+JOURNAL_SHAPE(DatedProductionRule, v.recipe, v.product, v.tool_product, v.daily_batches, v.units_per_batch,
               v.labor_per_manual_batch, v.labor_per_assisted_batch, v.wear_per_batch, v.initial_usable_day, v.acquisition_delay)
 JOURNAL_SHAPE(ProcessingRecipe, v.inputs, v.outputs, v.labor_per_batch)
 JOURNAL_SHAPE(ToolDefinition, v.durability)

@@ -5,7 +5,8 @@ namespace {
 
 bool executable(const DecisionRequest& request, const Action& action, const SettlementService& ledger) {
     if (std::holds_alternative<ProduceAction>(action)) {
-        return request.time().phase == 4 && ledger.hasPrimaryProduction(request.actorId());
+        return (request.time().phase == 4 && ledger.hasPrimaryProduction(request.actorId())) ||
+               (request.time().phase == 6 && ledger.hasProcessingProduction(request.actorId()));
     }
     if (std::holds_alternative<PlaceOrderAction>(action) ||
         std::holds_alternative<CapitalContributionAction>(action) ||
@@ -44,7 +45,7 @@ SettlementResult settle(const DecisionRequest& request, const Action& action,
                                            quote->quote.price_version);
     }
     if (const auto* produce = std::get_if<ProduceAction>(&action)) {
-        return ledger.execute(PrimaryProductionCommand{id, hash, expected, time, actor, controller,
+        return ledger.execute(PlannedProductionCommand{id, hash, expected, time, actor, controller,
             produce->recipe, produce->batches, produce->labor, produce->tools});
     }
     if (const auto* capital = std::get_if<CapitalContributionAction>(&action)) {

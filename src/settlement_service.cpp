@@ -40,7 +40,7 @@ bool sameRequest(const GoodsProcessingCommand& lhs, const GoodsProcessingCommand
         lhs.recipe_id == rhs.recipe_id && lhs.batches == rhs.batches;
 }
 
-bool sameRequest(const PrimaryProductionCommand& lhs, const PrimaryProductionCommand& rhs) {
+bool sameRequest(const PlannedProductionCommand& lhs, const PlannedProductionCommand& rhs) {
     return lhs.request_hash == rhs.request_hash && lhs.expected_state_version == rhs.expected_state_version &&
         lhs.time == rhs.time && lhs.actor_id == rhs.actor_id && lhs.controller_person_id == rhs.controller_person_id &&
         lhs.recipe == rhs.recipe && lhs.batches == rhs.batches && lhs.labor == rhs.labor && lhs.tools == rhs.tools;
@@ -160,7 +160,7 @@ struct ExecutionGuard {
 
 struct SettlementService::State {
     // Command alternatives are numbered in this order in journal format v1.
-    using Command = std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand, LaborDayCommand, EmploymentCommand, IncomePaymentCommand, GovernmentBudgetCommand, GovernmentSpendCommand, CapitalCommand, BusinessFinanceCommand, PrimaryProductionCommand>;
+    using Command = std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand, LaborDayCommand, EmploymentCommand, IncomePaymentCommand, GovernmentBudgetCommand, GovernmentSpendCommand, CapitalCommand, BusinessFinanceCommand, PlannedProductionCommand>;
     struct Record {
         Command command;
         SettlementResult result;
@@ -365,6 +365,9 @@ std::string SettlementService::openingJournalPayload(const std::string& scenario
     wire.put(journalRegistryMetadata());
     if (!goods_setup_.primary_production.empty()) {
         wire.fields(std::string("primary-production.v1"), goods_setup_.primary_production);
+    }
+    if (!goods_setup_.processing_production.empty()) {
+        wire.fields(std::string("processing-production.v1"), goods_setup_.processing_production);
     }
     return wire.bytes();
 }
@@ -844,22 +847,38 @@ SettlementService::SettlementService(const ActorRegistry& registry,
         if (!goods_setup_.products.count(definition.first) || definition.second.durability.value() == 0)
             throw std::invalid_argument("invalid tool definition");
     }
-    for (const auto& [actor, rule] : goods_setup_.primary_production) {
+    const auto validateProductionRule = [&](ActorId actor, const DatedProductionRule& rule) {
         const auto& business = registry_.actor(actor);
         const auto tool = goods_setup_.tool_products.find(rule.tool_product);
         constexpr auto max_day = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
         if (business.kind != ActorKind::Business || !business.active || rule.recipe.empty() ||
-            !goods_setup_.products.count(rule.product) || goods_setup_.tool_products.count(rule.product) ||
+            !goods_setup_.products.count(rule.product) ||
             tool == goods_setup_.tool_products.end() || !rule.daily_batches.value() || !rule.units_per_batch.value() ||
             !rule.labor_per_assisted_batch.value() || !rule.wear_per_batch.value() ||
             rule.labor_per_assisted_batch.value() > rule.labor_per_manual_batch.value() ||
             rule.wear_per_batch.value() > tool->second.durability.value() ||
             rule.initial_usable_day == 0 || rule.initial_usable_day > max_day ||
             rule.acquisition_delay == 0 || rule.acquisition_delay > max_day) {
-            throw std::invalid_argument("invalid primary production rule");
+            throw std::invalid_argument("invalid production rule");
         }
         rule.units_per_batch.multiply(rule.daily_batches.value());
         rule.labor_per_manual_batch.multiply(rule.daily_batches.value());
+    };
+    for (const auto& [actor, rule] : goods_setup_.primary_production) {
+        validateProductionRule(actor, rule);
+        if (goods_setup_.tool_products.count(rule.product) || hasProcessingProduction(actor)) {
+            throw std::invalid_argument("natural output cannot be a tool or share its actor with processing");
+        }
+    }
+    for (const auto& [actor, rule] : goods_setup_.processing_production) {
+        validateProductionRule(actor, rule);
+        const auto recipe = goods_setup_.recipes.find(rule.recipe);
+        if (recipe == goods_setup_.recipes.end() || recipe->second.inputs.empty() || recipe->second.outputs.size() != 1 ||
+            !recipe->second.outputs.count(rule.product) || !(recipe->second.outputs.at(rule.product) == rule.units_per_batch) ||
+            !(recipe->second.labor_per_batch == rule.labor_per_manual_batch)) {
+            throw std::invalid_argument("processing rule and frozen recipe differ");
+        }
+        for (const auto& [product, units] : recipe->second.inputs) units.multiply(rule.daily_batches.value());
     }
     for (const auto& balance : goods_setup_.balances) {
         if (goods_setup_.tool_products.count(balance.first.second))
@@ -1073,20 +1092,36 @@ std::vector<ToolRecord> SettlementService::productionTools(ActorId actor, Produc
 
 PrimaryProductionPlan SettlementService::planPrimaryProduction(ActorId actor, std::uint64_t day,
                                                                  Quantity desired) const {
-    const auto& rule = goods_setup_.primary_production.at(actor);
-    if (day == 0 || day != state_->labor_day) throw std::invalid_argument("primary production needs today's labor");
+    return planDatedProduction(actor, day, 4, desired, primaryProductionRule(actor));
+}
+
+DatedProductionPlan SettlementService::planProcessingProduction(ActorId actor, std::uint64_t day,
+                                                                  Quantity desired) const {
+    return planDatedProduction(actor, day, 6, desired, processingProductionRule(actor));
+}
+
+DatedProductionPlan SettlementService::planDatedProduction(ActorId actor, std::uint64_t day, unsigned phase,
+    Quantity desired, const DatedProductionRule& rule) const {
+    if (day == 0 || day != state_->labor_day) throw std::invalid_argument("production needs today's labor");
     PrimaryProductionPlan plan{rule.recipe, Quantity(0), Quantity(0), Quantity(0), {}};
     auto remaining_batches = rule.daily_batches;
     for (auto row = state_->goods_history.rbegin(); row != state_->goods_history.rend() && row->time.day == day; ++row) {
-        if (row->time.phase == 4 && row->actor_id == actor && row->product_id == rule.product &&
+        if (row->time.phase == phase && row->actor_id == actor && row->product_id == rule.product &&
             row->kind == GoodsEntryKind::Production) {
             remaining_batches = remaining_batches.subtract(Quantity(row->quantity.value() / rule.units_per_batch.value()));
         }
     }
     plan.remaining_natural_capacity = remaining_batches;
+    auto material_capacity = remaining_batches.value();
+    if (phase == 6) {
+        for (const auto& [product, units] : goods_setup_.recipes.at(rule.recipe).inputs) {
+            material_capacity = std::min(material_capacity, goodsBalance(actor, product).value() / units.value());
+        }
+    }
+    plan.remaining_material_capacity = Quantity(material_capacity);
     auto labor = availableLabor(actor).value();
     if (!labor || !desired.value()) return plan;
-    auto remaining = std::min(desired.value(), remaining_batches.value());
+    auto remaining = std::min(desired.value(), material_capacity);
     if (rule.labor_per_assisted_batch.value() < rule.labor_per_manual_batch.value()) {
         for (const auto& tool : productionTools(actor, rule.tool_product, day, rule.initial_usable_day,
                                                 rule.acquisition_delay)) {
@@ -1110,7 +1145,7 @@ PrimaryProductionPlan SettlementService::planPrimaryProduction(ActorId actor, st
     return plan;
 }
 
-SettlementResult SettlementService::execute(const PrimaryProductionCommand& command) {
+SettlementResult SettlementService::execute(const PlannedProductionCommand& command) {
     return executeCommand(command);
 }
 
@@ -1322,7 +1357,7 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
                     return SettlementReason::Unauthorized;
                 }
             } else if constexpr (std::is_same_v<Command, GoodsProcessingCommand> ||
-                                 std::is_same_v<Command, PrimaryProductionCommand>) {
+                                 std::is_same_v<Command, PlannedProductionCommand>) {
                 if (actor.kind != ActorKind::Business) return SettlementReason::Unauthorized;
             } else if constexpr (std::is_same_v<Command, LoanOriginationCommand> ||
                                  std::is_same_v<Command, LoanAccrualCommand>) {
@@ -1501,6 +1536,33 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             remaining=remaining.subtract(used);if(!remaining.value())break;
         }
         if(remaining.value())throw std::logic_error("labor aggregate disagrees with person slots");
+        return SettlementReason::None;
+    };
+    const auto convertGoods = [&](const std::map<ProductId, Quantity>& inputs, const std::map<ProductId, Quantity>& outputs) {
+        for (const auto& input : inputs) {
+            const auto before = goodsBalance(command.actor_id, input.first);
+            if (input.second.value() > before.value()) return SettlementReason::InsufficientGoods;
+            candidate->goods.insert_or_assign({command.actor_id, input.first}, before.subtract(input.second));
+            recordGoods(command.actor_id, input.first, GoodsEntryKind::Input, input.second);
+            probe(SettlementStage::AfterInput);
+        }
+        for (const auto& output : outputs) {
+            const auto key = std::make_pair(command.actor_id, output.first);
+            const auto it = candidate->goods.find(key);
+            const auto before = it == candidate->goods.end() ? Quantity(0) : it->second;
+            Quantity after(0);
+            try {
+                after = before.add(output.second);
+            } catch (const std::overflow_error&) {
+                return SettlementReason::AmountOverflow;
+            }
+            if (goods_setup_.tool_products.count(output.first)) {
+                const auto reason = createTools(command.actor_id, output.first, output.second);
+                if (reason != SettlementReason::None) return reason;
+            } else candidate->goods.insert_or_assign(key, after);
+            recordGoods(command.actor_id, output.first, GoodsEntryKind::Production, output.second);
+            probe(SettlementStage::AfterOutput);
+        }
         return SettlementReason::None;
     };
     if constexpr (std::is_same_v<Command, TradeCommand> || std::is_same_v<Command,PurchaseOrderCommand>) {
@@ -1932,12 +1994,17 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         default: return reject(SettlementReason::InvalidRequest);
         }
         probe(SettlementStage::AfterInput);
-    } else if constexpr (std::is_same_v<Command, PrimaryProductionCommand>) {
-        if (command.time.phase != 4 || !command.batches.value() || !hasPrimaryProduction(command.actor_id) ||
-            command.time.day != state_->labor_day) return reject(SettlementReason::InvalidRequest);
-        const auto plan = planPrimaryProduction(command.actor_id, command.time.day, command.batches);
+    } else if constexpr (std::is_same_v<Command, PlannedProductionCommand>) {
+        const bool primary = command.time.phase == 4 && hasPrimaryProduction(command.actor_id);
+        const bool processing = command.time.phase == 6 && hasProcessingProduction(command.actor_id);
+        if ((!primary && !processing) || !command.batches.value() || command.time.day != state_->labor_day) {
+            return reject(SettlementReason::InvalidRequest);
+        }
+        const auto& rule = primary ? primaryProductionRule(command.actor_id) : processingProductionRule(command.actor_id);
+        const auto plan = planDatedProduction(command.actor_id, command.time.day, command.time.phase, command.batches, rule);
         if (plan.recipe != command.recipe) return reject(SettlementReason::InvalidReference);
         if (command.batches.value() > plan.remaining_natural_capacity.value()) return reject(SettlementReason::ProductionLimit);
+        if (command.batches.value() > plan.remaining_material_capacity.value()) return reject(SettlementReason::InsufficientGoods);
         if (!(plan.batches == command.batches)) return reject(SettlementReason::InsufficientLabor);
         if (!(plan.labor == command.labor)) return reject(SettlementReason::InvalidRequest);
         std::vector<ToolId> tools;
@@ -1955,15 +2022,17 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             wearTool(tool, wear);
             probe(SettlementStage::AfterInput);
         }
-        const auto product = goods_setup_.primary_production.at(command.actor_id).product;
-        try {
-            const auto owned = goodsBalance(command.actor_id, product);
-            candidate->goods.insert_or_assign({command.actor_id, product}, owned.add(plan.output));
-        } catch (const std::overflow_error&) { return reject(SettlementReason::AmountOverflow); }
-        recordGoods(command.actor_id, product, GoodsEntryKind::Production, plan.output);
-        probe(SettlementStage::AfterOutput);
+        std::map<ProductId, Quantity> inputs;
+        if (processing) {
+            for (const auto& [product, quantity] : goods_setup_.recipes.at(rule.recipe).inputs) {
+                inputs.emplace(product, quantity.multiply(plan.batches.value()));
+            }
+        }
+        const auto goods_reason = convertGoods(inputs, {{rule.product, plan.output}});
+        if (goods_reason != SettlementReason::None) return reject(goods_reason);
     } else if constexpr (std::is_same_v<Command, GoodsFlowCommand>) {
-        if (command.kind == GoodsFlowKind::Production && hasPrimaryProduction(command.actor_id)) return reject(SettlementReason::InvalidRequest);
+        if (command.kind == GoodsFlowKind::Production &&
+            (hasPrimaryProduction(command.actor_id) || hasProcessingProduction(command.actor_id))) return reject(SettlementReason::InvalidRequest);
         if (command.quantity.value() == 0) return reject(SettlementReason::InvalidRequest);
         if (!goods_setup_.products.count(command.product_id)) {
             return reject(SettlementReason::InvalidReference);
@@ -2040,7 +2109,7 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             }
         }
     } else if constexpr (std::is_same_v<Command, GoodsProcessingCommand>) {
-        if (command.time.phase != 6 || command.batches.value() == 0) {
+        if (command.time.phase != 6 || command.batches.value() == 0 || hasProcessingProduction(command.actor_id)) {
             return reject(SettlementReason::InvalidRequest);
         }
         const auto recipe = goods_setup_.recipes.find(command.recipe_id);
@@ -2060,30 +2129,8 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         }
         const auto labor_reason=consumeLabor(command.actor_id,labor);
         if(labor_reason!=SettlementReason::None)return reject(labor_reason);
-        for (const auto& input : inputs) {
-            const auto before = goodsBalance(command.actor_id, input.first);
-            if (input.second.value() > before.value()) return reject(SettlementReason::InsufficientGoods);
-            candidate->goods.insert_or_assign({command.actor_id, input.first}, before.subtract(input.second));
-            recordGoods(command.actor_id, input.first, GoodsEntryKind::Input, input.second);
-            probe(SettlementStage::AfterInput);
-        }
-        for (const auto& output : outputs) {
-            const auto key = std::make_pair(command.actor_id, output.first);
-            const auto it = candidate->goods.find(key);
-            const auto before = it == candidate->goods.end() ? Quantity(0) : it->second;
-            Quantity after(0);
-            try {
-                after = before.add(output.second);
-            } catch (const std::overflow_error&) {
-                return reject(SettlementReason::AmountOverflow);
-            }
-            if (goods_setup_.tool_products.count(output.first)) {
-                const auto reason = createTools(command.actor_id, output.first, output.second);
-                if (reason != SettlementReason::None) return reject(reason);
-            } else candidate->goods.insert_or_assign(key, after);
-            recordGoods(command.actor_id, output.first, GoodsEntryKind::Production, output.second);
-            probe(SettlementStage::AfterOutput);
-        }
+        const auto goods_reason = convertGoods(inputs, outputs);
+        if (goods_reason != SettlementReason::None) return reject(goods_reason);
     } else {
         if (command.goods || command.payments.empty()) return reject(SettlementReason::InvalidRequest);
         for (const auto& payment : command.payments) {

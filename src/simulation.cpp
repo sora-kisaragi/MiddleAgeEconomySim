@@ -2,10 +2,12 @@
 #include "circulation/employment.h"
 #include "circulation/input_procurement.h"
 #include "circulation/primary_production.h"
+#include "circulation/processing.h"
 #include <algorithm>
 #include <iostream>
 #include <numeric>
 #include <set>
+#include <string_view>
 #include <limits>
 
 bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses, Market& market,
@@ -26,6 +28,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     auto* employment = circulation.employment;
     auto* primary = circulation.primary;
     auto* procurement = circulation.procurement;
+    auto* processing = circulation.processing;
     std::cout << "=== 1日の経済活動をシミュレート ===\n";
     
     // 安全性チェック
@@ -61,21 +64,11 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
                 throw std::invalid_argument("NPC satisfaction must be between 0 and 100");
             }
         }
-        // Validate every business and aggregate listing before changing any state.
-        std::map<std::string, int> offered_stock;
         for (const auto& business : businesses) {
-            if (business.product.empty() || business.price <= 0 ||
-                business.price > std::numeric_limits<int>::max() ||
-                business.daily_production < 0 || (business.working_capital_reserve && *business.working_capital_reserve<0) || business.goodsStock() < 0 ||
-                business.goodsStock() > std::numeric_limits<int>::max() - business.daily_production) {
-                throw std::invalid_argument("Invalid business product, price, stock or production");
+            if (business.product.empty() || business.price <= 0 || business.price > std::numeric_limits<int>::max() ||
+                (business.working_capital_reserve && *business.working_capital_reserve < 0) || business.goodsStock() < 0) {
+                throw std::invalid_argument("invalid business product, price, stock or reserve");
             }
-            const int quantity = business.goodsStock() + business.daily_production;
-            auto& total = offered_stock[business.product];
-            if (total > std::numeric_limits<int>::max() - quantity) {
-                throw std::overflow_error("Combined product inventory exceeds market range");
-            }
-            total += quantity;
         }
 
         const auto runtime=people.front().runtime_goods;
@@ -91,6 +84,17 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         }
         std::set<economy::ActorId> participating_businesses;
         for (const auto index : business_order) participating_businesses.insert(*businesses[index].id);
+        std::optional<std::pair<std::string_view, std::string_view>> authority;
+        const auto validateAuthority = [&](const std::string& run, const std::string& config) {
+            const auto identity = std::make_pair(std::string_view(run), std::string_view(config));
+            if (authority && *authority != identity) throw std::invalid_argument("circulation stages must share a run and configuration");
+            authority = identity;
+        };
+        if (employment) validateAuthority(employment->plan.run_id, employment->plan.config_hash);
+        if (primary) validateAuthority(primary->run_id, primary->config_hash);
+        if (procurement) validateAuthority(procurement->run_id, procurement->config_hash);
+        if (processing) validateAuthority(processing->run_id, processing->config_hash);
+        std::map<economy::ActorId, economy::Quantity> configured_output;
         if (employment) {
             if (employment->finished) throw std::invalid_argument("employment plan has already been used");
             for (const auto& [employer, target] : employment->plan.businesses) {
@@ -105,17 +109,13 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
                 !economy::validHash(primary->config_hash)) {
                 throw std::invalid_argument("invalid primary production day or authority");
             }
-            if (employment && (employment->plan.run_id != primary->run_id ||
-                               employment->plan.config_hash != primary->config_hash)) {
-                throw std::invalid_argument("circulation stages must share a run and configuration");
-            }
             for (const auto& [actor, plan] : primary->plans) {
                 const auto business = std::find_if(businesses.begin(), businesses.end(),
                     [&](const Business& b) { return b.id == actor; });
                 if (actor != plan.business || business == businesses.end() || !runtime->hasPrimaryProduction(actor)) {
                     throw std::invalid_argument("primary production plan is outside the active business fleet");
                 }
-                runtime->validatePrimaryPlan(plan, day, business->product);
+                configured_output.emplace(actor, runtime->validatePrimaryPlan(plan, day, business->product));
             }
         } else {
             for (const auto& business : businesses) {
@@ -125,6 +125,47 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
             }
         }
         if (procurement) runtime->validateProcurementCycle(*procurement, day, participating_businesses);
+        if (processing) {
+            if (processing->day != day || !processing->produced.empty() || !economy::validDecisionId(processing->run_id) ||
+                !economy::validHash(processing->config_hash)) {
+                throw std::invalid_argument("invalid processing day or authority");
+            }
+            for (const auto& [actor, plan] : processing->plans) {
+                const auto business = std::find_if(businesses.begin(), businesses.end(),
+                    [&](const Business& b) { return b.id == actor; });
+                if (actor != plan.business || business == businesses.end() || !runtime->hasProcessingProduction(actor)) {
+                    throw std::invalid_argument("processing plan is outside the active business fleet");
+                }
+                configured_output.emplace(actor, runtime->validateProcessingPlan(plan, day, business->product));
+                if (procurement) {
+                    const auto input = procurement->plans.find(actor);
+                    if (input != procurement->plans.end() && (input->second.operation.version != plan.version ||
+                            !(input->second.operation.planned_batches == plan.planned_batches))) {
+                        throw std::invalid_argument("procurement and processing plans must match");
+                    }
+                }
+            }
+        } else {
+            for (const auto& business : businesses) {
+                if (runtime->hasProcessingProduction(*business.id)) {
+                    throw std::invalid_argument("configured processing business requires a daily processing stage");
+                }
+            }
+        }
+        constexpr auto max_listed = std::numeric_limits<int>::max();
+        std::map<std::string, std::int64_t> aggregate;
+        for (const auto& business : businesses) {
+            const auto output = configured_output.find(*business.id);
+            const bool configured = runtime->hasPrimaryProduction(*business.id) || runtime->hasProcessingProduction(*business.id);
+            const auto projected = configured ? (output == configured_output.end() ? 0 : output->second.value()) :
+                business.daily_production;
+            const auto stock = business.goodsStock();
+            auto& total = aggregate[business.product];
+            if (projected < 0 || stock > max_listed - total || projected > max_listed - total - stock) {
+                throw std::overflow_error("combined product stock or configured production exceeds market range");
+            }
+            total += stock + projected;
+        }
         const auto enter=[&](DailyPhase phase) {
             if(timeline)timeline->enterPhase(day,static_cast<unsigned int>(phase));
         };
@@ -186,7 +227,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
                     production = outcome.output.value();
                     produced_primary.emplace(*business.id, outcome);
                 }
-            } else {
+            } else if (!runtime->hasProcessingProduction(*business.id)) {
                 production = runtime->availableLabor(*business.id) > 0 ? business.daily_production : 0;
                 business.produceGoods(static_cast<int>(production), 4);
             }
@@ -221,6 +262,12 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         // 6. Processing. Recipes are executed by configured scenario rules;
         // the sample scenarios have no processing recipe yet.
         enter(DailyPhase::Processing);
+        std::map<economy::ActorId, economy::DatedProductionPlan> produced_processing;
+        if (processing) {
+            for (const auto& [actor, plan] : processing->plans) {
+                produced_processing.emplace(actor, runtime->producePlannedProcessing(plan, processing->run_id, processing->config_hash));
+            }
+        }
 
         // 7. Merchant restock: rebuild listings from authoritative inventory.
         enter(DailyPhase::MerchantRestock);
@@ -327,6 +374,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     if (employment) employment->finished = runtime->summarizeEmployment(employment->plan, capacities, postings);
     if (primary) primary->produced = std::move(produced_primary);
     if (procurement) procurement->results = std::move(acquired);
+    if (processing) processing->produced = std::move(produced_processing);
     return true;
     } catch (const economy::JournalOutcomeUnknown&) {
         throw;
