@@ -98,6 +98,27 @@ TEST(SettlementJournalTest, MapDeltaKeepsVersionOneValueAndRemovalOrdering) {
     EXPECT_NO_THROW(encoded.end());
 }
 
+TEST(SettlementJournalTest, RecordPagesPreserveReadHistoryAndWireDeltas) {
+    SettlementRecordPages<OrderId, int> published;
+    const OrderId first(1), second_page(129), added(130);
+    published.emplace(first, 5);
+    published.emplace(second_page, 6);
+    auto candidate = published;
+    candidate.edit(first) = 9;
+    candidate.emplace(added, 8);
+    EXPECT_EQ(published.at(first), 5);
+    EXPECT_EQ(published.at(second_page), 6);
+    EXPECT_EQ(published.find(added), nullptr);
+    EXPECT_EQ(candidate.at(first), 9);
+
+    journal_wire::Writer old_format, paged;
+    const std::map<OrderId, int> before{{first, 5}, {second_page, 6}};
+    const std::map<OrderId, int> after{{first, 9}, {second_page, 6}, {added, 8}};
+    journal_wire::mapDelta(old_format, before, after);
+    journal_wire::mapDelta(paged, published, candidate);
+    EXPECT_EQ(paged.bytes(), old_format.bytes());
+}
+
 TEST(SettlementJournalTest, FailureAtEveryPublicationBoundaryReplaysOnlyCompleteRecords) {
     for (auto stage : {JournalStage::BeforeWrite, JournalStage::AfterFrameHeader, JournalStage::BeforeSync,
                        JournalStage::AfterSync, JournalStage::BeforeStatePublish, JournalStage::AfterStatePublish}) {

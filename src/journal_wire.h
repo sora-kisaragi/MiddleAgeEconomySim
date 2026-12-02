@@ -7,6 +7,8 @@
 #include <tuple>
 #include <type_traits>
 
+#include "settlement_record_pages.h"
+
 namespace economy::journal_wire {
 
 template<class T, class = void>
@@ -338,6 +340,21 @@ void mapDelta(Writer& w, const std::map<K, V>& before, const std::map<K, V>& aft
     }
     for (; previous != before.end(); ++previous) {
         changed.emplace_back(previous->first, std::nullopt);
+    }
+    w.put(changed);
+}
+
+template<class K, class V>
+void mapDelta(Writer& w, const SettlementRecordPages<K, V>& before,
+              const SettlementRecordPages<K, V>& after) {
+    std::vector<std::pair<K, std::optional<V>>> changed;
+    for (const auto& [ordinal, page] : after.pages()) {
+        const auto previous = before.pages().find(ordinal);
+        if (previous != before.pages().end() && previous->second == page) continue;
+        for (const auto& [key, value] : *page) {
+            const auto* old = before.find(key);
+            if (!old || !sameWireValue(*old, value)) changed.emplace_back(key, value);
+        }
     }
     w.put(changed);
 }
