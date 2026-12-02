@@ -3,7 +3,9 @@
 namespace economy {
 namespace {
 
-bool executable(const DecisionRequest& request, const Action& action, const SettlementService& ledger) {
+bool executable(const DecisionRequest& request, const Action& action, const SettlementService& ledger,
+                bool settle_employment) {
+    if (std::holds_alternative<AcceptJobAction>(action)) return settle_employment;
     if (std::holds_alternative<ProduceAction>(action)) {
         return (request.time().phase == 4 && ledger.hasPrimaryProduction(request.actorId())) ||
                (request.time().phase == 6 && ledger.hasProcessingProduction(request.actorId()));
@@ -26,7 +28,7 @@ ReceiptStatus statusFor(SettlementStatus status) {
     throw std::logic_error("unknown settlement result status");
 }
 
-SettlementResult settle(const DecisionRequest& request, const Action& action,
+SettlementResult settle(const DecisionRequest& request, const Action& action, const ActorRegistry& registry,
                         SettlementService& ledger, CommandId id) {
     const auto& observation = request.details()->observation;
     const auto time = request.time();
@@ -58,6 +60,14 @@ SettlementResult settle(const DecisionRequest& request, const Action& action,
         if (offer == observation.loan_offers.end()) throw std::logic_error("prepared loan lost its terms");
         return ledger.execute(LoanOriginationCommand{id, hash, expected, time, offer->lender, {},
                                                      actor, request_loan->principal, offer->bps, offer->grace_days});
+    }
+    if (const auto* accept = std::get_if<AcceptJobAction>(&action)) {
+        const auto job = std::find_if(observation.jobs.begin(), observation.jobs.end(),
+            [&](const ObservedJobOffer& row) { return row.id == accept->offer; });
+        if (job == observation.jobs.end()) throw std::logic_error("prepared employment lost its offer");
+        const auto& employer = registry.actor(job->employer);
+        return ledger.execute(EmploymentCommand{id, hash, expected, time, employer.id, employer.owner_person_id,
+            actor, accept->labor, job->gross_wage.multiply(accept->labor.value())});
     }
     if (const auto* intent = std::get_if<SetPurchaseIntentAction>(&action)) {
         const auto limit = observation.constraints.max_quantity;
@@ -112,20 +122,20 @@ void DecisionInvocation::validateAuthority(const ActorRegistry& registry, const 
 
 DecisionExecution DecisionInvocation::receive(const ActorRegistry& registry, SettlementService& settlement,
                                                const std::string& transport_run, const DecisionResponse& response,
-                                               const std::function<CommandId()>& allocate) {
+                                               const std::function<CommandId()>& allocate, bool settle_employment) {
     validateAuthority(registry, settlement, transport_run);
     auto choice = selectCandidate(request_, response, settlement.stateVersion());
     DecisionReceipt receipt{request_.decisionId(), choice.id, ReceiptStatus::Passed, {}, response.reason_code};
     receipt.state_version_before = request_.stateVersion();
     std::optional<SettlementResult> settled;
-    const bool commit = executable(request_, choice.action, settlement);
+    const bool commit = executable(request_, choice.action, settlement, settle_employment);
     if (commit && !allocate) throw std::invalid_argument("settlement needs a trusted command ID allocator");
     received_ = true;
     if (commit) {
         const auto id = allocate();
         receipt.command = id;
         try {
-            settled = settle(request_, choice.action, settlement, id);
+            settled = settle(request_, choice.action, registry, settlement, id);
         } catch (const JournalOutcomeUnknown& error) {
             receipt.status = ReceiptStatus::Unknown;
             throw DecisionOutcomeUnknown(std::move(receipt), error.what());

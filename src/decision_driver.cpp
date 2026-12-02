@@ -69,7 +69,7 @@ void DecisionDriver::beginDay(std::uint64_t day) {
 
 const std::vector<ActorId>& DecisionDriver::enterPhase(unsigned phase, std::vector<ActorId> actors) {
     if (stopped_ || !day_ || settlement_.openDay() != day_ || phase <= 1 || phase > 12 || phase == 10 ||
-        phase < phase_ || (phase == phase_ && phase != 3 && phase != 12)) {
+        phase < phase_ || (phase == phase_ && phase != 2 && phase != 3 && phase != 12)) {
         throw std::logic_error("invalid phase for actor decisions");
     }
     auto used = phase == 3 && phase == phase_ ? phase_actors_ : std::set<ActorId>{};
@@ -139,21 +139,44 @@ std::optional<DecisionExecution> DecisionDriver::invoke(ActorId actor, const std
             {options_.run_id, idFor(actor, slot, time), actor, time, slot, options_.versions, parameters,
              std::move(choices), previous, options_.max_candidates, options_.max_serialized_bytes});
         const auto response = policy.decide(request);
-        const auto candidate = selectCandidate(request, response, request.stateVersion());
+        selectCandidate(request, response, request.stateVersion());
         if (!current(settlement_, request.stateVersion(), request.details()->observation.objective)) continue;
 
-        DecisionTrace trace{DecisionTraceKind::Choice, time, actor, options_.run_id, request.decisionId(),
-                            request.inputHash(), candidate.id, decisionReasonName(response.reason_code), "SELECTED", {}};
-        record(trace);
-        auto result = DecisionInvocation(std::move(request), options_.run_id)
-            .receive(registry_, settlement_, options_.run_id, response, allocate_);
-        trace.kind = DecisionTraceKind::Result;
-        trace.command = result.receipt.command;
-        trace.outcome = receiptName(result.receipt.status);
-        record(std::move(trace));
-        return result;
+        return settleChoice(request, response);
     }
     return std::nullopt;
+} catch (...) {
+    stopped_ = true;
+    throw;
+}
+
+DecisionExecution DecisionDriver::settleChoice(const DecisionRequest& request, const DecisionResponse& response) {
+    DecisionInvocation invocation(request, options_.run_id);
+    invocation.validateAuthority(registry_, settlement_, options_.run_id);
+    const auto candidate = selectCandidate(request, response, settlement_.stateVersion());
+    DecisionTrace trace{DecisionTraceKind::Choice, request.time(), request.actorId(), options_.run_id,
+                        request.decisionId(), request.inputHash(), candidate.id,
+                        decisionReasonName(response.reason_code), "SELECTED", {}};
+    record(trace);
+    auto result = invocation.receive(registry_, settlement_, options_.run_id, response, allocate_, true);
+    trace.kind = DecisionTraceKind::Result;
+    trace.command = result.receipt.command;
+    trace.outcome = receiptName(result.receipt.status);
+    record(std::move(trace));
+    return result;
+}
+
+DecisionExecution DecisionDriver::submit(const DecisionRequest& request, const IDecisionPolicy& policy) try {
+    enterSlot(request.actorId(), request.decisionId());
+    const auto time = request.time();
+    if (time.day != day_ || time.phase != phase_ || time.sequence_in_day <= last_sequence_ ||
+        request.candidates().size() > options_.max_candidates ||
+        serializeDecisionRequest(request).size() > options_.max_serialized_bytes) {
+        throw std::invalid_argument("stage request does not match the decision driver");
+    }
+    last_sequence_ = time.sequence_in_day;
+    DecisionInvocation(request, options_.run_id).validateAuthority(registry_, settlement_, options_.run_id);
+    return settleChoice(request, policy.decide(request));
 } catch (...) {
     stopped_ = true;
     throw;

@@ -91,8 +91,7 @@ DatedProductionPlan RuntimeGoods::producePlanned(const economy::circulation::Bus
     const auto& choice = request.candidates().back();
     const auto response = DecisionResponse{"decision.v1", request.decisionId(), request.inputHash(),
         choice.id, available.batches.value() ? ReasonCode::ProductionTarget : ReasonCode::NoAction};
-    const auto applied = DecisionInvocation(request, run).receive(registry_, service_, run, response,
-        [&] { return CommandId(++command_); });
+    const auto applied = choose(request, response);
     if (applied.receipt.status != (available.batches.value() ? ReceiptStatus::Applied : ReceiptStatus::Passed)) {
         throw std::logic_error("production did not match its prepared result");
     }

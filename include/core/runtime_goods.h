@@ -1,6 +1,14 @@
 #pragma once
 #include "core/settlement_service.h"
 
+namespace economy {
+class DecisionDriver;
+class DecisionRequest;
+class IDecisionPolicy;
+struct DecisionExecution;
+struct DecisionResponse;
+}
+
 namespace economy::circulation {
 struct EmploymentPlan;
 struct OpenJobs;
@@ -37,12 +45,25 @@ public:
     void startJournal(std::shared_ptr<economy::SettlementJournal> journal, const std::string& scenario) {
         service_.startJournal(std::move(journal), scenario);
     }
+    void enableDecisions(const std::string& run_id, const std::string& config_hash);
+    void beginDecisionDay(std::uint64_t day);
+    bool drivesDecisions() const noexcept { return static_cast<bool>(decision_driver_); }
+    std::vector<economy::ActorId> decisionOrder(unsigned phase, std::vector<economy::ActorId> actors);
+    economy::DecisionExecution choose(const economy::DecisionRequest& request, const economy::IDecisionPolicy& policy);
+    economy::DecisionExecution choose(const economy::DecisionRequest& request, const economy::DecisionResponse& response);
+    economy::GameTime nextDecisionTime(unsigned phase) { return economy::GameTime(day_, phase, ++sequence_); }
+    const economy::SettlementService& ledger() const noexcept { return service_; }
+    void stageVillageClosing(economy::CommittedVillageData data) {
+        if (pending_village_ || data.effective_day != day_ + 1) throw std::invalid_argument("invalid next village day");
+        pending_village_.emplace(std::move(data));
+    }
     void beginDay(std::uint64_t day) { service_.beginDay(day); }
     void commitDay(std::uint64_t day, economy::CommittedDayData data = {}) {
         addClosingData(day, data);
         service_.commitDay(day, std::move(data));
         pending_life_.clear();
         pending_economy_.reset();
+        pending_village_.reset();
     }
     void journalDayStarted(std::uint64_t day) { service_.journalDayStarted(day); }
     void journalDayCommitted(std::uint64_t day, economy::CommittedDayData data) {
@@ -50,6 +71,7 @@ public:
         service_.journalDayCommitted(day, std::move(data));
         pending_life_.clear();
         pending_economy_.reset();
+        pending_village_.reset();
     }
 private:
     void addClosingData(std::uint64_t day, economy::CommittedDayData& data) const {
@@ -66,6 +88,10 @@ private:
         if (pending_economy_) {
             if (data.economy || day != day_) throw std::invalid_argument("invalid pending economic day");
             data.economy = pending_economy_;
+        }
+        if (pending_village_) {
+            if (data.village || day != day_) throw std::invalid_argument("invalid pending village closing");
+            data.village = pending_village_;
         }
     }
 public:
@@ -90,11 +116,11 @@ public:
             service_.stateVersion(),economy::GameTime(day_,phase,++sequence_),owner,owner,business,economy::Money(amount)
             }).status==economy::SettlementStatus::Succeeded;
     }
-    bool freezeBusinessFinance(economy::ActorId business,std::int64_t reserve) {
+    bool freezeBusinessFinance(economy::ActorId business,std::int64_t reserve,unsigned phase=1) {
         if(reserve<0)return false;
         const auto& record=registry_.actor(business);
         return service_.execute(economy::BusinessFinanceCommand{economy::CommandId(++command_),std::string(64,'a'),
-            service_.stateVersion(),economy::GameTime(day_,1,++sequence_),business,record.owner_person_id,economy::Money(reserve)
+            service_.stateVersion(),economy::GameTime(day_,phase,++sequence_),business,record.owner_person_id,economy::Money(reserve)
             }).status==economy::SettlementStatus::Succeeded;
     }
     std::int64_t totalCash() const { return service_.totalCash().value(); }
@@ -430,8 +456,10 @@ public:
     bool audit() const { return service_.auditConservation(); }
     std::vector<economy::GoodsEntry> history() const { return service_.goodsHistory(); }
 private:
+    std::shared_ptr<economy::DecisionDriver> decision_driver_;
     std::map<economy::ActorId, economy::CommittedLifeData> pending_life_;
     std::optional<economy::CommittedEconomyData> pending_economy_;
+    std::optional<economy::CommittedVillageData> pending_village_;
     economy::Quantity validateProductionPlan(const economy::circulation::BusinessPlan& plan, std::uint64_t day,
         const std::string& product, const economy::DatedProductionRule& rule) const;
     economy::DatedProductionPlan producePlanned(const economy::circulation::BusinessPlan& plan,

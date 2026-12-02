@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/economy_types.h"
+#include "market/quote.h"
 
 #include <filesystem>
 #include <fstream>
@@ -82,12 +82,48 @@ struct DecisionTrace {
     std::optional<CommandId> command;
 };
 
+struct NextQuoteData {
+    ActorId seller;
+    ProductId product;
+    TradeChannel channel;
+    Money price;
+};
+
+struct NextProductionData {
+    std::string recipe;
+    std::uint64_t version;
+    Quantity target_batches;
+    Quantity planned_batches;
+    Money wages;
+    Money materials;
+    Money tools;
+    Money purchases;
+    Money reserve;
+};
+
+struct NextShopData {
+    ProductId product;
+    Quantity target_stock;
+    Quantity labor_slots;
+    Money wage_budget;
+    Money stock_budget;
+    Money reserve;
+};
+
+struct CommittedVillageData {
+    std::uint64_t effective_day;
+    std::vector<NextQuoteData> prices;
+    std::map<ActorId, NextProductionData> plans;
+    std::map<ActorId, NextShopData> shops{};
+};
+
 struct CommittedDayData {
     std::map<ProductId, Money> reference_prices;
     std::map<ActorId, Quantity> next_labor_capacity;
     std::map<ActorId, std::int64_t> satisfaction;
     std::map<ActorId, CommittedLifeData> life{};
     std::optional<CommittedEconomyData> economy = std::nullopt;
+    std::optional<CommittedVillageData> village = std::nullopt;
 };
 
 struct JournalRecovery {

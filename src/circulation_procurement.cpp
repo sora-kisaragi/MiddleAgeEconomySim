@@ -186,8 +186,7 @@ ProcurementResult RuntimeGoods::procureInputs(const ProcurementCycle& cycle, con
         const auto response = DecisionResponse{"decision.v1", request.decisionId(), request.inputHash(),
             request.candidates().back().id, ReasonCode::Restock};
         if (order) ++result.orders;
-        return DecisionInvocation(request, cycle.run_id).receive(registry_, service_, cycle.run_id, response,
-            [&] { return CommandId(++command_); });
+        return choose(request, response);
     };
     const auto base = [&](ProductId product, Quantity quantity, Money cap) {
         ObservationParameters params;

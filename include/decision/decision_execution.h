@@ -33,11 +33,13 @@ public:
 
     DecisionExecution receive(const ActorRegistry& registry, SettlementService& settlement,
                               const std::string& transport_run, const DecisionResponse& response,
-                              const std::function<CommandId()>& allocate);
+                              const std::function<CommandId()>& allocate,
+                              bool settle_employment = false);
     DecisionExecution invokeLocal(const IDecisionPolicy& policy, const ActorRegistry& registry,
                                   SettlementService& settlement, const std::function<CommandId()>& allocate);
 
 private:
+    friend class DecisionDriver;
     void validateAuthority(const ActorRegistry& registry, const SettlementService& settlement,
                            const std::string& transport_run) const;
 

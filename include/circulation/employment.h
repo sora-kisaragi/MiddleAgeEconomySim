@@ -24,6 +24,7 @@ struct EmploymentPlan {
     std::size_t search_limit;
     std::map<ActorId, EmploymentTarget> businesses;
     std::set<ActorId> looking_for_work;
+    std::map<ActorId, std::set<ActorId>> allowed_employers{};
 };
 
 struct OpenJobs {

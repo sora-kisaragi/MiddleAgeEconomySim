@@ -186,6 +186,19 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
             if(timeline)timeline->enterPhase(day,static_cast<unsigned int>(phase));
         };
 
+        runtime->beginDecisionDay(day);
+        const auto phaseBusinesses = [&](unsigned phase, const auto& plans) {
+            std::vector<economy::ActorId> actors;
+            for (const auto& [actor, ignored] : plans) actors.push_back(actor);
+            return runtime->decisionOrder(phase, std::move(actors));
+        };
+        const auto phasePeople = [&](unsigned phase, bool rotate_legacy) {
+            std::vector<economy::ActorId> actors;
+            for (const auto index : person_order) actors.push_back(*people[index].id);
+            if (runtime->drivesDecisions()) return runtime->decisionOrder(phase, std::move(actors));
+            if (rotate_legacy) std::rotate(actors.begin(), actors.begin() + (day - 1) % actors.size(), actors.end());
+            return actors;
+        };
         // 1. Day start: advance the shared clock, post daily interest, freeze
         // labor capacities, government plans and business reserves.
         enter(DailyPhase::DayStart);
@@ -208,10 +221,14 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         enter(DailyPhase::Funding);
         if(!government.spendBudget())throw std::runtime_error("government budget spending rejected");
         if (employment) runtime->completePublicWork();
-        for(const auto index:person_order) {
-            auto& person=people[index];
-            if(person.cash()<50 && loan_provider.provideLoan(&person,100,2))
-                std::cout << person.name << "が100コインの融資を受けました。\n";
+        if (circulation.funding) {
+            circulation.funding();
+        } else {
+            for(const auto index:person_order) {
+                auto& person=people[index];
+                if(person.cash()<50 && loan_provider.provideLoan(&person,100,2))
+                    std::cout << person.name << "が100コインの融資を受けました。\n";
+            }
         }
 
         // 3. Employment: wages and the matching labor slots commit together.
@@ -235,15 +252,23 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         // 4. Primary production.
         enter(DailyPhase::PrimaryProduction);
         std::map<economy::ActorId, economy::PrimaryProductionPlan> produced_primary;
+        if (primary && runtime->drivesDecisions()) {
+            for (const auto actor : phaseBusinesses(4, primary->plans)) {
+                produced_primary.emplace(actor, runtime->producePlannedPrimary(primary->plans.at(actor),
+                    primary->run_id, primary->config_hash));
+            }
+        }
         for (const auto index : business_order) {
             auto& business = businesses[index];
             std::int64_t production = 0;
             if (primary && runtime->hasPrimaryProduction(*business.id)) {
                 const auto plan = primary->plans.find(*business.id);
                 if (plan != primary->plans.end()) {
-                    const auto outcome = runtime->producePlannedPrimary(plan->second, primary->run_id, primary->config_hash);
-                    production = outcome.output.value();
-                    produced_primary.emplace(*business.id, outcome);
+                    if (!runtime->drivesDecisions()) {
+                        produced_primary.emplace(*business.id,
+                            runtime->producePlannedPrimary(plan->second, primary->run_id, primary->config_hash));
+                    }
+                    production = produced_primary.at(*business.id).output.value();
                 }
             } else if (!runtime->hasProcessingProduction(*business.id)) {
                 production = runtime->availableLabor(*business.id) > 0 ? business.daily_production : 0;
@@ -257,8 +282,8 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         enter(DailyPhase::RawMaterials);
         std::map<economy::ActorId, economy::circulation::ProcurementResult> acquired;
         if (procurement) {
-            for (const auto& [actor, plan] : procurement->plans) {
-                acquired.emplace(actor, runtime->procureInputs(*procurement, plan));
+            for (const auto actor : phaseBusinesses(5, procurement->plans)) {
+                acquired.emplace(actor, runtime->procureInputs(*procurement, procurement->plans.at(actor)));
             }
         } else {
             // 貿易ルートによる商品移動
@@ -282,8 +307,9 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         enter(DailyPhase::Processing);
         std::map<economy::ActorId, economy::DatedProductionPlan> produced_processing;
         if (processing) {
-            for (const auto& [actor, plan] : processing->plans) {
-                produced_processing.emplace(actor, runtime->producePlannedProcessing(plan, processing->run_id, processing->config_hash));
+            for (const auto actor : phaseBusinesses(6, processing->plans)) {
+                produced_processing.emplace(actor, runtime->producePlannedProcessing(processing->plans.at(actor),
+                    processing->run_id, processing->config_hash));
             }
         }
 
@@ -302,8 +328,8 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
 
     std::map<economy::ActorId, economy::circulation::MerchantRestockResult> restocked;
     if (restock) {
-        for (const auto& row : restock->merchants) {
-            restocked.emplace(row.first, runtime->restockMerchant(*restock, row.first, market));
+        for (const auto actor : phaseBusinesses(7, restock->merchants)) {
+            restocked.emplace(actor, runtime->restockMerchant(*restock, actor, market));
         }
     }
 
@@ -320,10 +346,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
                 if (input.previous.status == economy::OperatingStatus::Idle) idle_sellers->insert(actor);
             }
         }
-        auto rotated = person_order;
-        std::rotate(rotated.begin(), rotated.begin() + (day - 1) % rotated.size(), rotated.end());
-        for (const auto index : rotated) {
-            const auto actor = *people[index].id;
+        for (const auto actor : phasePeople(8, true)) {
             purchased_food.emplace(actor, runtime->buyHouseholdFood(*households, actor, idle_sellers));
         }
     } else {
@@ -357,8 +380,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     enter(DailyPhase::Meals);
     std::map<economy::ActorId, economy::circulation::CompletedLifeDay> meals;
     if (households) {
-        for (const auto index : person_order) {
-            const auto actor = *people[index].id;
+        for (const auto actor : phasePeople(9, false)) {
             meals.emplace(actor, runtime->eatHouseholdMeal(*households, actor));
         }
     } else {
@@ -390,11 +412,15 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
 
     // 11. Distributions use the post-repayment cash, profit and reserve limit.
     enter(DailyPhase::Distribution);
-    for(const auto index:business_order) {
-        auto& business=businesses[index];
-        const auto limit=runtime->distributionLimit(*business.id).value();
-        if(limit>0 && !business.distributeProfit(limit))
-            throw std::runtime_error("profit distribution rejected");
+    if (circulation.distribution) {
+        circulation.distribution();
+    } else {
+        for(const auto index:business_order) {
+            auto& business=businesses[index];
+            const auto limit=runtime->distributionLimit(*business.id).value();
+            if(limit>0 && !business.distributeProfit(limit))
+                throw std::runtime_error("profit distribution rejected");
+        }
     }
 
     // 12. Close unused labor and derive tomorrow's prices once.

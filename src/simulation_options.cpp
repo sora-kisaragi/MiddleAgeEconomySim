@@ -41,7 +41,8 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
                 if (value.empty()) throw std::invalid_argument("CSV path must not be empty");
                 options.csv_path = value;
             } else {
-                if (value != "demo" && value != "balanced" && value != "shortage" && value != "oversupply") {
+                if (value != "demo" && value != "balanced" && value != "shortage" && value != "oversupply" &&
+                    value != "village-fixture") {
                     throw std::invalid_argument("Unknown economic scenario");
                 }
                 options.scenario = value;

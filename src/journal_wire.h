@@ -253,6 +253,11 @@ JOURNAL_SHAPE(CommittedEconomyData, v.shortfalls, v.operations, v.below_half_str
               v.village_impaired, v.changed_impairment)
 JOURNAL_SHAPE(DecisionTrace, v.kind, v.time, v.actor, v.run_id, v.decision_id, v.input_hash,
               v.candidate_id, v.reason, v.outcome, v.command)
+JOURNAL_SHAPE(NextQuoteData, v.seller, v.product, v.channel, v.price)
+JOURNAL_SHAPE(NextProductionData, v.recipe, v.version, v.target_batches, v.planned_batches,
+              v.wages, v.materials, v.tools, v.purchases, v.reserve)
+JOURNAL_SHAPE(NextShopData, v.product, v.target_stock, v.labor_slots, v.wage_budget, v.stock_budget, v.reserve)
+JOURNAL_SHAPE(CommittedVillageData, v.effective_day, v.prices, v.plans, v.shops)
 JOURNAL_SHAPE(CommittedDayData, v.reference_prices, v.next_labor_capacity, v.satisfaction)
 JOURNAL_SHAPE(GoodsEntry, v.command_id, v.time, v.actor_id, v.product_id, v.kind, v.quantity)
 JOURNAL_SHAPE(ToolEntry, v.command_id, v.time, v.tool_id, v.kind, v.owner_before, v.owner_after,

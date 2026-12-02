@@ -1,7 +1,7 @@
 #include "circulation/households.h"
 #include "circulation/production_plan.h"
 #include "core/runtime_goods.h"
-#include "decision/decision_execution.h"
+#include "decision/decision_driver.h"
 
 namespace economy::circulation {
 
@@ -291,29 +291,9 @@ FoodPurchases RuntimeGoods::buyHouseholdFood(const HouseholdCycle& cycle, ActorI
     }
     bool discretionary_pass = false;
     std::optional<FoodIntentPreference> preference;
-    while (output.orders < cycle.max_orders_per_household) {
-        const auto time = GameTime(day_, 8, ++sequence_);
-        const auto packet = makeHouseholdFoodRequest(registry_, service_, foodDraft(cycle, person, time, params),
-                                                      config, preference);
-        const HouseholdFoodPolicy standard;
-        const auto& policy = cycle.policy ? *cycle.policy : static_cast<const IDecisionPolicy&>(standard);
-        const auto selected = DecisionInvocation(packet.decision, cycle.run_id).invokeLocal(policy,
-            registry_, service_, [&] { return CommandId(++command_); });
-        if (selected.receipt.status == ReceiptStatus::Passed) {
-            output.search_limit_reached = packet.decision.candidates().size() == 1 &&
-                std::get<PassAction>(selected.selected.action).reason == "search-limit";
-            discretionary_pass = packet.decision.candidates().size() > 1;
-            break;
-        }
-        if (std::holds_alternative<SetPurchaseIntentAction>(selected.selected.action)) {
-            if (selected.receipt.status != ReceiptStatus::Applied || !selected.receipt.intent) {
-                throw std::logic_error("household food intention was not registered");
-            }
-            output.intent = selected.receipt.intent;
-            params.existing_intent = selected.receipt.intent;
-            preference = FoodIntentPreference{*output.intent, packet.preference_spend_ceiling};
-            continue;
-        }
+    const HouseholdFoodPolicy standard;
+    const auto& policy = cycle.policy ? *cycle.policy : static_cast<const IDecisionPolicy&>(standard);
+    const auto consumeOrder = [&](const DecisionExecution& selected) {
         const auto& order = std::get<PlaceOrderAction>(selected.selected.action);
         ++output.orders;
         if (!selected.settlement) throw std::logic_error("household food order lacks a settlement");
@@ -340,6 +320,41 @@ FoodPurchases RuntimeGoods::buyHouseholdFood(const HouseholdCycle& cycle, ActorI
                 }
             }
         }
+    };
+    while (output.orders < cycle.max_orders_per_household) {
+        const auto time = GameTime(day_, 8, ++sequence_);
+        const auto packet = makeHouseholdFoodRequest(registry_, service_, foodDraft(cycle, person, time, params),
+                                                      config, preference);
+        const auto selected = choose(packet.decision, policy);
+        if (selected.receipt.status == ReceiptStatus::Passed) {
+            output.search_limit_reached = packet.decision.candidates().size() == 1 &&
+                std::get<PassAction>(selected.selected.action).reason == "search-limit";
+            discretionary_pass = packet.decision.candidates().size() > 1;
+            break;
+        }
+        if (std::holds_alternative<SetPurchaseIntentAction>(selected.selected.action)) {
+            if (selected.receipt.status != ReceiptStatus::Applied || !selected.receipt.intent) {
+                throw std::logic_error("household food intention was not registered");
+            }
+            output.intent = selected.receipt.intent;
+            params.existing_intent = selected.receipt.intent;
+            preference = FoodIntentPreference{*output.intent, packet.preference_spend_ceiling};
+            if (decision_driver_) {
+                const auto& personality = *registry_.actor(person).personality;
+                const auto result = decision_driver_->search(person, "food-orders", params, [&](const Observation& observation) {
+                    return householdFoodCandidates(observation, planHouseholdFood(observation, config, personality, preference));
+                }, policy, cycle.max_orders_per_household);
+                for (const auto& attempted : result.attempts) {
+                    if (std::holds_alternative<PlaceOrderAction>(attempted.selected.action)) consumeOrder(attempted);
+                }
+                if (result.stop == SearchStop::StaleState) throw std::logic_error("household search could not stabilize");
+                output.search_limit_reached = result.stop == SearchStop::SearchLimit;
+                discretionary_pass = result.stop == SearchStop::PolicyPass;
+                break;
+            }
+            continue;
+        }
+        consumeOrder(selected);
     }
     std::optional<PurchaseIntent> finalized;
     if (output.intent) {
@@ -404,9 +419,8 @@ CompletedLifeDay RuntimeGoods::eatHouseholdMeal(const HouseholdCycle& cycle, Act
     draft.candidates = {{"pass", PassAction{"nothing-to-eat"}}};
     if (!portions.empty()) draft.candidates.push_back({"eat", ConsumeAction{portions}});
     const auto request = makeDecisionRequest(registry_, service_, std::move(draft));
-    const auto selected = DecisionInvocation(request, cycle.run_id).receive(registry_, service_, cycle.run_id,
-        {"decision.v1", request.decisionId(), request.inputHash(), request.candidates().back().id,
-         portions.empty() ? ReasonCode::NoAction : ReasonCode::FoodPriority}, [&] { return CommandId(++command_); });
+    const auto selected = choose(request, DecisionResponse{"decision.v1", request.decisionId(), request.inputHash(),
+        request.candidates().back().id, portions.empty() ? ReasonCode::NoAction : ReasonCode::FoodPriority});
     if (selected.receipt.status != (portions.empty() ? ReceiptStatus::Passed : ReceiptStatus::Applied)) {
         throw std::logic_error("household meal was not fully settled");
     }

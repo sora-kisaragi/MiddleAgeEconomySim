@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <vector>
 #include "agent/person.h"
 #include "agent/government.h"
@@ -46,6 +47,8 @@ struct CirculationDayStages {
     economy::circulation::MerchantRestockCycle* restock = nullptr;
     economy::circulation::HouseholdCycle* households = nullptr;
     economy::circulation::EconomicCycle* economic = nullptr;
+    std::function<void()> funding{};
+    std::function<void()> distribution{};
 };
 
 // Configured circulation stages share the same daily entry point and ledger.

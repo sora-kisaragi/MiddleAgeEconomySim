@@ -34,6 +34,8 @@ public:
 
     std::optional<DecisionExecution> decide(ActorId actor, const std::string& slot, ObservationParameters parameters,
                                             const DecisionCandidates& candidates, const IDecisionPolicy& policy);
+    // Existing stage planners supply canonical requests from the same ledger and clock.
+    DecisionExecution submit(const DecisionRequest& request, const IDecisionPolicy& policy);
     PurchaseSearchResult search(ActorId actor, const std::string& slot, ObservationParameters parameters,
                                 const DecisionCandidates& candidates, const IDecisionPolicy& policy,
                                 std::optional<std::size_t> max_attempts = std::nullopt);
@@ -46,6 +48,7 @@ private:
         const ObservationParameters& parameters, const DecisionCandidates& candidates, const IDecisionPolicy& policy,
         const std::optional<DecisionReceipt>& previous, std::optional<GameTime> initial_time = std::nullopt,
         const std::function<bool()>& refresh_allowed = {});
+    DecisionExecution settleChoice(const DecisionRequest& request, const DecisionResponse& response);
     void record(DecisionTrace trace);
 
     const ActorRegistry& registry_;

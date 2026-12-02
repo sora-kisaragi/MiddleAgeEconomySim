@@ -17,6 +17,8 @@ struct MerchantDailyPlan {
     std::vector<MerchantProductFacts> products;
     Money tomorrow_reserve;
     Money repayment_reserve;
+    std::map<ProductId, Quantity> confirmed_target{};
+    std::optional<Money> confirmed_stock_budget{};
 };
 
 struct MerchantRestockResult {

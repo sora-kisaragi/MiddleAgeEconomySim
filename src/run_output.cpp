@@ -234,9 +234,14 @@ void RunOutput::writeCommitted(std::uint64_t day, const ActorRegistry& registry,
                    << ',' << profit << ',' << operating << ',' << row.principal.value() << ',' << row.interest.value()
                    << ',' << row.claim_principal.value() << ',' << row.claim_interest.value();
             if (actor.kind == ActorKind::Person) {
-                // The legacy sample uses a one-unit requirement (#69 connects formal life settings).
-                const auto fulfilled = std::min<std::int64_t>(1, row.consumed.value());
-                actors << ',' << row.consumed.value() << ",1," << fulfilled << ',' << 1 - fulfilled << ','
+                const auto actual = day_data.life.find(id);
+                const auto need = actual == day_data.life.end() ? 1 : actual->second.need.value();
+                const auto fulfilled = std::min(need, row.consumed.value());
+                if (actual != day_data.life.end() &&
+                    (!(actual->second.consumed == row.consumed) || actual->second.fulfilled.value() != fulfilled)) {
+                    throw std::logic_error("reported household food does not reconcile");
+                }
+                actors << ',' << row.consumed.value() << ',' << need << ',' << fulfilled << ',' << need - fulfilled << ','
                        << day_data.next_labor_capacity.at(id).value() << ',' << day_data.satisfaction.at(id);
             } else {
                 actors << ",,,,,,";
@@ -288,7 +293,94 @@ void RunOutput::writeCommitted(std::uint64_t day, const ActorRegistry& registry,
             else prices << "{\"amount\":" << decimal(row.value.value()) << ",\"units\":" << decimal(row.units.value()) << '}';
             prices << '}';
         }
-        prices << "]}\n";
+        prices << ']';
+        if (day_data.economy) {
+            const auto& economy = *day_data.economy;
+            constexpr const char* shortfall_names[] = {"CONSUMPTION_CHOICE", "CASH_SHORTAGE", "NO_SELLER",
+                "SEARCH_LIMIT", "POLICY_CHOICE", "IDLE_SELLER", "HANDLING_LIMIT", "STOCK_SHORTAGE"};
+            constexpr const char* operating_names[] = {"PLAN", "DEMAND", "CASH", "MATERIALS", "LABOR", "CAPACITY", "STOCK"};
+            prices << ",\"economy\":{\"below_half_streak\":" << decimal(economy.below_half_streak)
+                   << ",\"impaired\":" << (economy.village_impaired ? "true" : "false")
+                   << ",\"shortfalls\":[";
+            first = true;
+            for (const auto& [id, reasons] : economy.shortfalls) {
+                for (const auto& [reason, amount] : reasons) {
+                    if (!first) prices << ',';
+                    first = false;
+                    prices << "{\"actor_id\":" << decimal(id.value()) << ",\"reason\":"
+                           << jsonString(shortfall_names[static_cast<std::size_t>(reason)])
+                           << ",\"food\":" << decimal(amount.value()) << '}';
+                }
+            }
+            prices << "],\"operations\":[";
+            first = true;
+            for (const auto& [id, operation] : economy.operations) {
+                if (!first) prices << ',';
+                first = false;
+                prices << "{\"actor_id\":" << decimal(id.value()) << ",\"active\":"
+                       << (operation.active ? "true" : "false") << ",\"reason\":"
+                       << jsonString(operating_names[static_cast<std::size_t>(operation.reason)])
+                       << ",\"activity\":" << decimal(operation.activity.value())
+                       << ",\"below_target\":" << decimal(operation.below_target.value())
+                       << ",\"days_in_state\":" << decimal(operation.days_in_state)
+                       << ",\"transition\":" << (!operation.resumed ? "null" : *operation.resumed ? "\"RESUMED\"" : "\"WENT_IDLE\"") << '}';
+            }
+            prices << "]}";
+        }
+        if (day_data.village) {
+            prices << ",\"next_day\":{\"effective_day\":" << decimal(day_data.village->effective_day)
+                   << ",\"prices\":[";
+            first = true;
+            for (const auto& row : day_data.village->prices) {
+                if (!first) prices << ',';
+                first = false;
+                prices << "{\"seller\":" << decimal(row.seller.value()) << ",\"product_id\":" << decimal(row.product.value())
+                       << ",\"channel\":" << decimal(static_cast<unsigned>(row.channel))
+                       << ",\"price\":" << decimal(row.price.value()) << '}';
+            }
+            prices << "],\"plans\":[";
+            first = true;
+            for (const auto& [id, plan] : day_data.village->plans) {
+                if (!first) prices << ',';
+                first = false;
+                prices << "{\"actor_id\":" << decimal(id.value()) << ",\"recipe\":" << jsonString(plan.recipe)
+                       << ",\"version\":" << decimal(plan.version)
+                       << ",\"target_batches\":" << decimal(plan.target_batches.value())
+                       << ",\"planned_batches\":" << decimal(plan.planned_batches.value())
+                       << ",\"wages\":" << decimal(plan.wages.value()) << ",\"materials\":" << decimal(plan.materials.value())
+                       << ",\"tools\":" << decimal(plan.tools.value()) << ",\"purchases\":" << decimal(plan.purchases.value())
+                       << ",\"reserve\":" << decimal(plan.reserve.value()) << '}';
+            }
+            prices << "],\"shops\":[";
+            first = true;
+            for (const auto& [id, shop] : day_data.village->shops) {
+                if (!first) prices << ',';
+                first = false;
+                prices << "{\"actor_id\":" << decimal(id.value()) << ",\"product_id\":" << decimal(shop.product.value())
+                       << ",\"target_stock\":" << decimal(shop.target_stock.value())
+                       << ",\"labor_slots\":" << decimal(shop.labor_slots.value())
+                       << ",\"wages\":" << decimal(shop.wage_budget.value())
+                       << ",\"stock_budget\":" << decimal(shop.stock_budget.value())
+                       << ",\"reserve\":" << decimal(shop.reserve.value()) << '}';
+            }
+            prices << "]},\"decisions\":[";
+            first = true;
+            for (const auto& trace : goods.ledger().committedDecisionDay(day)) {
+                if (trace.kind == DecisionTraceKind::Choice) continue;
+                if (!first) prices << ',';
+                first = false;
+                prices << "{\"actor_id\":" << decimal(trace.actor.value()) << ",\"phase\":" << decimal(trace.time.phase)
+                       << ",\"sequence\":" << decimal(trace.time.sequence_in_day) << ",\"decision_id\":"
+                       << jsonString(trace.decision_id) << ",\"input_hash\":" << jsonString(trace.input_hash)
+                       << ",\"candidate\":" << jsonString(trace.candidate_id) << ",\"outcome\":" << jsonString(trace.outcome)
+                       << ",\"reason\":" << jsonString(trace.reason) << ",\"command_id\":";
+                if (trace.command) prices << decimal(trace.command->value());
+                else prices << "null";
+                prices << '}';
+            }
+            prices << ']';
+        }
+        prices << "}\n";
         const std::string day_folder = "day-" + std::to_string(day);
         const auto staging = directory_ / (day_folder + ".part");
         const auto destination = directory_ / day_folder;
