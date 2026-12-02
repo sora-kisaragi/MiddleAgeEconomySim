@@ -1,0 +1,114 @@
+{
+  "schema": "maes.village-baseline.v1",
+  "population": "100",
+  "opening_cash": {
+    "person": "350",
+    "business": "5000",
+    "government": "50000",
+    "lender": "5000"
+  },
+  "life": {
+    "need": "2",
+    "labor_base": "8",
+    "labor_min": "4",
+    "opening_food": "2",
+    "wheat_value": "1",
+    "bread_value": "2"
+  },
+  "tools": {
+    "durability": "20",
+    "wear": "1",
+    "ready_day": "1",
+    "acquisition_delay": "1",
+    "units_per_producer": "1",
+    "opening_book": "15"
+  },
+  "fiscal": {
+    "income_tax_bps": "7000",
+    "daily_budget": "780",
+    "daily_support_per_person": "7",
+    "daily_support_topup_count": "68",
+    "first_support_recipient": "1"
+  },
+  "loan": {
+    "term_basis_points": "500",
+    "grace_days": "7",
+    "maximum_principal": "100"
+  },
+  "market": {
+    "merchant_units_per_labor": "4",
+    "minimum_retail_price": "11",
+    "maximum_retail_price": "16",
+    "merchant_margin_min_bps": "500",
+    "merchant_margin_max_bps": "1400",
+    "inventory_days_min": "1",
+    "inventory_days_max": "2",
+    "price_change_min_bps": "400",
+    "price_change_max_bps": "2200",
+    "per_actor_order_limit": "64",
+    "meal_search_limit": "64",
+    "employment_search_limit": "128"
+  },
+  "roles": [
+    {
+      "role": "farm",
+      "businesses": "4",
+      "initial_workers": "40",
+      "batches": "13",
+      "max_slots": "32",
+      "wage": "3",
+      "stock_days": "1",
+      "forecast": "26",
+      "quote": "4",
+      "replace_tools": true
+    },
+    {
+      "role": "forest",
+      "businesses": "2",
+      "initial_workers": "16",
+      "batches": "18",
+      "max_slots": "40",
+      "wage": "2",
+      "stock_days": "1",
+      "forecast": "36",
+      "quote": "3",
+      "replace_tools": true
+    },
+    {
+      "role": "bakery",
+      "businesses": "2",
+      "initial_workers": "20",
+      "batches": "26",
+      "max_slots": "56",
+      "wage": "3",
+      "stock_days": "1",
+      "forecast": "52",
+      "quote": "9",
+      "replace_tools": true
+    },
+    {
+      "role": "tools",
+      "businesses": "2",
+      "initial_workers": "8",
+      "batches": "5",
+      "max_slots": "12",
+      "wage": "3",
+      "stock_days": "1",
+      "forecast": "5",
+      "quote": "15",
+      "replace_tools": true
+    },
+    {
+      "role": "shop",
+      "businesses": "2",
+      "initial_workers": "16",
+      "batches": "1",
+      "max_slots": "28",
+      "wage": "3",
+      "stock_days": "1",
+      "forecast": "50",
+      "quote": "11",
+      "replace_tools": false
+    }
+  ]
+}

@@ -11,5 +11,13 @@
   "physical_storage_and_power_profile": null,
   "build_type": "Release",
   "official_timing_executed": false,
-  "limits_recorded_in": "plan-draft.json"
+  "limits_recorded_in": "plan.json",
+  "formal_artifact": {
+    "git_revision": "642179102440cce7bc92cc82355875de763ecefd",
+    "sha256": "616330d5bcc4f2a969a3cf1f2324ce8bfd67f5b35c3561c9b37f86806e9e2427"
+  },
+  "calibration_release_100_days": {
+    "elapsed_seconds": 1392.2911103359984,
+    "peak_rss_kib": 493104
+  }
 }
