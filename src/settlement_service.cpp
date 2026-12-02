@@ -1049,6 +1049,28 @@ std::vector<LaborSlot> SettlementService::laborSlots() const {
 }
 std::vector<LaborEntry> SettlementService::laborHistory() const {return state_->labor_history;}
 
+std::vector<ToolRecord> SettlementService::productionTools(ActorId actor, ProductId product, std::uint64_t day,
+    std::uint64_t initial_usable_day, std::uint64_t acquisition_delay) const {
+    registry_.actor(actor);
+    if (!initial_usable_day || !acquisition_delay || !goods_setup_.tool_products.count(product) ||
+        day != state_->labor_day || !day) throw std::invalid_argument("invalid dated production tool query");
+    if (day < initial_usable_day) return {};
+    std::set<ToolId> too_recent;
+    for (auto row = state_->tool_history.rbegin(); row != state_->tool_history.rend(); ++row) {
+        if (row->time.day <= day && day - row->time.day >= acquisition_delay) break;
+        if ((row->kind == ToolEntryKind::Created || row->kind == ToolEntryKind::Transferred) && row->owner_after == actor) {
+            too_recent.insert(row->tool_id);
+        }
+    }
+    std::vector<ToolRecord> available;
+    for (const auto& [id, tool] : state_->tools) {
+        if (tool.owner == actor && tool.product == product && tool.state != ToolState::Disposed && !too_recent.count(id)) {
+            available.push_back(tool);
+        }
+    }
+    return available;
+}
+
 PrimaryProductionPlan SettlementService::planPrimaryProduction(ActorId actor, std::uint64_t day,
                                                                  Quantity desired) const {
     const auto& rule = goods_setup_.primary_production.at(actor);
@@ -1065,18 +1087,11 @@ PrimaryProductionPlan SettlementService::planPrimaryProduction(ActorId actor, st
     auto labor = availableLabor(actor).value();
     if (!labor || !desired.value()) return plan;
     auto remaining = std::min(desired.value(), remaining_batches.value());
-    std::set<ToolId> too_recent;
-    if (day >= rule.initial_usable_day && rule.labor_per_assisted_batch.value() < rule.labor_per_manual_batch.value()) {
-        for (auto row = state_->tool_history.rbegin(); row != state_->tool_history.rend(); ++row) {
-            if (row->time.day <= day && day - row->time.day >= rule.acquisition_delay) break;
-            if ((row->kind == ToolEntryKind::Created || row->kind == ToolEntryKind::Transferred) && row->owner_after == actor) {
-                too_recent.insert(row->tool_id);
-            }
-        }
-        for (const auto& [id, tool] : state_->tools) {
+    if (rule.labor_per_assisted_batch.value() < rule.labor_per_manual_batch.value()) {
+        for (const auto& tool : productionTools(actor, rule.tool_product, day, rule.initial_usable_day,
+                                                rule.acquisition_delay)) {
             if (!remaining || labor < rule.labor_per_assisted_batch.value()) break;
-            if (tool.owner != actor || tool.product != rule.tool_product || tool.state == ToolState::Disposed ||
-                too_recent.count(id)) continue;
+            const auto id = tool.id;
             const auto count = std::min({remaining, labor / rule.labor_per_assisted_batch.value(),
                                         tool.remaining_durability.value() / rule.wear_per_batch.value()});
             if (!count) continue;

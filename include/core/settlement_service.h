@@ -394,6 +394,8 @@ public:
     bool hasPrimaryProduction(ActorId actor) const noexcept { return goods_setup_.primary_production.count(actor) != 0; }
     const PrimaryProductionRule& primaryProductionRule(ActorId actor) const { return goods_setup_.primary_production.at(actor); }
     PrimaryProductionPlan planPrimaryProduction(ActorId actor, std::uint64_t day, Quantity desired) const;
+    std::vector<ToolRecord> productionTools(ActorId actor, ProductId tool_product, std::uint64_t day,
+                                            std::uint64_t initial_usable_day, std::uint64_t acquisition_delay) const;
 
     SettlementResult execute(const GoodsFlowCommand& command);
     SettlementResult execute(const ToolCommand& command);

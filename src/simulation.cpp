@@ -1,5 +1,6 @@
 #include "system/simulation.h"
 #include "circulation/employment.h"
+#include "circulation/input_procurement.h"
 #include "circulation/primary_production.h"
 #include <algorithm>
 #include <iostream>
@@ -24,6 +25,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
                 RuntimeTimeline* timeline, CirculationDayStages circulation) {
     auto* employment = circulation.employment;
     auto* primary = circulation.primary;
+    auto* procurement = circulation.procurement;
     std::cout << "=== 1日の経済活動をシミュレート ===\n";
     
     // 安全性チェック
@@ -87,10 +89,10 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         for (const auto index : person_order) {
             capacities.emplace(*people[index].id, economy::Quantity(people[index].labor_capacity));
         }
+        std::set<economy::ActorId> participating_businesses;
+        for (const auto index : business_order) participating_businesses.insert(*businesses[index].id);
         if (employment) {
             if (employment->finished) throw std::invalid_argument("employment plan has already been used");
-            std::set<economy::ActorId> participating_businesses;
-            for (const auto index : business_order) participating_businesses.insert(*businesses[index].id);
             for (const auto& [employer, target] : employment->plan.businesses) {
                 if (!participating_businesses.count(employer)) {
                     throw std::invalid_argument("employment target is outside the active simulation fleet");
@@ -122,6 +124,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
                 }
             }
         }
+        if (procurement) runtime->validateProcurementCycle(*procurement, day, participating_businesses);
         const auto enter=[&](DailyPhase phase) {
             if(timeline)timeline->enterPhase(day,static_cast<unsigned int>(phase));
         };
@@ -137,6 +140,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         std::vector<Business> ordered_businesses;
         ordered_businesses.reserve(business_order.size());
         for(const auto index:business_order)ordered_businesses.push_back(businesses[index]);
+        if (procurement) runtime->openProcurementQuotes(*procurement);
         if(!government.freezeBudget(ordered_businesses))
             throw std::runtime_error("government budget rejected");
 
@@ -192,18 +196,25 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         // 5. Raw-material movement. The phase boundary is explicit even when
         // the current scenario has no configured shipment.
         enter(DailyPhase::RawMaterials);
-        // 貿易ルートによる商品移動
-        for (auto& route : trade_routes) {
-            if (route.travel_time > 0 && !route.goods.empty()) {
-                std::cout << "=== 貿易ルート活動 ===\n";
-                std::cout << "拠点" << route.from_location_id << " から 拠点" << route.to_location_id << " への貿易が実行されました\n";
-                std::cout << "輸送品目: ";
-                for (const auto& item : route.goods) {
-                    if (item.second > 0) {
-                        std::cout << item.first << "(" << item.second << "個) ";
+        std::map<economy::ActorId, economy::circulation::ProcurementResult> acquired;
+        if (procurement) {
+            for (const auto& [actor, plan] : procurement->plans) {
+                acquired.emplace(actor, runtime->procureInputs(*procurement, plan));
+            }
+        } else {
+            // 貿易ルートによる商品移動
+            for (auto& route : trade_routes) {
+                if (route.travel_time > 0 && !route.goods.empty()) {
+                    std::cout << "=== 貿易ルート活動 ===\n";
+                    std::cout << "拠点" << route.from_location_id << " から 拠点" << route.to_location_id << " への貿易が実行されました\n";
+                    std::cout << "輸送品目: ";
+                    for (const auto& item : route.goods) {
+                        if (item.second > 0) {
+                            std::cout << item.first << "(" << item.second << "個) ";
+                        }
                     }
+                    std::cout << " (移動時間: " << route.travel_time << "日)\n";
                 }
-                std::cout << " (移動時間: " << route.travel_time << "日)\n";
             }
         }
 
@@ -315,6 +326,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     if (!runtime->audit()) throw std::logic_error("daily cash/goods audit failed");
     if (employment) employment->finished = runtime->summarizeEmployment(employment->plan, capacities, postings);
     if (primary) primary->produced = std::move(produced_primary);
+    if (procurement) procurement->results = std::move(acquired);
     return true;
     } catch (const economy::JournalOutcomeUnknown&) {
         throw;

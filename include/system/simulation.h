@@ -31,11 +31,13 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
 namespace economy::circulation {
 struct EmploymentCycle;
 struct PrimaryProductionCycle;
+struct ProcurementCycle;
 }
 
 struct CirculationDayStages {
     economy::circulation::EmploymentCycle* employment = nullptr;
     economy::circulation::PrimaryProductionCycle* primary = nullptr;
+    economy::circulation::ProcurementCycle* procurement = nullptr;
 };
 
 // Configured circulation stages share the same daily entry point and ledger.
