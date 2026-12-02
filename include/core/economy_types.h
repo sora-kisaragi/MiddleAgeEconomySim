@@ -7,6 +7,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -21,6 +22,9 @@ public:
             throw std::invalid_argument("ID must be between 1 and INT64_MAX");
         }
     }
+
+    template <typename T, std::enable_if_t<std::is_floating_point_v<T>, int> = 0>
+    explicit Id(T) = delete;
 
     std::uint64_t value() const noexcept { return value_; }
     friend bool operator==(Id lhs, Id rhs) noexcept { return lhs.value_ == rhs.value_; }
@@ -41,6 +45,7 @@ struct IntentTag {};
 struct OrderTag {};
 struct CommandTag {};
 struct EventTag {};
+struct TimelineEventTag {};
 struct QuoteTag {};
 
 using ActorId = Id<ActorTag>;
@@ -53,6 +58,7 @@ using IntentId = Id<IntentTag>;
 using OrderId = Id<OrderTag>;
 using CommandId = Id<CommandTag>;
 using EventId = Id<EventTag>;
+using TimelineEventId = Id<TimelineEventTag>;
 using QuoteId = Id<QuoteTag>;
 
 // Sort stable configuration keys before assigning IDs; input traversal order is irrelevant.
@@ -91,6 +97,14 @@ inline std::int64_t checkedMultiply(std::int64_t lhs, std::int64_t rhs) {
     return lhs * rhs;
 }
 
+template <typename A, typename B,
+          std::enable_if_t<std::is_floating_point_v<A> || std::is_floating_point_v<B>, int> = 0>
+std::int64_t checkedAdd(A, B) = delete;
+
+template <typename A, typename B,
+          std::enable_if_t<std::is_floating_point_v<A> || std::is_floating_point_v<B>, int> = 0>
+std::int64_t checkedMultiply(A, B) = delete;
+
 template <typename Tag>
 class NonnegativeAmount {
 public:
@@ -99,6 +113,9 @@ public:
             throw std::invalid_argument("amount must be nonnegative");
         }
     }
+
+    template <typename T, std::enable_if_t<std::is_floating_point_v<T>, int> = 0>
+    explicit NonnegativeAmount(T) = delete;
 
     std::int64_t value() const noexcept { return value_; }
     NonnegativeAmount add(NonnegativeAmount other) const {
@@ -113,6 +130,9 @@ public:
     NonnegativeAmount multiply(std::int64_t multiplier) const {
         return NonnegativeAmount(checkedMultiply(value_, multiplier));
     }
+    template <typename T, std::enable_if_t<std::is_floating_point_v<T>, int> = 0>
+    NonnegativeAmount multiply(T) const = delete;
+
     friend bool operator==(NonnegativeAmount lhs, NonnegativeAmount rhs) noexcept {
         return lhs.value_ == rhs.value_;
     }
@@ -138,6 +158,10 @@ struct Rate {
         }
     }
 
+    template <typename N, typename D,
+              std::enable_if_t<std::is_floating_point_v<N> || std::is_floating_point_v<D>, int> = 0>
+    Rate(N, D) = delete;
+
     Money applyFloor(Money amount) const {
         return Money(checkedMultiply(amount.value(), numerator) / denominator);
     }
@@ -149,7 +173,7 @@ struct GameTime {
     const std::uint8_t phase;
     const std::uint64_t sequence_in_day;
 
-    GameTime(std::uint64_t day, unsigned int phase, std::uint64_t sequence_in_day)
+    GameTime(std::uint64_t day, std::uint64_t phase, std::uint64_t sequence_in_day)
         : day(day), phase(static_cast<std::uint8_t>(phase)), sequence_in_day(sequence_in_day) {
         if (day > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) ||
             (day == 0 ? phase != 0 : phase < 1 || phase > 12) ||
@@ -157,6 +181,12 @@ struct GameTime {
             throw std::invalid_argument("invalid game time");
         }
     }
+
+    template <typename D, typename P, typename S,
+              std::enable_if_t<std::is_floating_point_v<D> ||
+                               std::is_floating_point_v<P> ||
+                               std::is_floating_point_v<S>, int> = 0>
+    GameTime(D, P, S) = delete;
 
     friend bool operator==(const GameTime& lhs, const GameTime& rhs) noexcept {
         return lhs.day == rhs.day && lhs.phase == rhs.phase && lhs.sequence_in_day == rhs.sequence_in_day;
@@ -176,7 +206,7 @@ public:
     GameTimeSequencer() = default;
     explicit GameTimeSequencer(GameTime last_committed) : last_(last_committed) {}
 
-    GameTime next(std::uint64_t day, unsigned int phase) {
+    GameTime next(std::uint64_t day, std::uint64_t phase) {
         // Validate the requested time before advancing the stored position.
         GameTime(day, phase, 0);
         if (last_ && (day < last_->day ||
@@ -190,6 +220,10 @@ public:
         last_.emplace(candidate);
         return candidate;
     }
+
+    template <typename D, typename P,
+              std::enable_if_t<std::is_floating_point_v<D> || std::is_floating_point_v<P>, int> = 0>
+    GameTime next(D, P) = delete;
 
     const std::optional<GameTime>& last() const noexcept { return last_; }
 

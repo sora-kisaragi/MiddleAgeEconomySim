@@ -9,6 +9,20 @@ using namespace economy;
 static_assert(!std::is_convertible<ActorId, AccountId>::value, "ID kinds must not be interchangeable");
 static_assert(!std::is_convertible<Money, Quantity>::value, "units must not be interchangeable");
 static_assert(!std::is_convertible<std::int64_t, Money>::value, "amount conversion must be explicit");
+static_assert(!std::is_constructible_v<ActorId, double>, "IDs cannot round floating-point input");
+static_assert(!std::is_constructible_v<Money, double>, "money cannot round floating-point input");
+static_assert(!std::is_constructible_v<Quantity, double>, "quantity cannot round floating-point input");
+static_assert(!std::is_constructible_v<Rate, double, int>, "rates use two integers");
+static_assert(!std::is_constructible_v<Rate, int, double>, "rates use two integers");
+static_assert(!std::is_constructible_v<GameTime, int, double, int>, "time uses integer phases");
+
+template <typename T, typename = void>
+struct AllowsFractionalOperations : std::false_type {};
+template <typename T>
+struct AllowsFractionalOperations<T, std::void_t<decltype(std::declval<T>().multiply(0.5))>>
+    : std::true_type {};
+static_assert(!AllowsFractionalOperations<Money>::value, "money multiplication uses integer coefficients");
+static_assert(!AllowsFractionalOperations<Quantity>::value, "quantity multiplication uses integer coefficients");
 
 TEST(EconomyTypesTest, TypedIdsRejectZeroAndPreserveConfigurationOrderIndependence) {
     EXPECT_THROW(ActorId(0), std::invalid_argument);
@@ -103,4 +117,12 @@ TEST(EconomyTypesTest, InvalidFirstTimeDoesNotCreateCheckpoint) {
         ASSERT_TRUE(sequencer.last().has_value());
         EXPECT_EQ(*sequencer.last(), GameTime(max_day, 12, 1));
     }
+}
+
+TEST(EconomyTypesTest, PhaseIsValidatedBeforeNarrowing) {
+    const std::uint64_t wrapped_phase = (std::uint64_t{1} << 32) + 1;
+    EXPECT_THROW(GameTime(1, wrapped_phase, 1), std::invalid_argument);
+    GameTimeSequencer clock;
+    EXPECT_THROW(clock.next(1, wrapped_phase), std::invalid_argument);
+    EXPECT_FALSE(clock.last().has_value());
 }
