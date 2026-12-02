@@ -118,7 +118,7 @@ void ConfiguredVillage::initialize(std::vector<Person>& people, std::vector<Busi
         Person person;
         person.id = id;
         person.name = fixture_.registry.actor(id).name;
-        person.money = money(id);
+        person.setOpeningCash(money(id));
         person.labor_capacity = life.needs().labor_capacity.value();
         people.push_back(std::move(person));
     }
@@ -136,14 +136,14 @@ void ConfiguredVillage::initialize(std::vector<Person>& people, std::vector<Busi
         business.id = id;
         business.product = labelFor(fixture_, product);
         business.price = prices.at(product);
-        business.money = money(id);
+        business.setOpeningCash(money(id));
         businesses.push_back(std::move(business));
     }
     government.id = actor("government");
-    government.money = money(*government.id);
+    government.setOpeningCash(money(*government.id));
     government.tax_rate = static_cast<int>(fixture_.fiscal.tax_basis_points / 100);
     lender.id = actor("lender");
-    lender.money = money(*lender.id);
+    lender.setOpeningCash(money(*lender.id));
 }
 
 void ConfiguredVillage::install(RuntimeGoods& goods) const {

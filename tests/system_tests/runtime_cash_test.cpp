@@ -32,6 +32,8 @@ TEST(RuntimeCashTest, InitialHouseholdCapitalAndEveryRuntimeTransferKeepM0) {
     const auto cash=owner.cash();
     owner.money=std::numeric_limits<std::int64_t>::max(); // stale Day0 input ignored
     EXPECT_EQ(owner.cash(),cash); EXPECT_EQ(ledger->totalCash(),400);
+    EXPECT_THROW(owner.setOpeningCash(10), std::logic_error);
+    EXPECT_EQ(owner.cash(), cash);
     EXPECT_THROW(owner.addMoney(1),std::logic_error);
     EXPECT_THROW(owner.updateDaily(),std::logic_error);
 }
@@ -50,7 +52,10 @@ TEST(RuntimeCashTest, FailedBatchInvalidReferenceAndNegativeAmountNeverPartially
 }
 
 TEST(RuntimeCashTest, InvalidInitialAllocationIsRejectedBeforeRuntimeExists) {
-    Person a,b; a.money=-1;
+    Person a,b;
+    EXPECT_THROW(a.setOpeningCash(-1), std::invalid_argument);
+    EXPECT_EQ(a.cash(), 0);
+    a.money=-1;
     EXPECT_THROW(bindCash({&a,&b}),std::invalid_argument);
     EXPECT_FALSE(a.runtime_goods); EXPECT_FALSE(b.runtime_goods);
     a.money=std::numeric_limits<std::int64_t>::max(); b.money=1;

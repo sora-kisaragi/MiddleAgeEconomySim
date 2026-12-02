@@ -106,9 +106,8 @@ struct Person : public Agent {
         return false;
     }
     
-    // 日次更新（収入と支出の処理）
+    // 日次の給与・消費は登録済みの相手と共通決済で確定する。
     void updateDaily() {
-        addMoney(daily_income);  // Agent::addMoneyを使用（オーバーフロー保護付き）
-        addMoney(-daily_expense);
+        throw std::logic_error("daily cash changes require settlement commands");
     }
 };
