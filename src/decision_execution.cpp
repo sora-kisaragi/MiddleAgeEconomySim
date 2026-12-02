@@ -3,7 +3,10 @@
 namespace economy {
 namespace {
 
-bool executable(const Action& action) {
+bool executable(const DecisionRequest& request, const Action& action, const SettlementService& ledger) {
+    if (std::holds_alternative<ProduceAction>(action)) {
+        return request.time().phase == 4 && ledger.hasPrimaryProduction(request.actorId());
+    }
     if (std::holds_alternative<PlaceOrderAction>(action) ||
         std::holds_alternative<CapitalContributionAction>(action) ||
         std::holds_alternative<RequestLoanAction>(action) ||
@@ -39,6 +42,10 @@ SettlementResult settle(const DecisionRequest& request, const Action& action,
                                            controller, time, expected, hash, *order};
         return CommandGateway::submitOrder(ledger, command, observation.objective.intent_version,
                                            quote->quote.price_version);
+    }
+    if (const auto* produce = std::get_if<ProduceAction>(&action)) {
+        return ledger.execute(PrimaryProductionCommand{id, hash, expected, time, actor, controller,
+            produce->recipe, produce->batches, produce->labor, produce->tools});
     }
     if (const auto* capital = std::get_if<CapitalContributionAction>(&action)) {
         return ledger.execute(CapitalCommand{id, hash, expected, time, actor, controller,
@@ -107,7 +114,7 @@ DecisionExecution DecisionInvocation::receive(const ActorRegistry& registry, Set
     DecisionReceipt receipt{request_.decisionId(), choice.id, ReceiptStatus::Passed, {}, response.reason_code};
     receipt.state_version_before = request_.stateVersion();
     std::optional<SettlementResult> settled;
-    const bool commit = executable(choice.action);
+    const bool commit = executable(request_, choice.action, settlement);
     if (commit && !allocate) throw std::invalid_argument("settlement needs a trusted command ID allocator");
     received_ = true;
     if (commit) {

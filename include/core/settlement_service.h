@@ -239,6 +239,41 @@ struct ProcessingRecipe {
     Quantity labor_per_batch{0};
 };
 
+struct PrimaryProductionRule {
+    std::string recipe;
+    ProductId product;
+    ProductId tool_product;
+    Quantity daily_batches;
+    Quantity units_per_batch;
+    Quantity labor_per_manual_batch;
+    Quantity labor_per_assisted_batch;
+    Quantity wear_per_batch;
+    std::uint64_t initial_usable_day;
+    std::uint64_t acquisition_delay;
+};
+
+struct PrimaryProductionPlan {
+    std::string recipe;
+    Quantity batches{0};
+    Quantity labor{0};
+    Quantity output{0};
+    std::map<ToolId, Quantity> tool_wear;
+    Quantity remaining_natural_capacity{0};
+};
+
+struct PrimaryProductionCommand {
+    CommandId command_id;
+    std::string request_hash;
+    std::uint64_t expected_state_version;
+    GameTime time;
+    ActorId actor_id;
+    std::optional<ActorId> controller_person_id;
+    std::string recipe;
+    Quantity batches;
+    Quantity labor;
+    std::vector<ToolId> tools;
+};
+
 // Trusted, immutable configuration and opening inventory/labor for this
 // development path. It is not a mirror of legacy Business.stock.
 struct GoodsSetup {
@@ -253,6 +288,7 @@ struct GoodsSetup {
     std::map<std::pair<ActorId,ProductId>,Money> book_values; // non-tool opening inventory, default 0
     std::map<ToolId,ToolWearBasis> tool_wear_bases; // required for opening used tools with nonzero value
     std::map<ActorId,Money> working_reserves; // trusted opening finance policy, persists until next day plan
+    std::map<ActorId, PrimaryProductionRule> primary_production{};
 };
 
 struct GoodsProcessingCommand {
@@ -301,7 +337,7 @@ enum class SettlementReason {
     ToolUnavailable, UsedTool, LoanNotDue, BorrowingRestricted,
     ExpiredQuote, StaleQuote, SelfTrade, TradeFlowNotAllowed,
     IntentLimit, StaleIntent, ExpiredIntent, IntentRequired, OrderClosed,
-    LaborCapacityExceeded, LaborDayClosed, CapitalReturnDisabled, DistributionLimit, OutstandingDueDebt, DistributionAlreadyDone
+    LaborCapacityExceeded, LaborDayClosed, CapitalReturnDisabled, DistributionLimit, OutstandingDueDebt, DistributionAlreadyDone, ProductionLimit
 };
 
 struct SettlementResult {
@@ -354,6 +390,10 @@ public:
     // propagate without publishing assets or the command result.
     SettlementResult execute(const CashTransferCommand& command);
     SettlementResult execute(const GoodsProcessingCommand& command);
+    SettlementResult execute(const PrimaryProductionCommand& command);
+    bool hasPrimaryProduction(ActorId actor) const noexcept { return goods_setup_.primary_production.count(actor) != 0; }
+    const PrimaryProductionRule& primaryProductionRule(ActorId actor) const { return goods_setup_.primary_production.at(actor); }
+    PrimaryProductionPlan planPrimaryProduction(ActorId actor, std::uint64_t day, Quantity desired) const;
 
     SettlementResult execute(const GoodsFlowCommand& command);
     SettlementResult execute(const ToolCommand& command);

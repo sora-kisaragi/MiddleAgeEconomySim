@@ -5,6 +5,7 @@ namespace economy::circulation {
 struct EmploymentPlan;
 struct OpenJobs;
 struct EmploymentDay;
+struct BusinessPlan;
 }
 
 // Runtime ownership adapter. Initial legacy fields are imported once; after
@@ -283,6 +284,11 @@ public:
         const auto& record=registry_.actor(employer);
         return record.owner_person_id && grantLabor(employer,*record.owner_person_id,units,0,phase);
     }
+    bool hasPrimaryProduction(economy::ActorId actor) const noexcept { return service_.hasPrimaryProduction(actor); }
+    void validatePrimaryPlan(const economy::circulation::BusinessPlan& plan, std::uint64_t day,
+                             const std::string& product) const;
+    economy::PrimaryProductionPlan producePlannedPrimary(const economy::circulation::BusinessPlan& plan,
+        const std::string& run, const std::string& config_hash);
     std::int64_t availableLabor(economy::ActorId employer) const {return service_.availableLabor(employer).value();}
     std::int64_t remainingCapacity(economy::ActorId worker) const {return service_.remainingCapacity(worker).value();}
     std::vector<economy::LaborSlot> laborSlots() const {return service_.laborSlots();}

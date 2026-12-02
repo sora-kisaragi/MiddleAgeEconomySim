@@ -1,5 +1,6 @@
 #include "system/simulation.h"
 #include "circulation/employment.h"
+#include "circulation/primary_production.h"
 #include <algorithm>
 #include <iostream>
 #include <numeric>
@@ -9,12 +10,20 @@
 bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses, Market& market,
                 Government& government, LoanProvider& loan_provider, std::vector<TradeRoute>& trade_routes,
                 RuntimeTimeline* timeline) {
-    return simulateDay(people, businesses, market, government, loan_provider, trade_routes, timeline, nullptr);
+    return simulateDay(people, businesses, market, government, loan_provider, trade_routes, timeline, CirculationDayStages{});
 }
 
 bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses, Market& market,
                 Government& government, LoanProvider& loan_provider, std::vector<TradeRoute>& trade_routes,
                 RuntimeTimeline* timeline, economy::circulation::EmploymentCycle* employment) {
+    return simulateDay(people, businesses, market, government, loan_provider, trade_routes, timeline, CirculationDayStages{employment});
+}
+
+bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses, Market& market,
+                Government& government, LoanProvider& loan_provider, std::vector<TradeRoute>& trade_routes,
+                RuntimeTimeline* timeline, CirculationDayStages circulation) {
+    auto* employment = circulation.employment;
+    auto* primary = circulation.primary;
     std::cout << "=== 1日の経済活動をシミュレート ===\n";
     
     // 安全性チェック
@@ -89,6 +98,30 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
             }
             runtime->validateEmploymentPlan(employment->plan, day, capacities);
         }
+        if (primary) {
+            if (primary->day != day || !primary->produced.empty() || !economy::validDecisionId(primary->run_id) ||
+                !economy::validHash(primary->config_hash)) {
+                throw std::invalid_argument("invalid primary production day or authority");
+            }
+            if (employment && (employment->plan.run_id != primary->run_id ||
+                               employment->plan.config_hash != primary->config_hash)) {
+                throw std::invalid_argument("circulation stages must share a run and configuration");
+            }
+            for (const auto& [actor, plan] : primary->plans) {
+                const auto business = std::find_if(businesses.begin(), businesses.end(),
+                    [&](const Business& b) { return b.id == actor; });
+                if (actor != plan.business || business == businesses.end() || !runtime->hasPrimaryProduction(actor)) {
+                    throw std::invalid_argument("primary production plan is outside the active business fleet");
+                }
+                runtime->validatePrimaryPlan(plan, day, business->product);
+            }
+        } else {
+            for (const auto& business : businesses) {
+                if (runtime->hasPrimaryProduction(*business.id)) {
+                    throw std::invalid_argument("configured primary business requires a daily production stage");
+                }
+            }
+        }
         const auto enter=[&](DailyPhase phase) {
             if(timeline)timeline->enterPhase(day,static_cast<unsigned int>(phase));
         };
@@ -138,9 +171,21 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
 
         // 4. Primary production.
         enter(DailyPhase::PrimaryProduction);
-        for (const auto index:business_order) {auto& business=businesses[index];
-            int production = runtime->availableLabor(*business.id)>0?business.daily_production:0;
-            business.produceGoods(production,4);
+        std::map<economy::ActorId, economy::PrimaryProductionPlan> produced_primary;
+        for (const auto index : business_order) {
+            auto& business = businesses[index];
+            std::int64_t production = 0;
+            if (primary && runtime->hasPrimaryProduction(*business.id)) {
+                const auto plan = primary->plans.find(*business.id);
+                if (plan != primary->plans.end()) {
+                    const auto outcome = runtime->producePlannedPrimary(plan->second, primary->run_id, primary->config_hash);
+                    production = outcome.output.value();
+                    produced_primary.emplace(*business.id, outcome);
+                }
+            } else {
+                production = runtime->availableLabor(*business.id) > 0 ? business.daily_production : 0;
+                business.produceGoods(static_cast<int>(production), 4);
+            }
             std::cout << business.product << "の生産者が" << production << "個生産しました。在庫: " << business.goodsStock() << "\n";
         }
 
@@ -269,6 +314,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     
     if (!runtime->audit()) throw std::logic_error("daily cash/goods audit failed");
     if (employment) employment->finished = runtime->summarizeEmployment(employment->plan, capacities, postings);
+    if (primary) primary->produced = std::move(produced_primary);
     return true;
     } catch (const economy::JournalOutcomeUnknown&) {
         throw;
