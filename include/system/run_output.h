@@ -16,7 +16,7 @@ public:
     void writeOpening(const ActorRegistry& registry, const std::map<std::string, ProductId>& products,
                       const std::map<AccountId, Money>& cash, const GoodsSetup& goods,
                       const std::vector<Person>& people, const std::vector<Business>& businesses,
-                      std::int64_t tax_bps);
+                      std::int64_t tax_bps, std::uint64_t seed = 0, const std::string& config_hash = {});
     void started(std::uint64_t day);
     void writeCommitted(std::uint64_t day, const ActorRegistry& registry, const RuntimeGoods& goods,
                         const CommittedDayData& day_data);

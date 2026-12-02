@@ -24,14 +24,7 @@ void RuntimeGoods::validateMerchantCycle(const MerchantRestockCycle& cycle, std:
         !validDecisionId(cycle.run_id) || !validHash(cycle.config_hash)) {
         throw std::invalid_argument("invalid merchant restock cycle");
     }
-    const auto verifyRange = [](TraitRange bounds, bool bps) {
-        if (bounds.minimum < 0 || bounds.maximum < bounds.minimum || (bps && bounds.maximum > 10000)) {
-            throw std::invalid_argument("invalid merchant preference range");
-        }
-    };
-    verifyRange(cycle.preferences.inventory_days, false);
-    verifyRange(cycle.preferences.margin_bps, false);
-    verifyRange(cycle.preferences.change_bps, true);
+    validateMerchantPreferenceRanges(cycle.preferences);
     for (auto business : businesses) {
         if (isRetailer(business) && !service_.merchantHandling(business, day)) {
             throw std::invalid_argument("configured retail fleet has a store without a handling rule");

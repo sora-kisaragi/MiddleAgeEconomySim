@@ -8,6 +8,7 @@
 #include "circulation/merchant_handling.h"
 #include "circulation/primary_production.h"
 #include "circulation/processing.h"
+#include "circulation/standard_fixture.h"
 #include "system/simulation.h"
 
 namespace economy::circulation {
@@ -34,8 +35,10 @@ class ConfiguredVillage {
 public:
     explicit ConfiguredVillage(Money household_opening_cash = Money(25), Money enterprise_opening_cash = Money(100),
                                VillageExercise exercise = VillageExercise::FreeMarket);
+    explicit ConfiguredVillage(StandardVillageInput input);
     const FourPersonFixture& fixture() const noexcept { return fixture_; }
     GoodsSetup goodsSetup() const;
+    std::string sourceConfigurationHash() const { return standard_ ? standard_->input_hash : std::string{}; }
     void initialize(std::vector<Person>& people, std::vector<Business>& businesses,
                     Government& government, LoanProvider& lender, Market& market) const;
     void install(RuntimeGoods& goods) const;
@@ -46,19 +49,24 @@ public:
     void close(VillageDay& day, RuntimeGoods& goods, Market& market);
 
 private:
+    void initializeProjection();
+    const MerchantPreferenceRanges& merchantPreferences() const;
     ActorId actor(const std::string& key) const { return fixture_.registry.actorByKey(key).id; }
     std::map<ActorId, BusinessPlan> plan(std::uint64_t day, const RuntimeGoods& goods) const;
-    MerchantProductFacts merchantFacts(std::uint64_t day, const RuntimeGoods& goods) const;
+    std::pair<std::string, FixtureQuote> retailListing(ActorId merchant) const;
+    MerchantProductFacts merchantFacts(ActorId merchant, std::uint64_t day, const RuntimeGoods& goods) const;
+    Quantity wheatCapacity(ActorId farm, std::uint64_t day) const;
 
     FourPersonFixture fixture_;
     VillageExercise exercise_;
+    std::optional<StandardVillagePolicy> standard_;
     std::string config_hash_;
     std::map<ActorId, LifeState> people_;
     VillageCondition village_;
     std::map<ActorId, OperatingDayState> operations_;
     std::map<ActorId, BusinessPlan> next_plans_;
     std::map<std::string, Money> prices_;
-    std::optional<NextShopData> next_shop_;
+    std::map<ActorId, NextShopData> next_shops_;
 };
 
 } // namespace economy::circulation

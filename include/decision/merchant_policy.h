@@ -11,6 +11,8 @@ struct MerchantPreferenceRanges {
     TraitRange change_bps;
 };
 
+void validateMerchantPreferenceRanges(const MerchantPreferenceRanges& ranges);
+
 struct MerchantProductFacts {
     ProductId product;
     Quantity initial_forecast;

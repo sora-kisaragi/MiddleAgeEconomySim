@@ -38,7 +38,7 @@ int main(int argc, char* argv[]) {
         for (int index = 1; index < argc; ++index) arguments.emplace_back(argv[index]);
         const auto options = parseSimulationOptions(arguments);
         if (options.help) {
-            std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply|village-fixture|village-shortage|village-control|village-wheat-shock] [--days 1..10000] [--stop-on-impairment] [--csv PATH] [--timeline PATH] [--journal PATH | --recover-journal PATH | --run-dir DIR]\n";
+            std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply|village-fixture|village-shortage|village-control|village-wheat-shock|village-standard] [--days 1..10000] [--stop-on-impairment] [--village-config PATH --seed N] [--csv PATH] [--timeline PATH] [--journal PATH | --recover-journal PATH | --run-dir DIR]\n";
             std::cout << "       MiddleAgeEconomySim --regenerate-report DIR [--report-out PATH]\n";
             return 0;
         }
@@ -73,7 +73,8 @@ int main(int argc, char* argv[]) {
             }
         }
         const bool controlled_fixture = options.scenario == "village-control" || options.scenario == "village-wheat-shock";
-        const bool village_scenario = controlled_fixture || options.scenario == "village-fixture" ||
+        const bool standard_scenario = options.scenario == "village-standard";
+        const bool village_scenario = standard_scenario || controlled_fixture || options.scenario == "village-fixture" ||
             options.scenario == "village-shortage";
         if (options.stop_on_impairment && !village_scenario) {
             throw std::invalid_argument("impairment stopping requires a configured village scenario");
@@ -84,9 +85,14 @@ int main(int argc, char* argv[]) {
         using economy::circulation::VillageExercise;
         const auto exercise = !controlled_fixture ? VillageExercise::FreeMarket :
             options.scenario == "village-control" ? VillageExercise::Control : VillageExercise::WheatShock;
-        auto village = village_scenario ? std::make_unique<economy::circulation::ConfiguredVillage>(
-            Money(shortage_fixture ? 0 : 25), Money(controlled_fixture ? 1000 : shortage_fixture ? 0 : 100), exercise)
-            : nullptr;
+        std::unique_ptr<economy::circulation::ConfiguredVillage> village;
+        if (standard_scenario) {
+            village = std::make_unique<economy::circulation::ConfiguredVillage>(
+                economy::circulation::loadStandardVillage(options.village_config, *options.seed));
+        } else if (village_scenario) {
+            village = std::make_unique<economy::circulation::ConfiguredVillage>(
+                Money(shortage_fixture ? 0 : 25), Money(controlled_fixture ? 1000 : shortage_fixture ? 0 : 100), exercise);
+        }
 #else
         if (village_scenario) throw std::invalid_argument("fixture unavailable in fault-test executable");
 #endif
@@ -248,8 +254,12 @@ int main(int argc, char* argv[]) {
     for (const auto& person : people) allocate(person);
     for (const auto& business : businesses) allocate(business);
     allocate(government); allocate(loan_provider);
+    auto tax_basis_points = static_cast<std::int64_t>(government.tax_rate) * 100;
+#ifndef ECONOMY_LEGACY_CLI_TEST_STUB
+    if (village) tax_basis_points = village->fixture().fiscal.tax_basis_points;
+#endif
     auto runtime_goods = std::make_shared<RuntimeGoods>(actor_registry, goods_setup, product_ids, opening_cash,
-        economy::FiscalSetup{static_cast<std::int64_t>(government.tax_rate)*100});
+        economy::FiscalSetup{tax_basis_points});
 #ifndef ECONOMY_LEGACY_CLI_TEST_STUB
     if (village) village->install(*runtime_goods);
 #endif
@@ -270,8 +280,12 @@ int main(int argc, char* argv[]) {
     }
     if (!options.run_directory.empty()) {
         run_output = std::make_unique<economy::RunOutput>(options.run_directory, options.scenario, options.days);
+        std::string source_hash;
+#ifndef ECONOMY_LEGACY_CLI_TEST_STUB
+        if (village) source_hash = village->sourceConfigurationHash();
+#endif
         run_output->writeOpening(actor_registry, product_ids, opening_cash, goods_setup, people, businesses,
-                                 static_cast<std::int64_t>(government.tax_rate) * 100);
+            tax_basis_points, options.seed.value_or(0), source_hash);
     }
     const bool journal_enabled = !options.journal_path.empty() || run_output;
     if (journal_enabled) {

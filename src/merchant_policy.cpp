@@ -56,6 +56,16 @@ std::vector<const ObservedQuote*> wholesaleOffers(const std::vector<ObservedQuot
 
 } // namespace
 
+void validateMerchantPreferenceRanges(const MerchantPreferenceRanges& ranges) {
+    const auto ordered = [](TraitRange bounds) {
+        return bounds.minimum >= 0 && bounds.maximum >= bounds.minimum;
+    };
+    if (!ordered(ranges.inventory_days) || !ordered(ranges.margin_bps) ||
+        !ordered(ranges.change_bps) || ranges.change_bps.maximum > basis) {
+        throw std::invalid_argument("invalid merchant preference range");
+    }
+}
+
 std::vector<MerchantProductPlan> planMerchantRestocking(ActorId merchant, std::uint64_t day,
     const std::vector<MerchantProductFacts>& products, const std::vector<ObservedQuote>& offers, Money cash,
     Money tomorrow_reserve, Money repayment_reserve, const MerchantPreferenceRanges& settings,

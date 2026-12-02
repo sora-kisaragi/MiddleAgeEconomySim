@@ -15,7 +15,8 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
         } else if (argument == "--days" || argument == "--scenario" || argument == "--csv" ||
                    argument == "--timeline" || argument == "--journal" ||
                    argument == "--recover-journal" || argument == "--run-dir" ||
-                   argument == "--regenerate-report" || argument == "--report-out") {
+                   argument == "--regenerate-report" || argument == "--report-out" ||
+                   argument == "--village-config" || argument == "--seed") {
             if (++index == arguments.size()) throw std::invalid_argument("Option requires a value");
             const auto& value = arguments[index];
             if (argument == "--days") {
@@ -25,6 +26,16 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
                     options.days < 1 || options.days > 10000) {
                     throw std::invalid_argument("Days must be an integer from 1 to 10000");
                 }
+            } else if (argument == "--seed") {
+                std::uint64_t seed = 0;
+                const auto parsed = std::from_chars(value.data(), value.data() + value.size(), seed);
+                if (parsed.ec != std::errc() || parsed.ptr != value.data() + value.size()) {
+                    throw std::invalid_argument("Seed must be an unsigned 64-bit integer");
+                }
+                options.seed = seed;
+            } else if (argument == "--village-config") {
+                if (value.empty()) throw std::invalid_argument("Village configuration path cannot be empty");
+                options.village_config = value;
             } else if (argument == "--regenerate-report" || argument == "--report-out") {
                 if (value.empty()) throw std::invalid_argument("Report path must not be empty");
                 if (argument == "--regenerate-report") options.report_directory = value;
@@ -45,7 +56,7 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
             } else {
                 if (value != "demo" && value != "balanced" && value != "shortage" && value != "oversupply" &&
                     value != "village-fixture" && value != "village-shortage" &&
-                    value != "village-control" && value != "village-wheat-shock") {
+                                         value != "village-control" && value != "village-wheat-shock" && value != "village-standard") {
                     throw std::invalid_argument("Unknown economic scenario");
                 }
                 options.scenario = value;
@@ -54,6 +65,13 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
         } else {
             throw std::invalid_argument("Unknown option: " + argument);
         }
+    }
+    if (options.scenario == "village-standard") {
+        if (options.village_config.empty() || !options.seed) {
+            throw std::invalid_argument("The standard village requires a configuration and an explicit seed");
+        }
+    } else if (!options.village_config.empty() || options.seed) {
+        throw std::invalid_argument("Village configuration and seed belong to the standard village");
     }
     if (!options.recovery_path.empty() && (!options.journal_path.empty() || !options.csv_path.empty() ||
                                            !options.timeline_path.empty() || days_selected || options.stop_on_impairment)) {

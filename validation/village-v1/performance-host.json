@@ -1,0 +1,15 @@
+{
+  "schema": "maes.performance-host.v1",
+  "observed_on": "2026-12-02",
+  "system": "Linux 6.18.64 x86_64",
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+  "cpu_model": "Intel Xeon Platinum 8573C",
+  "visible_logical_cpus": 9,
+  "memory_kib": 10206444,
+  "output_filesystem": "ext4",
+  "guest_storage_device": "/dev/vdb",
+  "physical_storage_and_power_profile": null,
+  "build_type": "Release",
+  "official_timing_executed": false,
+  "limits_recorded_in": "plan-draft.json"
+}

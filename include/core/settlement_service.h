@@ -299,6 +299,7 @@ struct GoodsSetup {
     std::map<ActorId, DatedProductionRule> processing_production{};
     std::map<ActorId, Quantity> merchant_units_per_labor{};
     bool require_village_checkpoints = false;
+    std::string configuration_fingerprint{};
 };
 
 struct GoodsProcessingCommand {
@@ -523,8 +524,10 @@ private:
     DatedProductionPlan planDatedProduction(ActorId actor, std::uint64_t day, unsigned phase,
         Quantity desired, const DatedProductionRule& rule) const;
     struct State;
+    struct ProcessedCommands;
     const ActorRegistry& registry_;
     std::unique_ptr<State> state_;
+    std::unique_ptr<ProcessedCommands> processed_;
     SettlementFaultProbe fault_probe_;
     const GoodsSetup goods_setup_;
     const FiscalSetup fiscal_setup_;
@@ -543,7 +546,7 @@ private:
     std::string openingJournalPayload(const std::string& scenario) const;
     void appendJournal(JournalKind kind, const std::string& payload);
     void requireJournalDay(std::uint64_t day) const;
-    void publishJournalCommand(const State& next, CommandId id);
+    void publishJournalCommand(const State& next, const ProcessedCommands& prepared, CommandId id);
     void beforeStatePublish();
     void afterStatePublish();
 
