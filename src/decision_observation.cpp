@@ -155,7 +155,7 @@ Observation buildObservation(const ActorRegistry& registry, const SettlementServ
     }
 
     for (const auto& quote : service.publicQuotes(time.day)) {
-        if (canSeeQuote(registry, actor, quote)) {
+        if (!parameters.excluded_quotes.count(quote.id) && canSeeQuote(registry, actor, quote)) {
             result.quotes.push_back({quote, service.saleableQuantity(quote.seller, quote.product)});
         }
     }

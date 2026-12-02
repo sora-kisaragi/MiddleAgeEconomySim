@@ -1,4 +1,5 @@
 #include "core/settlement_service.h"
+#include "circulation/settings.h"
 #include "journal_wire.h"
 
 #include <algorithm>
@@ -44,6 +45,12 @@ bool sameRequest(const PlannedProductionCommand& lhs, const PlannedProductionCom
     return lhs.request_hash == rhs.request_hash && lhs.expected_state_version == rhs.expected_state_version &&
         lhs.time == rhs.time && lhs.actor_id == rhs.actor_id && lhs.controller_person_id == rhs.controller_person_id &&
         lhs.recipe == rhs.recipe && lhs.batches == rhs.batches && lhs.labor == rhs.labor && lhs.tools == rhs.tools;
+}
+
+bool sameRequest(const FoodConsumptionCommand& lhs, const FoodConsumptionCommand& rhs) {
+    return lhs.request_hash == rhs.request_hash && lhs.expected_state_version == rhs.expected_state_version &&
+        lhs.time == rhs.time && lhs.actor_id == rhs.actor_id && lhs.controller_person_id == rhs.controller_person_id &&
+        lhs.portions == rhs.portions;
 }
 
 bool sameRequest(const GoodsFlowCommand& lhs, const GoodsFlowCommand& rhs) {
@@ -160,7 +167,7 @@ struct ExecutionGuard {
 
 struct SettlementService::State {
     // Command alternatives are numbered in this order in journal format v1.
-    using Command = std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand, LaborDayCommand, EmploymentCommand, IncomePaymentCommand, GovernmentBudgetCommand, GovernmentSpendCommand, CapitalCommand, BusinessFinanceCommand, PlannedProductionCommand>;
+    using Command = std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand, LaborDayCommand, EmploymentCommand, IncomePaymentCommand, GovernmentBudgetCommand, GovernmentSpendCommand, CapitalCommand, BusinessFinanceCommand, PlannedProductionCommand, FoodConsumptionCommand>;
     struct Record {
         Command command;
         SettlementResult result;
@@ -454,8 +461,50 @@ void SettlementService::commitDay(std::uint64_t day, CommittedDayData data) {
             throw std::invalid_argument("invalid closing satisfaction");
         }
     }
+    if (!data.life.empty()) {
+        std::map<ActorId, Quantity> consumed;
+        for (auto row = state_->goods_history.rbegin(); row != state_->goods_history.rend() && row->time.day == day; ++row) {
+            if (row->kind != GoodsEntryKind::Consumption || !data.life.count(row->actor_id)) continue;
+            const auto conversion = foodUnitValue(row->product_id);
+            if (!conversion) continue;
+            const auto value = consumed.try_emplace(row->actor_id, Quantity(0)).first;
+            value->second = value->second.add(row->quantity.multiply(conversion->value()));
+        }
+        for (const auto& [actor, record] : data.life) {
+            const auto amount = consumed.try_emplace(actor, Quantity(0)).first->second;
+            const auto capacity = laborCapacity(actor, day);
+            const auto next = data.next_labor_capacity.find(actor);
+            if (!capacity || !(*capacity == record.capacity_today) ||
+                next == data.next_labor_capacity.end() || !(next->second == record.next_capacity) ||
+                !record.need.value() || !(record.consumed == amount) ||
+                record.fulfilled.value() != std::min(record.need.value(), amount.value()) ||
+                !(record.need.subtract(record.fulfilled) == record.shortage) ||
+                record.shortage_days < 0 || record.fasting_days < 0 || record.fasting_days > record.shortage_days ||
+                (record.shortage_days > 0) != (record.shortage.value() > 0) ||
+                (record.fasting_days > 0) != (record.fulfilled.value() == 0)) {
+                throw std::invalid_argument("life record does not match the closed settlement day");
+            }
+            const circulation::Life rules{record.need.value(), record.labor_base.value(), record.labor_min.value()};
+            if (!(circulation::laborFromFulfillment(rules, record.fulfilled) == record.next_capacity)) {
+                throw std::invalid_argument("life record has an incorrect next labor capacity");
+            }
+            if (journal_last_data_) {
+                const auto prior = journal_last_data_->life.find(actor);
+                if (prior != journal_last_data_->life.end()) {
+                    const auto shortage = record.shortage.value() ? checkedAdd(prior->second.shortage_days, 1) : 0;
+                    const auto fasting = record.fulfilled.value() ? 0 : checkedAdd(prior->second.fasting_days, 1);
+                    if (shortage != record.shortage_days || fasting != record.fasting_days ||
+                        !(prior->second.next_capacity == record.capacity_today) || !(prior->second.need == record.need) ||
+                        !(prior->second.labor_base == record.labor_base) || !(prior->second.labor_min == record.labor_min)) {
+                        throw std::invalid_argument("life record does not continue the previous committed day");
+                    }
+                }
+            }
+        }
+    }
     journal_wire::Writer wire;
     wire.fields(day, state_->version, state_->initial_total, data);
+    if (!data.life.empty()) wire.fields(std::string("life-day.v1"), data.life);
     if (journal_ || replay_record_) appendJournal(JournalKind::DayCommitted, wire.bytes());
     journal_open_day_.reset();
     journal_last_day_ = day;
@@ -548,6 +597,10 @@ JournalRecovery SettlementService::recoverJournal(JournalReader& reader, const s
                     wire.get<std::uint64_t>(); // state version, compared when generating the same record
                     wire.get<Money>();         // opening cash total
                     auto data = wire.get<CommittedDayData>();
+                    if (!wire.empty()) {
+                        if (wire.get<std::string>() != "life-day.v1") throw std::runtime_error("unknown committed day extension");
+                        data.life = wire.get<std::map<ActorId, CommittedLifeData>>();
+                    }
                     wire.end();
                     journalDayCommitted(day, std::move(data));
                     break;
@@ -1212,6 +1265,10 @@ SettlementResult SettlementService::execute(const GoodsProcessingCommand& comman
     return executeCommand(command);
 }
 
+SettlementResult SettlementService::execute(const FoodConsumptionCommand& command) {
+    return executeCommand(command);
+}
+
 SettlementResult SettlementService::execute(const GoodsFlowCommand& command) {
     return executeCommand(command);
 }
@@ -1430,7 +1487,7 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
                 if(actor.kind!=ActorKind::Government)return SettlementReason::Unauthorized;
             } else if constexpr (std::is_same_v<Command,EmploymentCommand>) {
                 if(actor.kind!=ActorKind::Business && actor.kind!=ActorKind::Government)return SettlementReason::Unauthorized;
-            } else if constexpr (std::is_same_v<Command, FoodIntentCommand>) {
+            } else if constexpr (std::is_same_v<Command, FoodIntentCommand> || std::is_same_v<Command, FoodConsumptionCommand>) {
                 if(actor.kind!=ActorKind::Person) return SettlementReason::Unauthorized;
             } else if constexpr (std::is_same_v<Command, GoodsFlowCommand>) {
                 if (command.kind == GoodsFlowKind::Production && actor.kind != ActorKind::Business)
@@ -2128,6 +2185,18 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         }
         const auto goods_reason = convertGoods(inputs, {{rule.product, plan.output}});
         if (goods_reason != SettlementReason::None) return reject(goods_reason);
+    } else if constexpr (std::is_same_v<Command, FoodConsumptionCommand>) {
+        if (command.time.phase != 9 || command.portions.empty()) return reject(SettlementReason::InvalidRequest);
+        for (const auto& [product, quantity] : command.portions) {
+            if (!isFoodProduct(product) || !quantity.value()) return reject(SettlementReason::InvalidRequest);
+            if (quantity.value() > goodsBalance(command.actor_id, product).value()) return reject(SettlementReason::InsufficientGoods);
+        }
+        for (const auto& [product, quantity] : command.portions) {
+            const auto owned = goodsBalance(command.actor_id, product);
+            candidate->goods.insert_or_assign({command.actor_id, product}, owned.subtract(quantity));
+            recordGoods(command.actor_id, product, GoodsEntryKind::Consumption, quantity);
+            probe(SettlementStage::AfterInput);
+        }
     } else if constexpr (std::is_same_v<Command, GoodsFlowCommand>) {
         if (command.kind == GoodsFlowKind::Production &&
             (hasPrimaryProduction(command.actor_id) || hasProcessingProduction(command.actor_id) ||

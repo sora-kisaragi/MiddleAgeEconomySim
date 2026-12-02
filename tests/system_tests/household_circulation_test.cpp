@@ -1,0 +1,225 @@
+#include "circulation/employment.h"
+#include "circulation/fixture.h"
+#include "circulation/households.h"
+#include "circulation/merchant_handling.h"
+#include "system/simulation.h"
+
+#include <chrono>
+#include <gtest/gtest.h>
+
+using namespace economy;
+using namespace economy::circulation;
+
+namespace {
+
+TEST(HouseholdCirculationTest, MealChoiceCoversNeedAndPreservesUnusedProducts) {
+    const ProductId wheat(1), bread(2), wood(3), tool(4);
+    const FoodChoiceSettings choice{wheat, bread, Quantity(1), Quantity(2), Money(0), 20};
+    const Personality preference({10000, 0, 0, 0, 0, 0, 0});
+    const auto wheat_meal = selectMeal({{wheat, Quantity(3)}, {wood, Quantity(5)}, {tool, Quantity(1)}},
+        Quantity(2), choice, preference);
+    ASSERT_EQ(wheat_meal.size(), 1u);
+    EXPECT_EQ(wheat_meal.at(wheat), Quantity(2));
+    EXPECT_EQ(selectMeal({{bread, Quantity(1)}}, Quantity(1), choice, preference).at(bread), Quantity(1));
+    const auto efficient = selectMeal({{wheat, Quantity(1)}, {bread, Quantity(2)}}, Quantity(3), choice, preference);
+    EXPECT_EQ(efficient.at(wheat), Quantity(1));
+    EXPECT_EQ(efficient.at(bread), Quantity(1));
+}
+
+TEST(HouseholdCirculationTest, MultiProductMealIsAtomicAndDoesNotConsumeOtherGoods) {
+    const auto f = fourPersonFixture();
+    const auto person = f.registry.actorByKey("p0").id;
+    const auto wheat = f.settings.values().products.wheat;
+    const auto bread = f.settings.values().products.bread;
+    const auto wood = f.settings.values().products.wood;
+    auto input = f.goodsSetup();
+    input.balances = {{{person, wheat}, Quantity(2)}, {{person, bread}, Quantity(1)}, {{person, wood}, Quantity(1)}};
+    bool fail = false;
+    SettlementService ledger(f.registry, f.opening_cash, [&](SettlementStage stage) {
+        if (fail && stage == SettlementStage::AfterInput) throw std::runtime_error("meal fault");
+    }, input, f.fiscal);
+    const FoodConsumptionCommand command{CommandId(1), std::string(64, 'a'), ledger.stateVersion(), GameTime(1, 9, 1),
+        person, person, {{wheat, Quantity(1)}, {bread, Quantity(1)} }};
+    fail = true;
+    EXPECT_THROW(ledger.execute(command), std::runtime_error);
+    EXPECT_EQ(ledger.goodsBalance(person, wheat), Quantity(2));
+    EXPECT_EQ(ledger.goodsBalance(person, bread), Quantity(1));
+    EXPECT_FALSE(ledger.result(CommandId(1)));
+
+    fail = false;
+    EXPECT_EQ(ledger.execute(command).status, SettlementStatus::Succeeded);
+    EXPECT_EQ(ledger.execute(command).status, SettlementStatus::Succeeded);
+    EXPECT_EQ(ledger.goodsBalance(person, wheat), Quantity(1));
+    EXPECT_EQ(ledger.goodsBalance(person, bread), Quantity(0));
+    EXPECT_EQ(ledger.goodsBalance(person, wood), Quantity(1));
+    EXPECT_TRUE(ledger.auditConservation());
+}
+
+TEST(HouseholdCirculationTest, WagesFundOneIntentAndMealsSetTomorrowCapacityWithJournalProof) {
+    auto fixture = fourPersonFixture();
+    const auto actor = [&](const std::string& name) { return fixture.registry.actorByKey(name).id; };
+    const auto buyer = actor("p0"), holder = actor("p1"), baker_owner = actor("p2"), shop_owner = actor("p3");
+    const auto cheap = actor("merchant"), bakery = actor("bakery");
+    const auto staffed = fixture.registry.addBusiness("staffed-store", "営業中店舗", shop_owner, true);
+    auto config = fixture.settings.values();
+    config.merchants.emplace(staffed, Merchant{4, 6, 2});
+    const auto settings = validateSettings(fixture.registry, config);
+    const auto wheat = config.products.wheat, bread = config.products.bread, wood = config.products.wood;
+    auto goods = fixture.goodsSetup();
+    goods.merchant_units_per_labor = merchantHandlingRules(settings);
+    goods.balances = {{{holder, wheat}, Quantity(3)}, {{baker_owner, bread}, Quantity(1)},
+        {{holder, wood}, Quantity(2)}, {{cheap, wheat}, Quantity(2)}, {{staffed, wheat}, Quantity(2)}};
+    auto money = fixture.opening_cash;
+    money.emplace(fixture.registry.accountFor(staffed).id, Money(0));
+    auto runtime = std::make_shared<RuntimeGoods>(fixture.registry, goods, fixture.product_labels, money, fixture.fiscal);
+    std::vector<Person> people;
+    std::map<ActorId, LifeState> life;
+    for (const auto& [id, coefficient] : settings.values().life) {
+        Person person;
+        person.id = id;
+        person.runtime_goods = runtime;
+        person.labor_capacity = 99;
+        people.push_back(person);
+        life.emplace(id, LifeState::fromSettings(settings, id));
+    }
+    const std::map<ActorId, std::pair<std::string, std::int64_t>> shops{
+        {cheap, {"小麦", 4}}, {staffed, {"小麦", 5}}, {bakery, {"パン", 10}}};
+    std::vector<Business> businesses;
+    Market market;
+    market.bindGoods(runtime);
+    market.registerProduct("小麦", 5);
+    market.registerProduct("パン", 10);
+    for (const auto& [id, listing] : shops) {
+        Business b;
+        b.id = id;
+        b.runtime_goods = runtime;
+        b.product = listing.first;
+        b.price = listing.second;
+        businesses.push_back(b);
+    }
+    Government government;
+    government.id = actor("government");
+    government.runtime_goods = runtime;
+    LoanProvider lender;
+    lender.id = actor("lender");
+    lender.runtime_goods = runtime;
+    std::vector<TradeRoute> routes;
+    const auto path = std::filesystem::temp_directory_path() /
+        ("households-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".journal");
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() { std::error_code error; std::filesystem::remove(path, error); }
+    } cleanup{path};
+    runtime->startJournal(std::make_shared<SettlementJournal>(path), "household-test");
+    HouseholdCycle homes{1, "run", std::string(64, 'a'), settings, Money(0), 20, 5,
+        {{cheap, wheat, Money(4), 1}, {staffed, wheat, Money(5), 1}}, life};
+    EmploymentCycle work{{1, "run", std::string(64, 'a'), {0, 0}, 40,
+        {{bakery, {Quantity(1), Quantity(0), Quantity(1), Money(12), Money(12)}},
+         {staffed, {Quantity(1), Quantity(1), Quantity(1), Money(6), Money(0)}}},
+        {buyer}}, {}};
+    runtime->beginDay(1);
+    auto different_rules = config;
+    different_rules.food_units.at(wheat) = 2;
+    const auto different_settings = validateSettings(fixture.registry, different_rules);
+    auto mismatched = homes;
+    mismatched.people.at(holder) = LifeState::fromSettings(different_settings, holder);
+    EXPECT_THROW(runtime->validateHouseholdCycle(mismatched, 1,
+        {{buyer, Quantity(8)}, {holder, Quantity(8)}, {baker_owner, Quantity(8)}, {shop_owner, Quantity(8)}},
+        {cheap, bakery, staffed}), std::invalid_argument);
+    EXPECT_EQ(runtime->balance(holder, "小麦"), 3);
+    ASSERT_TRUE(simulateDay(people, businesses, market, government, lender, routes, nullptr,
+                           CirculationDayStages{&work, nullptr, nullptr, nullptr, nullptr, &homes}));
+    runtime->journalDayCommitted(1, {});
+    const auto& purchase = homes.purchases.at(buyer);
+    ASSERT_TRUE(purchase.intent);
+    EXPECT_EQ(purchase.orders, 2u);
+    EXPECT_EQ(purchase.rejected_orders, std::vector<SettlementReason>{SettlementReason::HandlingLimit});
+    EXPECT_EQ(purchase.spending, Money(10));
+    EXPECT_EQ(runtime->intent(*purchase.intent).required_purchase, Quantity(2));
+    EXPECT_EQ(runtime->intent(*purchase.intent).fulfilled, Quantity(2));
+    EXPECT_EQ(runtime->cash(buyer), 1);
+    EXPECT_EQ(runtime->balance(holder, "小麦"), 1);
+    EXPECT_EQ(runtime->balance(holder, "木材"), 2);
+    EXPECT_EQ(runtime->balance(cheap, "小麦"), 2);
+    EXPECT_EQ(homes.meals.at(buyer).record.capacity_today, Quantity(8));
+    EXPECT_EQ(homes.meals.at(buyer).record.capacity_next_day, Quantity(8));
+    EXPECT_EQ(homes.meals.at(shop_owner).record.capacity_today, Quantity(8));
+    EXPECT_EQ(homes.meals.at(shop_owner).record.capacity_next_day, Quantity(4));
+    EXPECT_EQ(homes.meals.at(shop_owner).record.shortage_days, 1);
+    EXPECT_GT(runtime->cash(shop_owner), 0);  // previously unavailable distribution, at phase 11
+
+    JournalReader reader(path);
+    RuntimeGoods recovered(fixture.registry, goods, fixture.product_labels, money, fixture.fiscal);
+    const auto replay = recovered.recoverJournal(reader, "household-test");
+    ASSERT_EQ(replay.last_committed_day, 1u);
+    ASSERT_TRUE(replay.last_day_data);
+    EXPECT_EQ(replay.last_day_data->life.at(buyer).fulfilled, Quantity(2));
+    EXPECT_EQ(replay.last_day_data->life.at(shop_owner).fasting_days, 1);
+    EXPECT_EQ(replay.last_day_data->next_labor_capacity.at(shop_owner), Quantity(4));
+    EXPECT_EQ(recovered.balance(holder, "小麦"), 1);
+    EXPECT_TRUE(recovered.audit());
+
+    runtime->journalDayStarted(2);
+    HouseholdCycle tomorrow{2, "run", std::string(64, 'a'), settings, Money(0), 20, 5, {}, {}};
+    std::map<ActorId, Quantity> capacities;
+    for (const auto& [id, meal] : homes.meals) {
+        tomorrow.people.emplace(id, meal.next);
+        capacities.emplace(id, meal.record.capacity_next_day);
+    }
+    EXPECT_NO_THROW(runtime->validateHouseholdCycle(tomorrow, 2, capacities, {cheap, bakery, staffed}));
+    tomorrow.people.at(shop_owner) = life.at(shop_owner).completeDay({{wheat, Quantity(2)}}).next;
+    capacities.at(shop_owner) = Quantity(8);
+    EXPECT_THROW(runtime->validateHouseholdCycle(tomorrow, 2, capacities, {cheap, bakery, staffed}),
+        std::invalid_argument);
+    auto changed_labor = config;
+    ++changed_labor.life.at(shop_owner).labor_base;
+    const auto changed_settings = validateSettings(fixture.registry, changed_labor);
+    HouseholdCycle changed{2, "run", std::string(64, 'a'), changed_settings, Money(0), 20, 5, {}, tomorrow.people};
+    changed.people.at(shop_owner) = LifeState::fromSettings(changed_settings, shop_owner).completeDay({}).next;
+    capacities.at(shop_owner) = homes.meals.at(shop_owner).record.capacity_next_day;
+    EXPECT_THROW(runtime->validateHouseholdCycle(changed, 2, capacities, {cheap, bakery, staffed}),
+        std::invalid_argument);
+}
+
+TEST(HouseholdCirculationTest, HandlingPartialFillKeepsTheSameIntentAndBuysTheRemainder) {
+    auto f = fourPersonFixture();
+    const auto person = f.registry.actorByKey("p0").id;
+    const auto owner = f.registry.actorByKey("p3").id;
+    const auto small = f.registry.actorByKey("merchant").id;
+    const auto second = f.registry.addBusiness("extra-shop", "別店舗", owner, true);
+    auto config = f.settings.values();
+    config.merchants.at(small).units_per_labor = 1;
+    config.merchants.emplace(second, Merchant{4, 6, 2});
+    const auto settings = validateSettings(f.registry, config);
+    const auto wheat = config.products.wheat;
+    auto goods = f.goodsSetup();
+    goods.balances = {{{small, wheat}, Quantity(2)}, {{second, wheat}, Quantity(3)}};
+    goods.merchant_units_per_labor = merchantHandlingRules(settings);
+    auto cash = f.opening_cash;
+    cash.insert_or_assign(f.registry.accountFor(person).id, Money(10));
+    RuntimeGoods runtime(f.registry, goods, f.product_labels, cash, f.fiscal);
+    HouseholdCycle cycle{1, "run", std::string(64, 'a'), settings, Money(0), 20, 4,
+        {{small, wheat, Money(4), 1}, {second, wheat, Money(5), 1}},
+        {{person, LifeState::fromSettings(settings, person)}}};
+    runtime.beginDay(1);
+    runtime.beginDay();
+    ASSERT_TRUE(runtime.startLaborDay({{person, Quantity(8)}, {owner, Quantity(8)}}));
+    runtime.openRetailQuotes(cycle);
+    ASSERT_TRUE(runtime.ownerWork(small, 1, 3));
+    ASSERT_TRUE(runtime.ownerWork(second, 1, 3));
+    const auto purchases = runtime.buyHouseholdFood(cycle, person);
+    ASSERT_TRUE(purchases.intent);
+    EXPECT_EQ(purchases.orders, 2u);
+    EXPECT_EQ(purchases.spending, Money(9));
+    EXPECT_EQ(purchases.secured, Quantity(2));
+    EXPECT_EQ(purchases.capacity_blocked, Quantity(1));
+    EXPECT_TRUE(purchases.rejected_orders.empty());
+    EXPECT_EQ(runtime.intent(*purchases.intent).target_need, Quantity(2));
+    const auto trades = runtime.trades();
+    ASSERT_EQ(trades.size(), 2u);
+    EXPECT_EQ(trades.front().intent_id, trades.back().intent_id);
+    EXPECT_EQ(runtime.balance(person, "小麦"), 2);
+    EXPECT_TRUE(runtime.audit());
+}
+
+} // namespace

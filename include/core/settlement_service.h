@@ -328,6 +328,16 @@ struct GoodsFlowCommand {
     Quantity labor_required{1}; // trusted batch coefficient, used only for production
 };
 
+struct FoodConsumptionCommand {
+    CommandId command_id;
+    std::string request_hash;
+    std::uint64_t expected_state_version;
+    GameTime time;
+    ActorId actor_id;
+    std::optional<ActorId> controller_person_id;
+    std::map<ProductId, Quantity> portions;
+};
+
 enum class GoodsEntryKind { Production, Receipt, Delivery, Input, Consumption, Disposal };
 struct GoodsEntry {
     CommandId command_id;
@@ -397,6 +407,12 @@ public:
     void commitDay(std::uint64_t day, CommittedDayData data = {});
     std::uint64_t lastCommittedDay() const noexcept { return journal_last_day_; }
     std::optional<std::uint64_t> openDay() const noexcept { return journal_open_day_; }
+    std::optional<CommittedLifeData> lastCommittedLife(ActorId person) const {
+        if (!journal_last_data_) return std::nullopt;
+        const auto found = journal_last_data_->life.find(person);
+        if (found == journal_last_data_->life.end()) return std::nullopt;
+        return found->second;
+    }
     void journalDayStarted(std::uint64_t day);
     void journalDayCommitted(std::uint64_t day, CommittedDayData data = {});
     JournalRecovery recoverJournal(JournalReader& reader, const std::string& scenario);
@@ -416,6 +432,7 @@ public:
                                             std::uint64_t initial_usable_day, std::uint64_t acquisition_delay) const;
 
     SettlementResult execute(const GoodsFlowCommand& command);
+    SettlementResult execute(const FoodConsumptionCommand& command);
     SettlementResult execute(const ToolCommand& command);
     SettlementResult execute(const LoanOriginationCommand& command);
     SettlementResult execute(const LoanAccrualCommand& command);

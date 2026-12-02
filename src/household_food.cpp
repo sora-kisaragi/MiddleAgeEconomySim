@@ -219,7 +219,7 @@ std::vector<Candidate> householdFoodCandidates(const Observation& observation, c
             if (order_size > 0) {
                 const auto per_unit = Money(next.cost.value() / next.quantity.value());
                 result.push_back({"food-order", PlaceOrderAction{*objective.intent, next.quote,
-                    Quantity(order_size), per_unit.multiply(order_size), false}});
+                    Quantity(order_size), per_unit.multiply(order_size), true}});
             }
         }
     }

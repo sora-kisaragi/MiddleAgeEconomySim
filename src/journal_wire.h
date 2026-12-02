@@ -58,6 +58,8 @@ public:
         return static_cast<std::size_t>(length);
     }
 
+    bool empty() const noexcept { return bytes_.empty(); }
+
     void end() const {
         if (!bytes_.empty()) throw std::runtime_error("unexpected trailing journal payload");
     }
@@ -213,6 +215,7 @@ JOURNAL_SHAPE(GovernmentSpendCommand, COMMAND_HEADER)
 JOURNAL_SHAPE(CapitalCommand, COMMAND_HEADER, v.business, v.amount, v.action)
 JOURNAL_SHAPE(BusinessFinanceCommand, COMMAND_HEADER, v.working_reserve)
 JOURNAL_SHAPE(PlannedProductionCommand, COMMAND_HEADER, v.recipe, v.batches, v.labor, v.tools)
+JOURNAL_SHAPE(FoodConsumptionCommand, COMMAND_HEADER, v.portions)
 #undef COMMAND_HEADER
 JOURNAL_SHAPE(SettlementResult, v.command_id, v.status, v.reason, v.version_before, v.version_after, v.amount,
               v.loan_id, v.filled_quantity, v.intent_id, v.order_id, v.intent_version)
@@ -242,6 +245,8 @@ JOURNAL_SHAPE(AccountingTotals, v.sales, v.cost_of_sales, v.wages, v.wear, v.inv
               v.interest_expense, v.interest_income, v.subsidies, v.forgiven_principal, v.forgiven_interest,
               v.bad_debt_principal, v.bad_debt_interest, v.distributions, v.opening_capital, v.profit,
               v.operating_cash_flow)
+JOURNAL_SHAPE(CommittedLifeData, v.capacity_today, v.need, v.consumed, v.fulfilled, v.shortage,
+              v.shortage_days, v.fasting_days, v.next_capacity, v.labor_base, v.labor_min)
 JOURNAL_SHAPE(CommittedDayData, v.reference_prices, v.next_labor_capacity, v.satisfaction)
 JOURNAL_SHAPE(GoodsEntry, v.command_id, v.time, v.actor_id, v.product_id, v.kind, v.quantity)
 JOURNAL_SHAPE(ToolEntry, v.command_id, v.time, v.tool_id, v.kind, v.owner_before, v.owner_after,
