@@ -45,11 +45,34 @@ struct CommittedLifeData {
     Quantity labor_min;
 };
 
+enum class FoodShortfallReason {
+    ConsumptionChoice, CashShortage, NoSeller, SearchLimit, PolicyChoice, IdleSeller, HandlingLimit, StockShortage
+};
+
+struct CommittedOperationData {
+    bool active;
+    OperatingReason reason;
+    Quantity activity;
+    Quantity below_target;
+    std::int64_t days_in_state;
+    std::int64_t days_for_reason;
+    std::optional<bool> resumed; // false denotes a transition to idle
+};
+
+struct CommittedEconomyData {
+    std::map<ActorId, std::map<FoodShortfallReason, Quantity>> shortfalls;
+    std::map<ActorId, CommittedOperationData> operations;
+    std::int64_t below_half_streak;
+    bool village_impaired;
+    std::optional<bool> changed_impairment; // true denotes the start of impairment
+};
+
 struct CommittedDayData {
     std::map<ProductId, Money> reference_prices;
     std::map<ActorId, Quantity> next_labor_capacity;
     std::map<ActorId, std::int64_t> satisfaction;
     std::map<ActorId, CommittedLifeData> life{};
+    std::optional<CommittedEconomyData> economy = std::nullopt;
 };
 
 struct JournalRecovery {

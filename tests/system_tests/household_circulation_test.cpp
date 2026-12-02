@@ -117,6 +117,12 @@ TEST(HouseholdCirculationTest, WagesFundOneIntentAndMealsSetTomorrowCapacityWith
         {{bakery, {Quantity(1), Quantity(0), Quantity(1), Money(12), Money(12)}},
          {staffed, {Quantity(1), Quantity(1), Quantity(1), Money(6), Money(0)}}},
         {buyer}}, {}};
+    const auto previous = [](ActorId business) {
+        return OperatingDayState{business, 0, OperatingStatus::Active, OperatingReason::Plan,
+                                 Quantity(0), Quantity(0), 0, 0, {}};
+    };
+    EconomicCycle outcome{1, {{cheap, {previous(cheap), Quantity(2)}},
+        {staffed, {previous(staffed), Quantity(2)}}}, {}, {}};
     runtime->beginDay(1);
     auto different_rules = config;
     different_rules.food_units.at(wheat) = 2;
@@ -128,7 +134,7 @@ TEST(HouseholdCirculationTest, WagesFundOneIntentAndMealsSetTomorrowCapacityWith
         {cheap, bakery, staffed}), std::invalid_argument);
     EXPECT_EQ(runtime->balance(holder, "小麦"), 3);
     ASSERT_TRUE(simulateDay(people, businesses, market, government, lender, routes, nullptr,
-                           CirculationDayStages{&work, nullptr, nullptr, nullptr, nullptr, &homes}));
+                           CirculationDayStages{&work, nullptr, nullptr, nullptr, nullptr, &homes, &outcome}));
     runtime->journalDayCommitted(1, {});
     const auto& purchase = homes.purchases.at(buyer);
     ASSERT_TRUE(purchase.intent);
@@ -147,6 +153,11 @@ TEST(HouseholdCirculationTest, WagesFundOneIntentAndMealsSetTomorrowCapacityWith
     EXPECT_EQ(homes.meals.at(shop_owner).record.capacity_next_day, Quantity(4));
     EXPECT_EQ(homes.meals.at(shop_owner).record.shortage_days, 1);
     EXPECT_GT(runtime->cash(shop_owner), 0);  // previously unavailable distribution, at phase 11
+    ASSERT_TRUE(outcome.result);
+    EXPECT_EQ(outcome.result->shortage.at(shop_owner).at(FoodShortfallReason::CashShortage), Quantity(2));
+    EXPECT_TRUE(outcome.result->shortage.at(buyer).empty());
+    EXPECT_EQ(outcome.result->operations.at(cheap).transition, OperationTransition::WentIdle);
+    EXPECT_EQ(outcome.result->operations.at(staffed).activity, Quantity(2));
 
     JournalReader reader(path);
     RuntimeGoods recovered(fixture.registry, goods, fixture.product_labels, money, fixture.fiscal);
@@ -156,10 +167,26 @@ TEST(HouseholdCirculationTest, WagesFundOneIntentAndMealsSetTomorrowCapacityWith
     EXPECT_EQ(replay.last_day_data->life.at(buyer).fulfilled, Quantity(2));
     EXPECT_EQ(replay.last_day_data->life.at(shop_owner).fasting_days, 1);
     EXPECT_EQ(replay.last_day_data->next_labor_capacity.at(shop_owner), Quantity(4));
+    ASSERT_TRUE(replay.last_day_data->economy);
+    EXPECT_EQ(replay.last_day_data->economy->shortfalls.at(shop_owner).at(FoodShortfallReason::CashShortage), Quantity(2));
+    EXPECT_FALSE(replay.last_day_data->economy->operations.at(cheap).active);
     EXPECT_EQ(recovered.balance(holder, "小麦"), 1);
     EXPECT_TRUE(recovered.audit());
 
     runtime->journalDayStarted(2);
+    const auto tracked = std::set<ActorId>{cheap, bakery, staffed};
+    const auto& previous_economy = *outcome.result;
+    EconomicCycle economy_tomorrow{2, {
+        {cheap, {previous_economy.operations.at(cheap), Quantity(2)}},
+        {staffed, {previous_economy.operations.at(staffed), Quantity(2)}}}, previous_economy.village, {}};
+    EXPECT_NO_THROW(runtime->validateEconomicCycle(economy_tomorrow, 2, tracked));
+    auto false_streak = economy_tomorrow;
+    ++false_streak.previous_village.consecutive_below_half;
+    EXPECT_THROW(runtime->validateEconomicCycle(false_streak, 2, tracked), std::invalid_argument);
+    auto false_operations = economy_tomorrow;
+    false_operations.businesses.at(cheap).previous.status = OperatingStatus::Active;
+    EXPECT_THROW(runtime->validateEconomicCycle(false_operations, 2, tracked), std::invalid_argument);
+
     HouseholdCycle tomorrow{2, "run", std::string(64, 'a'), settings, Money(0), 20, 5, {}, {}};
     std::map<ActorId, Quantity> capacities;
     for (const auto& [id, meal] : homes.meals) {

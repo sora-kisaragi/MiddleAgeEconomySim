@@ -148,6 +148,19 @@ ProcurementResult RuntimeGoods::procureInputs(const ProcurementCycle& cycle, con
     };
     auto [batches, materials] = materialPlan(result.batches_with_labor);
     result.planned_batches = batches;
+    if (plan.operation.planned_batches.value() && !result.batches_with_labor.value()) {
+        result.blocked_operation = OperatingReason::Labor;
+    } else if (result.batches_with_labor.value() && !batches.value()) {
+        const bool can_source_one = std::all_of(recipe.inputs.begin(), recipe.inputs.end(), [&](const auto& item) {
+            const auto& [product, units] = item;
+            auto need = std::max<std::int64_t>(0, units - facts.owned_material.at(product).value());
+            for (const auto& offer : offers) {
+                if (offer.quote.product == product) need -= std::min(need, offer.available.value());
+            }
+            return need == 0;
+        });
+        result.blocked_operation = can_source_one ? OperatingReason::Cash : OperatingReason::Materials;
+    }
 
     std::set<CommandId> earlier_orders;
     for (const auto& row : service_.orderHistory()) {

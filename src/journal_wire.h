@@ -247,6 +247,10 @@ JOURNAL_SHAPE(AccountingTotals, v.sales, v.cost_of_sales, v.wages, v.wear, v.inv
               v.operating_cash_flow)
 JOURNAL_SHAPE(CommittedLifeData, v.capacity_today, v.need, v.consumed, v.fulfilled, v.shortage,
               v.shortage_days, v.fasting_days, v.next_capacity, v.labor_base, v.labor_min)
+JOURNAL_SHAPE(CommittedOperationData, v.active, v.reason, v.activity, v.below_target, v.days_in_state,
+              v.days_for_reason, v.resumed)
+JOURNAL_SHAPE(CommittedEconomyData, v.shortfalls, v.operations, v.below_half_streak,
+              v.village_impaired, v.changed_impairment)
 JOURNAL_SHAPE(CommittedDayData, v.reference_prices, v.next_labor_capacity, v.satisfaction)
 JOURNAL_SHAPE(GoodsEntry, v.command_id, v.time, v.actor_id, v.product_id, v.kind, v.quantity)
 JOURNAL_SHAPE(ToolEntry, v.command_id, v.time, v.tool_id, v.kind, v.owner_before, v.owner_after,

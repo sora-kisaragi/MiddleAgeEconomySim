@@ -14,6 +14,8 @@ struct MerchantRestockResult;
 struct HouseholdCycle;
 struct FoodPurchases;
 struct CompletedLifeDay;
+struct EconomicCycle;
+struct EconomyDay;
 }
 
 class Market;
@@ -37,18 +39,20 @@ public:
     }
     void beginDay(std::uint64_t day) { service_.beginDay(day); }
     void commitDay(std::uint64_t day, economy::CommittedDayData data = {}) {
-        addHouseholdDay(day, data);
+        addClosingData(day, data);
         service_.commitDay(day, std::move(data));
         pending_life_.clear();
+        pending_economy_.reset();
     }
     void journalDayStarted(std::uint64_t day) { service_.journalDayStarted(day); }
     void journalDayCommitted(std::uint64_t day, economy::CommittedDayData data) {
-        addHouseholdDay(day, data);
+        addClosingData(day, data);
         service_.journalDayCommitted(day, std::move(data));
         pending_life_.clear();
+        pending_economy_.reset();
     }
 private:
-    void addHouseholdDay(std::uint64_t day, economy::CommittedDayData& data) const {
+    void addClosingData(std::uint64_t day, economy::CommittedDayData& data) const {
         if (!pending_life_.empty()) {
             if (day != day_ || !data.life.empty()) throw std::invalid_argument("invalid pending household day");
             data.life = pending_life_;
@@ -58,6 +62,10 @@ private:
                     throw std::invalid_argument("household next capacity does not match pending day");
                 }
             }
+        }
+        if (pending_economy_) {
+            if (data.economy || day != day_) throw std::invalid_argument("invalid pending economic day");
+            data.economy = pending_economy_;
         }
     }
 public:
@@ -316,9 +324,17 @@ public:
         const std::set<economy::ActorId>& businesses) const;
     void openRetailQuotes(const economy::circulation::HouseholdCycle& cycle);
     economy::circulation::FoodPurchases buyHouseholdFood(const economy::circulation::HouseholdCycle& cycle,
-        economy::ActorId person);
+        economy::ActorId person, const std::optional<std::set<economy::ActorId>>& idle_sellers = std::nullopt);
+    void validateEconomicCycle(const economy::circulation::EconomicCycle& cycle, std::uint64_t day,
+        const std::set<economy::ActorId>& businesses) const;
+    economy::circulation::EconomyDay observeEconomyDay(const economy::circulation::EconomicCycle& cycle,
+        const std::map<economy::ActorId, economy::circulation::FoodPurchases>& purchases,
+        const std::map<economy::ActorId, economy::circulation::CompletedLifeDay>& meals,
+        const economy::circulation::HouseholdCycle& household,
+        const std::map<economy::ActorId, economy::circulation::ProcurementResult>* procurement = nullptr) const;
     economy::circulation::CompletedLifeDay eatHouseholdMeal(const economy::circulation::HouseholdCycle& cycle,
         economy::ActorId person);
+    void recordEconomicDay(const economy::circulation::EconomyDay& day);
     void recordHouseholdDay(const std::map<economy::ActorId, economy::circulation::CompletedLifeDay>& meals);
     void completePublicWork();
     void validateEmploymentPlan(const economy::circulation::EmploymentPlan& plan, std::uint64_t day,
@@ -415,6 +431,7 @@ public:
     std::vector<economy::GoodsEntry> history() const { return service_.goodsHistory(); }
 private:
     std::map<economy::ActorId, economy::CommittedLifeData> pending_life_;
+    std::optional<economy::CommittedEconomyData> pending_economy_;
     economy::Quantity validateProductionPlan(const economy::circulation::BusinessPlan& plan, std::uint64_t day,
         const std::string& product, const economy::DatedProductionRule& rule) const;
     economy::DatedProductionPlan producePlanned(const economy::circulation::BusinessPlan& plan,

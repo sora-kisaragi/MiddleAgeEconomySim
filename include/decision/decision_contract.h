@@ -55,7 +55,6 @@ struct DistributeAction { ActorId owner; Money gross; Money reserve; };
 struct SetNextPriceAction { ProductId product; TradeChannel channel; Money unit_price; std::uint64_t effective_day; };
 
 enum class OperatingStatus { Active, Idle };
-enum class OperatingReason { Plan, Demand, Cash, Materials, Labor, Capacity };
 struct SetOperatingPlanAction {
     std::string recipe;
     Quantity target_batches;

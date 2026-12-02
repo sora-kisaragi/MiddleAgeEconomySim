@@ -205,6 +205,8 @@ struct Rate {
     }
 };
 
+enum class OperatingReason { Plan, Demand, Cash, Materials, Labor, Capacity, Stock };
+
 // Day 0 is initialization. Simulated days have phases 1 through 12.
 struct GameTime {
     const std::uint64_t day;

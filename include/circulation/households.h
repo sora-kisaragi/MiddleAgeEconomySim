@@ -1,6 +1,6 @@
 #pragma once
 
-#include "circulation/life.h"
+#include "circulation/economic_conditions.h"
 #include "decision/household_food.h"
 
 namespace economy::circulation {
@@ -20,6 +20,7 @@ struct FoodPurchases {
     std::vector<SettlementReason> rejected_orders;
     Quantity capacity_blocked{0};
     bool search_limit_reached = false;
+    std::optional<FoodShortfallEvidence> evidence;
 };
 
 struct HouseholdCycle {
@@ -34,6 +35,7 @@ struct HouseholdCycle {
     std::map<ActorId, LifeState> people;
     std::map<ActorId, FoodPurchases> purchases{};
     std::map<ActorId, CompletedLifeDay> meals{};
+    const IDecisionPolicy* policy = nullptr;
 };
 
 std::map<ProductId, Quantity> selectMeal(const std::map<ProductId, Quantity>& inventory, Quantity need,
