@@ -191,9 +191,9 @@ struct SettlementService::State {
     std::set<std::pair<std::uint64_t,ActorId>> distributed_days;
     SettlementHistory<CapitalEntry> capital_history;
     std::map<std::pair<ActorId, ProductId>, Quantity> goods;
-    std::map<std::tuple<std::uint64_t,ActorId,ActorId>,LaborSlot> labor_slots;
+    SettlementRecordPages<std::tuple<std::uint64_t,ActorId,ActorId>,LaborSlot,SettlementDatePage> labor_slots;
     std::map<std::pair<std::uint64_t, ActorId>, Quantity> handling;
-    std::map<std::pair<std::uint64_t,ActorId>,Quantity> capacities;
+    SettlementRecordPages<std::pair<std::uint64_t,ActorId>,Quantity,SettlementDatePage> capacities;
     SettlementHistory<LaborEntry> labor_history;
     std::map<ActorId,IncomeTaxState> income_tax;
     SettlementHistory<IncomeEntry> income_history;
@@ -206,20 +206,23 @@ struct SettlementService::State {
     Quantity laborFor(ActorId employer) const {
         Quantity sum(0);
         if(labor_closed || !labor_initialized) return sum;
-        for(const auto& row:labor_slots) if(row.second.day==labor_day && row.second.employer==employer)
+        for (const auto& row : labor_slots.page(labor_day)) if(row.second.employer==employer)
             sum=sum.add(row.second.remaining);
         return sum;
     }
     Quantity grantedTo(ActorId worker) const {
         Quantity sum(0);
-        for(const auto& row:labor_slots) if(row.second.day==labor_day && row.second.worker==worker)
-            sum=sum.add(row.second.granted);
+        const auto& slots = labor_slots.page(labor_day);
+        const auto first = slots.lower_bound({labor_day, worker, ActorId(1)});
+        for (auto it = first; it != slots.end() && std::get<1>(it->first) == worker; ++it) {
+            sum = sum.add(it->second.granted);
+        }
         return sum;
     }
     Quantity capacityLeft(ActorId worker) const {
         if(labor_closed || !labor_initialized) return Quantity(0);
-        const auto found=capacities.find({labor_day,worker});
-        return found==capacities.end()?Quantity(0):found->second.subtract(grantedTo(worker));
+        const auto* found = capacities.find({labor_day,worker});
+        return found ? found->subtract(grantedTo(worker)) : Quantity(0);
     }
     SettlementHistory<GoodsEntry> goods_history;
     std::map<ToolId, ToolRecord> tools;
@@ -1441,11 +1444,15 @@ Quantity SettlementService::remainingCapacity(ActorId worker) const {
 }
 std::optional<Quantity> SettlementService::laborCapacity(ActorId worker, std::uint64_t day) const {
     if (registry_.actor(worker).kind != ActorKind::Person) throw std::invalid_argument("labor capacity needs a person");
-    const auto found = state_->capacities.find({day, worker});
-    return found == state_->capacities.end() ? std::nullopt : std::optional<Quantity>(found->second);
+    const auto* found = state_->capacities.find({day, worker});
+    return found ? std::optional<Quantity>(*found) : std::nullopt;
 }
 std::vector<LaborSlot> SettlementService::laborSlots() const {
-    std::vector<LaborSlot> result;for(const auto& row:state_->labor_slots)result.push_back(row.second);return result;
+    std::vector<LaborSlot> result;
+    for (const auto& day : state_->labor_slots.pages()) {
+        for (const auto& row : *day.second) result.push_back(row.second);
+    }
+    return result;
 }
 std::vector<LaborEntry> SettlementService::laborHistory() const {return state_->labor_history.copyEntries();}
 
@@ -1843,12 +1850,13 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
     const auto allocateSlot = [&](ActorId employer,ActorId worker,Quantity units,Money wage) {
         candidate->laborFor(employer).add(units);
         const auto key=std::make_tuple(command.time.day,worker,employer);
-        auto found=candidate->labor_slots.find(key);
-        if(found==candidate->labor_slots.end())candidate->labor_slots.emplace(key,LaborSlot{worker,employer,
+        if (!candidate->labor_slots.find(key)) candidate->labor_slots.emplace(key,LaborSlot{worker,employer,
             command.time.day,units,units,Quantity(0),Quantity(0),wage});
         else {
-            found->second.granted=found->second.granted.add(units);found->second.remaining=found->second.remaining.add(units);
-            found->second.paid_wage=found->second.paid_wage.add(wage);
+            auto& slot = candidate->labor_slots.edit(key);
+            slot.granted = slot.granted.add(units);
+            slot.remaining = slot.remaining.add(units);
+            slot.paid_wage = slot.paid_wage.add(wage);
         }
         candidate->labor_history.push_back({command.command_id,command.time,LaborEntryKind::Allocated,worker,employer,units,wage});
     };
@@ -1935,9 +1943,10 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             return SettlementReason::InsufficientLabor;
         if(candidate->laborFor(employer).value()<units.value())return SettlementReason::InsufficientLabor;
         auto remaining=units;
-        for(auto& row:candidate->labor_slots) {
-            auto& slot=row.second;
-            if(slot.day!=command.time.day || slot.employer!=employer || !slot.remaining.value())continue;
+        const auto active_slots = candidate->labor_slots.pages().at(command.time.day);
+        for (const auto& row : *active_slots) {
+            if (row.second.employer != employer || !row.second.remaining.value()) continue;
+            auto& slot = candidate->labor_slots.edit(row.first);
             const Quantity used(std::min(remaining.value(),slot.remaining.value()));
             slot.remaining=slot.remaining.subtract(used);slot.consumed=slot.consumed.add(used);
             candidate->labor_history.push_back({command.command_id,command.time,LaborEntryKind::Consumed,
@@ -2214,12 +2223,15 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
     } else if constexpr(std::is_same_v<Command,LaborDayCommand>) {
         if(command.time.day<candidate->labor_day)return reject(SettlementReason::InvalidTime);
         const auto expire = [&]() {
-            for(auto& row:candidate->labor_slots) {
-                auto& slot=row.second;
-                if(slot.remaining.value()) {
-                    candidate->labor_history.push_back({command.command_id,command.time,LaborEntryKind::Expired,
-                        slot.worker,slot.employer,slot.remaining,Money(0)});
-                    slot.expired=slot.expired.add(slot.remaining);slot.remaining=Quantity(0);
+            for (const auto& day : candidate->labor_slots.pages()) {
+                const auto slots = day.second;
+                for (const auto& row : *slots) {
+                    if (row.second.remaining.value()) {
+                        auto& slot = candidate->labor_slots.edit(row.first);
+                        candidate->labor_history.push_back({command.command_id,command.time,LaborEntryKind::Expired,
+                            slot.worker,slot.employer,slot.remaining,Money(0)});
+                        slot.expired=slot.expired.add(slot.remaining);slot.remaining=Quantity(0);
+                    }
                 }
             }
         };
@@ -2242,7 +2254,9 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             }
             if(candidate->labor_initialized) {
                 std::map<ActorId,Quantity> original;
-                for(const auto& row:candidate->capacities)if(row.first.first==command.time.day)original.emplace(row.first.second,row.second);
+                for (const auto& row : candidate->capacities.page(command.time.day)) {
+                    original.emplace(row.first.second, row.second);
+                }
                 if(original!=command.capacities)return reject(SettlementReason::InvalidRequest);
             } else {
                 for(const auto& row:command.capacities)candidate->capacities.emplace(std::make_pair(command.time.day,row.first),row.second);
@@ -2652,10 +2666,12 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         if(b.spent.value()>b.limit.value() || b.limit.value()>b.opening_cash.value() || b.limit.value()>b.configured_limit.value())
             throw std::logic_error("government budget invariant failed");
     }
-    for(const auto& row:candidate->labor_slots) {
-        const auto& slot=row.second;
-        if(!(slot.granted==slot.remaining.add(slot.consumed).add(slot.expired)))
-            throw std::logic_error("labor slot conservation failed");
+    for (const auto& day : candidate->labor_slots.pages()) {
+        for (const auto& row : *day.second) {
+            const auto& slot = row.second;
+            if (!(slot.granted == slot.remaining.add(slot.consumed).add(slot.expired)))
+                throw std::logic_error("labor slot conservation failed");
+        }
     }
     for (const auto& row : candidate->loans) {
         const auto& loan = row.second;

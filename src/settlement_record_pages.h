@@ -4,20 +4,31 @@
 #include <map>
 #include <memory>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 
 namespace economy {
 
-// IDs are ordered and never removed from the settlement's permanent index.
+template<class Key>
+struct SettlementIdPage {
+    std::uint64_t operator()(const Key& key) const noexcept { return (key.value() - 1) / 128; }
+};
+
+struct SettlementDatePage {
+    template<class Key>
+    std::uint64_t operator()(const Key& key) const noexcept { return std::get<0>(key); }
+};
+
+// Keys are ordered by page and never removed from the permanent index.
 // Candidates copy only a page they update. The published index remains readable
 // across rejected commands and the journal's fault probes.
-template<class Key, class Record>
+template<class Key, class Record, class PageIndex = SettlementIdPage<Key>>
 class SettlementRecordPages {
 public:
     using Page = std::map<Key, Record>;
 
     const Record* find(Key key) const {
-        const auto group = pages_.find(pageOf(key));
+        const auto group = pages_.find(PageIndex{}(key));
         if (group == pages_.end()) return nullptr;
         const auto found = group->second->find(key);
         return found == group->second->end() ? nullptr : std::addressof(found->second);
@@ -30,7 +41,7 @@ public:
     }
 
     Record& edit(Key key) {
-        auto& page = pages_.at(pageOf(key));
+        auto& page = pages_.at(PageIndex{}(key));
         if (page.unique()) return page->at(key);
         auto copy = std::make_shared<Page>(*page);
         auto& record = copy->at(key);
@@ -39,7 +50,7 @@ public:
     }
 
     void emplace(Key key, Record record) {
-        const auto ordinal = pageOf(key);
+        const auto ordinal = PageIndex{}(key);
         const auto group = pages_.find(ordinal);
         if (group == pages_.end()) {
             auto page = std::make_shared<Page>();
@@ -54,11 +65,15 @@ public:
         }
     }
 
+    const Page& page(std::uint64_t ordinal) const {
+        static const Page empty;
+        const auto found = pages_.find(ordinal);
+        return found == pages_.end() ? empty : *found->second;
+    }
+
     const auto& pages() const noexcept { return pages_; }
 
 private:
-    static constexpr std::uint64_t records_per_page = 128;
-    static std::uint64_t pageOf(Key key) noexcept { return (key.value() - 1) / records_per_page; }
     std::map<std::uint64_t, std::shared_ptr<Page>> pages_;
 };
 
