@@ -344,9 +344,9 @@ void mapDelta(Writer& w, const std::map<K, V>& before, const std::map<K, V>& aft
     w.put(changed);
 }
 
-template<class K, class V>
-void mapDelta(Writer& w, const SettlementRecordPages<K, V>& before,
-              const SettlementRecordPages<K, V>& after) {
+template<class K, class V, class PageIndex>
+void mapDelta(Writer& w, const SettlementRecordPages<K, V, PageIndex>& before,
+              const SettlementRecordPages<K, V, PageIndex>& after) {
     std::vector<std::pair<K, std::optional<V>>> changed;
     for (const auto& [ordinal, page] : after.pages()) {
         const auto previous = before.pages().find(ordinal);

@@ -142,6 +142,29 @@ TEST(SettlementJournalTest, CandidateHistoryKeepsPublishedPagesAndOrdering) {
     for (int event = 0; event < 140; ++event) EXPECT_EQ(all.at(event), event);
 }
 
+TEST(SettlementJournalTest, DatePagesKeepPriorSlotsAndVersionOneOrder) {
+    using Key = std::tuple<std::uint64_t, ActorId, ActorId>;
+    const Key first{1, ActorId(4), ActorId(2)};
+    const Key second{2, ActorId(1), ActorId(2)};
+    const Key added{2, ActorId(1), ActorId(3)};
+    SettlementRecordPages<Key, Quantity, SettlementDatePage> original;
+    original.emplace(second, Quantity(2));
+    original.emplace(first, Quantity(3));
+    auto candidate = original;
+    candidate.edit(second) = Quantity(1);
+    candidate.emplace(added, Quantity(4));
+    EXPECT_EQ(original.page(2).at(second), Quantity(2));
+    EXPECT_EQ(candidate.page(1).at(first), Quantity(3));
+    EXPECT_TRUE(candidate.page(3).empty());
+
+    journal_wire::Writer flat_wire, paged_wire;
+    const std::map<Key, Quantity> flat_before{{first, Quantity(3)}, {second, Quantity(2)}};
+    const std::map<Key, Quantity> flat_after{{first, Quantity(3)}, {second, Quantity(1)}, {added, Quantity(4)}};
+    journal_wire::mapDelta(flat_wire, flat_before, flat_after);
+    journal_wire::mapDelta(paged_wire, original, candidate);
+    EXPECT_EQ(paged_wire.bytes(), flat_wire.bytes());
+}
+
 TEST(SettlementJournalTest, FailureAtEveryPublicationBoundaryReplaysOnlyCompleteRecords) {
     for (auto stage : {JournalStage::BeforeWrite, JournalStage::AfterFrameHeader, JournalStage::BeforeSync,
                        JournalStage::AfterSync, JournalStage::BeforeStatePublish, JournalStage::AfterStatePublish}) {
