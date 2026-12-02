@@ -178,6 +178,7 @@ struct SettlementService::State {
     std::vector<CapitalEntry> capital_history;
     std::map<std::pair<ActorId, ProductId>, Quantity> goods;
     std::map<std::tuple<std::uint64_t,ActorId,ActorId>,LaborSlot> labor_slots;
+    std::map<std::pair<std::uint64_t, ActorId>, Quantity> handling;
     std::map<std::pair<std::uint64_t,ActorId>,Quantity> capacities;
     std::vector<LaborEntry> labor_history;
     std::map<ActorId,IncomeTaxState> income_tax;
@@ -369,6 +370,9 @@ std::string SettlementService::openingJournalPayload(const std::string& scenario
     if (!goods_setup_.processing_production.empty()) {
         wire.fields(std::string("processing-production.v1"), goods_setup_.processing_production);
     }
+    if (!goods_setup_.merchant_units_per_labor.empty()) {
+        wire.fields(std::string("merchant-handling.v1"), goods_setup_.merchant_units_per_labor);
+    }
     return wire.bytes();
 }
 
@@ -511,6 +515,9 @@ void SettlementService::publishJournalCommand(const State& next, CommandId id) {
     appended(wire, state_->accounting_history, next.accounting_history);
     appended(wire, state_->cost_history, next.cost_history);
     appended(wire, state_->capital_history, next.capital_history);
+    if (!goods_setup_.merchant_units_per_labor.empty()) {
+        mapDelta(wire, state_->handling, next.handling);
+    }
     appendJournal(JournalKind::Command, wire.bytes());
 }
 
@@ -614,6 +621,29 @@ bool SettlementService::auditConservation() const {
     for (const auto& [id, tool] : state_->tools) {
         (void)id;
         if (tool.state != ToolState::Disposed && !expected.count({tool.owner, tool.product})) return false;
+    }
+    if (!goods_setup_.merchant_units_per_labor.empty()) {
+        std::map<std::pair<std::uint64_t, ActorId>, Quantity> units, labor;
+        const auto add = [](auto& rows, std::uint64_t day, ActorId actor, Quantity quantity) {
+            const auto at = rows.try_emplace(std::make_pair(day, actor), Quantity(0)).first;
+            at->second = at->second.add(quantity);
+        };
+        for (const auto& trade : state_->trades) {
+            for (auto actor : {trade.buyer, trade.seller}) {
+                if (goods_setup_.merchant_units_per_labor.count(actor)) add(units, trade.time.day, actor, trade.quantity);
+            }
+        }
+        for (const auto& entry : state_->labor_history) {
+            if (entry.kind == LaborEntryKind::Consumed && goods_setup_.merchant_units_per_labor.count(entry.employer)) {
+                add(labor, entry.time.day, entry.employer, entry.units);
+            }
+        }
+        if (units != state_->handling || units.size() != labor.size()) return false;
+        for (const auto& [key, number] : units) {
+            const auto used = labor.find(key);
+            if (used == labor.end() || used->second.value() !=
+                foodQuantityCeiling(number, goods_setup_.merchant_units_per_labor.at(key.second))) return false;
+        }
     }
     return true;
 }
@@ -880,6 +910,14 @@ SettlementService::SettlementService(const ActorRegistry& registry,
         }
         for (const auto& [product, units] : recipe->second.inputs) units.multiply(rule.daily_batches.value());
     }
+    for (const auto& [merchant, units] : goods_setup_.merchant_units_per_labor) {
+        const auto& actor = registry_.actor(merchant);
+        const auto& store = registry_.store(registry_.storeFor(merchant));
+        if (!actor.active || actor.kind != ActorKind::Business || !store.active || !units.value() ||
+            hasPrimaryProduction(merchant) || hasProcessingProduction(merchant)) {
+            throw std::invalid_argument("invalid merchant handling rule");
+        }
+    }
     for (const auto& balance : goods_setup_.balances) {
         if (goods_setup_.tool_products.count(balance.first.second))
             throw std::invalid_argument("tool balances must be derived from ToolId records");
@@ -1040,6 +1078,23 @@ Quantity SettlementService::saleableQuantity(ActorId seller, ProductId product) 
             tool.remaining_durability == tool.initial_durability) count = checkedAdd(count, 1);
     }
     return Quantity(count);
+}
+
+std::optional<MerchantHandling> SettlementService::merchantHandling(ActorId merchant, std::uint64_t day) const {
+    const auto rule = goods_setup_.merchant_units_per_labor.find(merchant);
+    if (rule == goods_setup_.merchant_units_per_labor.end()) return std::nullopt;
+    const auto& actor = registry_.actor(merchant);
+    if (day == 0 || day > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+        throw std::invalid_argument("invalid merchant handling day");
+    }
+    const auto found = state_->handling.find({day, merchant});
+    const auto handled = found == state_->handling.end() ? Quantity(0) : found->second;
+    const auto per_labor = rule->second.value();
+    const auto used = foodQuantityCeiling(handled, rule->second);
+    const auto spare_used = (per_labor - handled.value() % per_labor) % per_labor;
+    const bool open = actor.active && day == state_->labor_day && state_->labor_initialized && !state_->labor_closed;
+    const auto left = open ? checkedAdd(checkedMultiply(state_->laborFor(merchant).value(), per_labor), spare_used) : 0;
+    return MerchantHandling{handled, Quantity(used), Quantity(left)};
 }
 
 IncomeTaxState SettlementService::incomeTax(ActorId person) const {
@@ -1416,6 +1471,7 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
     std::optional<IntentId> intent_id;
     std::optional<OrderId> order_id;
     Quantity filled_quantity(0);
+    SettlementReason success_reason = SettlementReason::None;
     auto status = SettlementStatus::Succeeded;
     auto candidate = std::make_unique<State>(*state_);
     const auto payIncome = [&](ActorId payer,ActorId recipient,Money gross,IncomeKind kind) {
@@ -1565,6 +1621,18 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         }
         return SettlementReason::None;
     };
+    const auto advanceHandling = [&](ActorId merchant, const MerchantHandling& before, Quantity quantity) {
+        const auto key = std::make_pair(command.time.day, merchant);
+        const auto after = before.handled.add(quantity);
+        const auto used = Quantity(foodQuantityCeiling(after, goods_setup_.merchant_units_per_labor.at(merchant)));
+        const auto delta = used.subtract(before.labor_used);
+        if (delta.value()) {
+            const auto reason = consumeLabor(merchant, delta);
+            if (reason != SettlementReason::None) return reason;
+        }
+        candidate->handling.insert_or_assign(key, after);
+        return SettlementReason::None;
+    };
     if constexpr (std::is_same_v<Command, TradeCommand> || std::is_same_v<Command,PurchaseOrderCommand>) {
         if (!command.quantity.value()) return reject(SettlementReason::InvalidRequest);
         const auto found=state_->quotes.find(command.quote_id);
@@ -1608,15 +1676,45 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         const auto owned=goodsBalance(quote.seller,quote.product);
         const auto available=saleableQuantity(quote.seller,quote.product).value();
         const bool is_tool=goods_setup_.tool_products.count(quote.product);
+        std::optional<MerchantHandling> buyer_handling, seller_handling;
+        try {
+            buyer_handling = merchantHandling(command.actor_id, command.time.day);
+            seller_handling = merchantHandling(quote.seller, command.time.day);
+        } catch (const std::overflow_error&) {
+            return reject(SettlementReason::AmountOverflow);
+        }
+        if ((buyer_handling && command.time.phase != 7) ||
+            (seller_handling && command.time.phase != (quote.channel == TradeChannel::Retail ? 8 : 5))) {
+            return reject(SettlementReason::TradeFlowNotAllowed);
+        }
+        const auto capped = std::min(buyer_handling ? buyer_handling->remaining.value() : command.quantity.value(),
+                                    seller_handling ? seller_handling->remaining.value() : command.quantity.value());
         if (!command.allow_partial) {
             if(affordable<command.quantity.value()) return reject(SettlementReason::InsufficientFunds);
             if(available<command.quantity.value()) return reject(is_tool && owned.value()>=command.quantity.value()
                 ? SettlementReason::UsedTool:SettlementReason::InsufficientGoods);
+            if(capped<command.quantity.value()) return reject(SettlementReason::HandlingLimit);
         }
-        const auto quantity=std::min({command.quantity.value(),affordable,available});
-        if(!quantity) return reject(affordable==0?SettlementReason::InsufficientFunds:
-            is_tool && owned.value()?SettlementReason::UsedTool:SettlementReason::InsufficientGoods);
+        const auto quantity=std::min({command.quantity.value(),affordable,available,capped});
+        if (!quantity) {
+            if (!affordable) return reject(SettlementReason::InsufficientFunds);
+            if (!available) return reject(is_tool && owned.value() ? SettlementReason::UsedTool : SettlementReason::InsufficientGoods);
+            return reject(SettlementReason::HandlingLimit);
+        }
+        if (quantity < command.quantity.value() && quantity == capped) success_reason = SettlementReason::HandlingLimit;
         filled_quantity=Quantity(quantity);
+        try {
+            if (buyer_handling) {
+                const auto reason = advanceHandling(command.actor_id, *buyer_handling, filled_quantity);
+                if (reason != SettlementReason::None) return reject(reason);
+            }
+            if (seller_handling) {
+                const auto reason = advanceHandling(quote.seller, *seller_handling, filled_quantity);
+                if (reason != SettlementReason::None) return reject(reason);
+            }
+        } catch (const std::overflow_error&) {
+            return reject(SettlementReason::AmountOverflow);
+        }
         total=quote.unit_price.multiply(quantity);
         std::vector<ToolId> ids;
         if(is_tool) {
@@ -2032,7 +2130,8 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         if (goods_reason != SettlementReason::None) return reject(goods_reason);
     } else if constexpr (std::is_same_v<Command, GoodsFlowCommand>) {
         if (command.kind == GoodsFlowKind::Production &&
-            (hasPrimaryProduction(command.actor_id) || hasProcessingProduction(command.actor_id))) return reject(SettlementReason::InvalidRequest);
+            (hasPrimaryProduction(command.actor_id) || hasProcessingProduction(command.actor_id) ||
+             goods_setup_.merchant_units_per_labor.count(command.actor_id))) return reject(SettlementReason::InvalidRequest);
         if (command.quantity.value() == 0) return reject(SettlementReason::InvalidRequest);
         if (!goods_setup_.products.count(command.product_id)) {
             return reject(SettlementReason::InvalidReference);
@@ -2109,7 +2208,8 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             }
         }
     } else if constexpr (std::is_same_v<Command, GoodsProcessingCommand>) {
-        if (command.time.phase != 6 || command.batches.value() == 0 || hasProcessingProduction(command.actor_id)) {
+        if (command.time.phase != 6 || command.batches.value() == 0 || hasProcessingProduction(command.actor_id) ||
+            goods_setup_.merchant_units_per_labor.count(command.actor_id)) {
             return reject(SettlementReason::InvalidRequest);
         }
         const auto recipe = goods_setup_.recipes.find(command.recipe_id);
@@ -2193,7 +2293,7 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
     ++candidate->version;
     candidate->last_time.emplace(command.time);
     SettlementResult result{command.command_id, status,
-        SettlementReason::None, state_->version, candidate->version, total, loan_id, filled_quantity,
+        success_reason, state_->version, candidate->version, total, loan_id, filled_quantity,
         intent_id,order_id};
     if constexpr(std::is_same_v<Command,PurchaseOrderCommand>) {
         candidate->recordOrder(command,result,registry_,goods_setup_);

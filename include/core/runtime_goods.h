@@ -9,7 +9,11 @@ struct BusinessPlan;
 struct ProcurementCycle;
 struct ProcurementPlan;
 struct ProcurementResult;
+struct MerchantRestockCycle;
+struct MerchantRestockResult;
 }
+
+class Market;
 
 // Runtime ownership adapter. Initial legacy fields are imported once; after
 // binding they are not read as balances or synchronized as a second ledger.
@@ -278,6 +282,14 @@ public:
     void openProcurementQuotes(const economy::circulation::ProcurementCycle& cycle);
     economy::circulation::ProcurementResult procureInputs(const economy::circulation::ProcurementCycle& cycle,
         const economy::circulation::ProcurementPlan& plan);
+    void validateMerchantCycle(const economy::circulation::MerchantRestockCycle& cycle, std::uint64_t day,
+        const std::set<economy::ActorId>& businesses) const;
+    void openWholesaleQuotes(const economy::circulation::MerchantRestockCycle& cycle);
+    economy::circulation::MerchantRestockResult restockMerchant(const economy::circulation::MerchantRestockCycle& cycle,
+        economy::ActorId merchant, const Market& market);
+    std::optional<economy::MerchantHandling> merchantHandling(economy::ActorId merchant, std::uint64_t day) const {
+        return service_.merchantHandling(merchant, day);
+    }
     void completePublicWork();
     void validateEmploymentPlan(const economy::circulation::EmploymentPlan& plan, std::uint64_t day,
         const std::map<economy::ActorId, economy::Quantity>& capacities) const;
