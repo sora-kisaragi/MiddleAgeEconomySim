@@ -9,7 +9,7 @@
 
 namespace economy {
 
-enum class JournalKind : std::uint8_t { Opening = 1, DayStarted, Command, Quote, DayCommitted };
+enum class JournalKind : std::uint8_t { Opening = 1, DayStarted, Command, Quote, DayCommitted, Decision };
 
 enum class JournalStage {
     BeforeWrite, AfterFrameHeader, BeforeSync, AfterSync, BeforeStatePublish, AfterStatePublish
@@ -65,6 +65,21 @@ struct CommittedEconomyData {
     std::int64_t below_half_streak;
     bool village_impaired;
     std::optional<bool> changed_impairment; // true denotes the start of impairment
+};
+
+enum class DecisionTraceKind { Choice, Result, SearchEnd };
+
+struct DecisionTrace {
+    DecisionTraceKind kind;
+    GameTime time;
+    ActorId actor;
+    std::string run_id;
+    std::string decision_id;
+    std::string input_hash;
+    std::string candidate_id;
+    std::string reason;
+    std::string outcome;
+    std::optional<CommandId> command;
 };
 
 struct CommittedDayData {
