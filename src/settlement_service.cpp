@@ -414,9 +414,11 @@ void SettlementService::startJournal(std::shared_ptr<SettlementJournal> journal,
         !state_->quotes.empty() || journal_open_day_ || journal_last_day_) {
         throw std::logic_error("journal requires an untouched opening state");
     }
+    auto metadata_version = registry_.metadataVersion();
     auto metadata = journalRegistryMetadata();
     journal->append(JournalKind::Opening, openingJournalPayload(scenario));
     journal_registry_.swap(metadata);
+    journal_registry_version_ = std::move(metadata_version);
     journal_ = std::move(journal);
 }
 
@@ -427,8 +429,12 @@ void SettlementService::appendJournal(JournalKind kind, const std::string& paylo
         }
         replay_matched_ = true;
     } else if (journal_) {
-        if (journalRegistryMetadata() != journal_registry_) {
-            throw std::runtime_error("actor registry changed during a journaled run");
+        if (registry_.metadataVersion() != journal_registry_version_) {
+            if (journalRegistryMetadata() != journal_registry_) {
+                throw std::runtime_error("actor registry changed during a journaled run");
+            }
+            // A separately constructed registry can carry identical opening metadata.
+            journal_registry_version_ = registry_.metadataVersion();
         }
         journal_->append(kind, payload);
     } else {
