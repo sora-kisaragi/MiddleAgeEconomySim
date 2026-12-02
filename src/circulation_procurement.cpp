@@ -55,8 +55,9 @@ void RuntimeGoods::validateProcurementCycle(const ProcurementCycle& cycle, std::
             plan.operation.business != actor || plan.operation.day != day || !validPlanCounter(plan.operation.version) ||
             plan.operation.recipe != producer->second.recipe ||
             plan.operation.planned_batches.value() > producer->second.max_daily_batches ||
-            config.recipes.at(plan.operation.recipe).inputs.empty()) {
-            throw std::invalid_argument("procurement plan does not match a configured processor");
+            (config.recipes.at(plan.operation.recipe).inputs.empty() &&
+             (!plan.replacement_tools.value() || !producer->second.procurement.count(config.products.tools)))) {
+            throw std::invalid_argument("procurement plan does not match a configured producer");
         }
     }
 }
@@ -67,8 +68,9 @@ ProcurementResult RuntimeGoods::procureInputs(const ProcurementCycle& cycle, con
     const auto& producer = config.producers.at(actor);
     const auto& recipe = config.recipes.at(plan.operation.recipe);
     const auto tool_product = config.products.tools;
-    if (cycle.day != day_ || plan.operation.day != day_ || recipe.inputs.empty() || producer.recipe != plan.operation.recipe) {
-        throw std::invalid_argument("input procurement needs today's processing plan");
+    if (cycle.day != day_ || plan.operation.day != day_ || producer.recipe != plan.operation.recipe ||
+        (recipe.inputs.empty() && (!plan.replacement_tools.value() || !producer.procurement.count(tool_product)))) {
+        throw std::invalid_argument("input procurement needs today's production plan");
     }
     ProcurementResult result;
     Quantity tool_batches(0);
@@ -276,5 +278,6 @@ ProcurementResult RuntimeGoods::procureInputs(const ProcurementCycle& cycle, con
         result.tool_spending = spent;
         result.search_limit_reached |= wanted.value() && !canOrder();
     }
+    if (recipe.inputs.empty()) result.blocked_operation.reset();
     return result;
 }

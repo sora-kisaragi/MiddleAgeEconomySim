@@ -85,7 +85,7 @@ RunOutput::RunOutput(std::filesystem::path directory, std::string scenario, int 
 void RunOutput::writeOpening(const ActorRegistry& registry, const std::map<std::string, ProductId>& products,
                              const std::map<AccountId, Money>& cash, const GoodsSetup& goods,
                              const std::vector<Person>& people, const std::vector<Business>& businesses,
-                             std::int64_t tax_bps) {
+                             std::int64_t tax_bps, std::uint64_t seed, const std::string& config_hash) {
     try {
         labels_ = products;
         food_units_ = goods.food_units;
@@ -93,10 +93,11 @@ void RunOutput::writeOpening(const ActorRegistry& registry, const std::map<std::
         json << "{\"schema\":\"maes.config.v1\",\"run_id\":" << jsonString(run_id_)
              << ",\"scenario\":" << jsonString(scenario_) << ",\"planned_days\":" << decimal(planned_days_)
              << ",\"code_revision\":" << jsonString(ECONOMY_BUILD_REVISION)
-             << ",\"seed\":\"0\",\"rng_version\":\"personality-sha256-v1\""
+             << ",\"seed\":" << decimal(seed) << ",\"rng_version\":\"personality-sha256-v1\""
              << ",\"tax_bps\":" << decimal(tax_bps)
-             << ",\"units\":{\"money\":\"coin\",\"food\":\"food_unit\",\"quantity\":\"item\",\"labor\":\"slot\"}"
-             << ",\"actors\":[";
+             << ",\"units\":{\"money\":\"coin\",\"food\":\"food_unit\",\"quantity\":\"item\",\"labor\":\"slot\"}";
+        if (!config_hash.empty()) json << ",\"source_config_sha256\":" << jsonString(config_hash);
+        json << ",\"actors\":[";
         bool first = true;
         for (std::uint64_t n = 1; n <= registry.actorCount(); ++n) {
             const auto& actor = registry.actor(ActorId(n));

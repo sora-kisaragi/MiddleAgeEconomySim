@@ -166,13 +166,17 @@ struct ExecutionGuard {
 };
 } // namespace
 
-struct SettlementService::State {
+struct SettlementService::ProcessedCommands {
     // Command alternatives are numbered in this order in journal format v1.
     using Command = std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand, LaborDayCommand, EmploymentCommand, IncomePaymentCommand, GovernmentBudgetCommand, GovernmentSpendCommand, CapitalCommand, BusinessFinanceCommand, PlannedProductionCommand, FoodConsumptionCommand>;
     struct Record {
         Command command;
         SettlementResult result;
     };
+    std::map<CommandId, Record> values;
+};
+
+struct SettlementService::State {
     std::map<AccountId, Money> cash;
     std::map<AccountId,Money> opening_cash;
     std::map<std::pair<ActorId,ProductId>,Money> inventory_cost;
@@ -322,7 +326,6 @@ struct SettlementService::State {
     Money initial_total{0};
     std::uint64_t version = 0;
     std::optional<GameTime> last_time;
-    std::map<CommandId, Record> processed;
 
     Money balance(AccountId account) const {
         const auto it = cash.find(account);
@@ -382,12 +385,18 @@ std::string SettlementService::openingJournalPayload(const std::string& scenario
         wire.fields(std::string("merchant-handling.v1"), goods_setup_.merchant_units_per_labor);
     }
     if (goods_setup_.require_village_checkpoints) wire.put(std::string("village-checkpoints.v1"));
+    if (!goods_setup_.configuration_fingerprint.empty()) {
+        if (!validRequestHash(goods_setup_.configuration_fingerprint)) {
+            throw std::invalid_argument("invalid configuration fingerprint");
+        }
+        wire.fields(std::string("configuration-fingerprint.v1"), goods_setup_.configuration_fingerprint);
+    }
     return wire.bytes();
 }
 
 void SettlementService::startJournal(std::shared_ptr<SettlementJournal> journal, const std::string& scenario) {
     const ExecutionGuard guard(executing_);
-    if (!journal || journal_ || replay_record_ || state_->version || !state_->processed.empty() ||
+    if (!journal || journal_ || replay_record_ || state_->version || !processed_->values.empty() ||
         !state_->quotes.empty() || journal_open_day_ || journal_last_day_) {
         throw std::logic_error("journal requires an untouched opening state");
     }
@@ -662,8 +671,8 @@ void SettlementService::recordDecisionTrace(DecisionTrace trace) {
                 throw std::invalid_argument("result does not identify its selected decision");
             }
             if (trace.command) {
-                const auto command = state_->processed.find(*trace.command);
-                if (command == state_->processed.end()) throw std::invalid_argument("decision result references an unknown command");
+                const auto command = processed_->values.find(*trace.command);
+                if (command == processed_->values.end()) throw std::invalid_argument("decision result references an unknown command");
                 const auto tied = std::visit([&](const auto& row) {
                     const auto deciding_actor = [&] {
                         if constexpr (std::is_same_v<std::decay_t<decltype(row)>, LoanOriginationCommand>) {
@@ -715,9 +724,9 @@ void SettlementService::afterStatePublish() {
     if (journal_) journal_->publicationBoundary(JournalStage::AfterStatePublish);
 }
 
-void SettlementService::publishJournalCommand(const State& next, CommandId id) {
+void SettlementService::publishJournalCommand(const State& next, const ProcessedCommands& prepared, CommandId id) {
     using namespace journal_wire;
-    const auto& paired = next.processed.at(id);
+    const auto& paired = prepared.values.at(id);
     Writer wire;
     wire.integer(paired.command.index() + 1);
     std::visit([&](const auto& command) {
@@ -767,7 +776,7 @@ void SettlementService::publishJournalCommand(const State& next, CommandId id) {
 }
 
 JournalRecovery SettlementService::recoverJournal(JournalReader& reader, const std::string& scenario) {
-    if (executing_ || journal_ || replay_record_ || state_->version || !state_->processed.empty() ||
+    if (executing_ || journal_ || replay_record_ || state_->version || !processed_->values.empty() ||
         !state_->quotes.empty() || journal_open_day_ || journal_last_day_) {
         throw std::logic_error("journal recovery requires an untouched opening state");
     }
@@ -824,7 +833,7 @@ JournalRecovery SettlementService::recoverJournal(JournalReader& reader, const s
                 }
                 case JournalKind::Command: {
                     const auto tag = wire.get<std::uint64_t>();
-                    const auto command = decodeJournalCommand<State::Command>(wire, tag);
+                    const auto command = decodeJournalCommand<ProcessedCommands::Command>(wire, tag);
                     std::visit([&](const auto& request) { execute(request); }, command);
                     break;
                 }
@@ -839,6 +848,7 @@ JournalRecovery SettlementService::recoverJournal(JournalReader& reader, const s
         replay_record_ = nullptr;
         replay_matched_ = false;
         state_.swap(original);
+        processed_->values.clear();
         journal_open_day_.reset();
         journal_last_day_ = 0;
         journal_last_data_.reset();
@@ -1103,6 +1113,7 @@ SettlementService::SettlementService(const ActorRegistry& registry,
                                    const std::map<AccountId, Money>& initial_cash,
                                    SettlementFaultProbe fault_probe, GoodsSetup goods, FiscalSetup fiscal)
     : registry_(registry), state_(std::make_unique<State>()),
+      processed_(std::make_unique<ProcessedCommands>()),
       fault_probe_(std::move(fault_probe)), goods_setup_(std::move(goods)), fiscal_setup_(fiscal) {
     if(fiscal.tax_basis_points<0 || fiscal.tax_basis_points>10000)throw std::invalid_argument("invalid fixed income tax rate");
     for (const auto& entry : initial_cash) {
@@ -1308,11 +1319,11 @@ Money SettlementService::balance(AccountId account) const {
 
 Money SettlementService::totalCash() const { return state_->total(); }
 std::uint64_t SettlementService::stateVersion() const noexcept { return state_->version; }
-std::size_t SettlementService::processedCount() const noexcept { return state_->processed.size(); }
+std::size_t SettlementService::processedCount() const noexcept { return processed_->values.size(); }
 
 std::optional<SettlementResult> SettlementService::result(CommandId id) const {
-    const auto it = state_->processed.find(id);
-    return it == state_->processed.end() ? std::nullopt
+    const auto it = processed_->values.find(id);
+    return it == processed_->values.end() ? std::nullopt
         : std::optional<SettlementResult>(it->second.result);
 }
 
@@ -1635,8 +1646,8 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
     };
     // Replay precedes state-version/time/registry checks: the original result
     // remains authoritative even if assets or actor activity have since changed.
-    const auto previous = state_->processed.find(command.command_id);
-    if (previous != state_->processed.end()) {
+    const auto previous = processed_->values.find(command.command_id);
+    if (previous != processed_->values.end()) {
         const auto* stored = std::get_if<Command>(&previous->second.command);
         return stored && sameRequest(*stored, command)
             ? previous->second.result : rejected(SettlementReason::IdConflict);
@@ -1644,14 +1655,17 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
 
     const auto publish = [&](std::unique_ptr<State> candidate,
                              SettlementResult result) {
-        candidate->processed.emplace(command.command_id, State::Record{command, result});
+        ProcessedCommands prepared;
+        prepared.values.emplace(command.command_id, ProcessedCommands::Record{command, result});
         probe(SettlementStage::BeforePublish);
         // All copying, allocation, arithmetic and diagnostics finish first.
         if (journal_ || replay_record_) {
-            publishJournalCommand(*candidate, command.command_id);
+            publishJournalCommand(*candidate, prepared, command.command_id);
             beforeStatePublish();
         }
-        // Swapping the one owner publishes balances, version and result together.
+        // Moving a prepared node between equal allocators needs no allocation.
+        // Asset and result publication have no intervening observers or probes.
+        processed_->values.insert(prepared.values.extract(prepared.values.begin()));
         state_.swap(candidate);
         afterStatePublish();
         return result;

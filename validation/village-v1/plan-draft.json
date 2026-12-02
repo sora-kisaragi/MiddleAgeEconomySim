@@ -1,0 +1,163 @@
+{
+  "schema": "maes.village-plan.v1",
+  "status": "draft",
+  "scenario": "village-standard",
+  "baseline": "baseline-v1.json",
+  "calibration_seeds": [
+    "1001",
+    "1002",
+    "1003",
+    "1004",
+    "1005"
+  ],
+  "formal_seeds": [
+    "1",
+    "7",
+    "17",
+    "42",
+    "101",
+    "2027",
+    "65537",
+    "104729",
+    "1000003",
+    "4294967291"
+  ],
+  "baseline_success_seed": "42",
+  "formal_days": 365,
+  "endurance_days": 3650,
+  "conditions": [
+    {
+      "id": "B0",
+      "comparison": null
+    },
+    {
+      "id": "S50",
+      "comparison": "B0",
+      "wheat_capacity_ratio": [
+        1,
+        2
+      ]
+    },
+    {
+      "id": "D150",
+      "comparison": "B0",
+      "household_food_need": 3
+    },
+    {
+      "id": "O150",
+      "comparison": "B0",
+      "wheat_capacity_ratio": [
+        3,
+        2
+      ]
+    },
+    {
+      "id": "SD",
+      "comparison": "B0",
+      "supplementary_comparisons": [
+        "S50",
+        "D150"
+      ],
+      "wheat_capacity_ratio": [
+        1,
+        2
+      ],
+      "household_food_need": 3
+    },
+    {
+      "id": "L20",
+      "comparison": "B0",
+      "opening_business_cash_ratio": [
+        1,
+        5
+      ],
+      "opening_remainder_recipient": "lender"
+    },
+    {
+      "id": "PMIN",
+      "comparison": "S50",
+      "supplementary_comparisons": [
+        "B0"
+      ],
+      "wheat_capacity_ratio": [
+        1,
+        2
+      ],
+      "retail_minimum_opening_reference_ratio": [
+        6,
+        5
+      ]
+    },
+    {
+      "id": "PFIX",
+      "comparison": "S50",
+      "supplementary_comparisons": [
+        "B0"
+      ],
+      "wheat_capacity_ratio": [
+        1,
+        2
+      ],
+      "fixed_retail_opening_quote": true
+    }
+  ],
+  "intervention": {
+    "first_day": 31,
+    "last_day": 60,
+    "restore_day": 61
+  },
+  "windows": {
+    "before": [
+      1,
+      30
+    ],
+    "intervention": [
+      31,
+      60
+    ],
+    "early_recovery": [
+      61,
+      90
+    ],
+    "late": [
+      91,
+      365
+    ],
+    "final_life": [
+      336,
+      365
+    ],
+    "final_circulation": [
+      276,
+      365
+    ]
+  },
+  "thresholds": {
+    "all_conservation_residuals": 0,
+    "late_population_fulfillment_bps": 9500,
+    "late_minimum_individual_fulfillment_bps": 9000,
+    "max_consecutive_complete_fasting": 6,
+    "impairment_below_bps": 5000,
+    "impairment_days": 14,
+    "recovery_days": 14,
+    "recovery_population_fulfillment_bps": 9500,
+    "recovery_individual_fulfillment_bps": 9000,
+    "maximum_sector_cash_loss_bps": 1000,
+    "display_absolute_or_relative_error": "0.000000001"
+  },
+  "performance": {
+    "build": "Release",
+    "parallel_runs": 1,
+    "warmup_365_runs": 1,
+    "measured_365_runs": 5,
+    "maximum_seconds_365": 60,
+    "maximum_seconds_3650": 600,
+    "daily_p95_ms": 200,
+    "daily_maximum_ms": 1000,
+    "peak_tree_rss_mib": 512,
+    "late_median_growth_mib": 64,
+    "maximum_full_output_mib_365": 512,
+    "maximum_full_output_mib_3650": 5120,
+    "offline_html_open_seconds": 5
+  }
+}

@@ -81,7 +81,6 @@ ConfiguredVillage::ConfiguredVillage(Money household_opening_cash, Money enterpr
         throw std::invalid_argument("unknown configured village exercise");
     }
     for (const auto& [id, life] : fixture_.settings.values().life) {
-        people_.emplace(id, LifeState::fromSettings(fixture_.settings, id));
         fixture_.opening_cash.insert_or_assign(fixture_.registry.accountFor(id).id, household_opening_cash);
     }
     for (const auto key : {"farm", "forest", "bakery", "merchant"}) {
@@ -89,19 +88,39 @@ ConfiguredVillage::ConfiguredVillage(Money household_opening_cash, Money enterpr
     }
     fixture_.cash_total = Money(0);
     for (const auto& [account, cash] : fixture_.opening_cash) fixture_.cash_total = fixture_.cash_total.add(cash);
+    initializeProjection();
+}
+
+ConfiguredVillage::ConfiguredVillage(StandardVillageInput input)
+    : fixture_(std::move(input.fixture)), exercise_(VillageExercise::FreeMarket), standard_(std::move(input.policy)) {
+    initializeProjection();
+}
+
+const MerchantPreferenceRanges& ConfiguredVillage::merchantPreferences() const {
+    return standard_ ? standard_->merchant_preferences : preferences;
+}
+
+void ConfiguredVillage::initializeProjection() {
+    const auto& values = fixture_.settings.values();
+    for (const auto& [id, life] : values.life) {
+        people_.emplace(id, LifeState::fromSettings(fixture_.settings, id));
+    }
     for (const auto& [key, quote] : fixture_.quotes) prices_.emplace(key, quote.price);
-    const auto manifest = fixtureManifest(fixture_) + "exercise " + std::to_string(static_cast<unsigned>(exercise_)) + "\n";
+    const auto manifest = standard_
+        ? standard_->input_hash + "\nseed " + std::to_string(values.seed)
+        : fixtureManifest(fixture_) + "exercise " + std::to_string(static_cast<unsigned>(exercise_)) + "\n";
     const auto digest = sha256(std::vector<std::uint8_t>(manifest.begin(), manifest.end()));
     constexpr char digits[] = "0123456789abcdef";
     for (const auto byte : digest) {
         config_hash_.push_back(digits[byte >> 4]);
         config_hash_.push_back(digits[byte & 15]);
     }
-    for (const auto key : {"farm", "forest", "bakery", "merchant"}) {
-        const auto id = actor(key);
+    const auto initial = [&](ActorId id) {
         operations_.emplace(id, OperatingDayState{id, 0, OperatingStatus::Active, OperatingReason::Plan,
             Quantity(0), Quantity(0), 0, 0, {}});
-    }
+    };
+    for (const auto& [id, producer] : values.producers) initial(id);
+    for (const auto& [id, merchant] : values.merchants) initial(id);
 }
 
 GoodsSetup ConfiguredVillage::goodsSetup() const {
@@ -110,6 +129,10 @@ GoodsSetup ConfiguredVillage::goodsSetup() const {
     goods.processing_production = processingProductionRules(fixture_.settings);
     goods.merchant_units_per_labor = merchantHandlingRules(fixture_.settings);
     goods.require_village_checkpoints = true;
+    if (standard_) {
+        goods.tools = standard_->opening_tools;
+        goods.configuration_fingerprint = config_hash_;
+    }
     return goods;
 }
 
@@ -126,14 +149,20 @@ void ConfiguredVillage::initialize(std::vector<Person>& people, std::vector<Busi
         people.push_back(std::move(person));
     }
     const auto& config = fixture_.settings.values();
-    const std::map<ProductId, int> prices{{config.products.wheat, 2}, {config.products.wood, 1},
+    std::map<ProductId, int> prices{{config.products.wheat, 2}, {config.products.wood, 1},
         {config.products.bread, 8}, {config.products.tools, 10}};
+    if (standard_) {
+        for (const auto channel : {TradeChannel::ProducerInput, TradeChannel::Wholesale, TradeChannel::Retail}) {
+            for (const auto& [key, quote] : fixture_.quotes) {
+                if (quote.channel == channel) prices.at(quote.product) = static_cast<int>(quote.price.value());
+            }
+        }
+    }
     for (const auto& [product, price] : prices) market.registerProduct(labelFor(fixture_, product), price);
     businesses.clear();
-    for (const auto key : {"farm", "forest", "bakery", "merchant"}) {
-        const auto id = actor(key);
+    for (const auto& [id, state] : operations_) {
         const auto producer = config.producers.find(id);
-        const auto product = producer == config.producers.end() ? config.products.bread
+        const auto product = producer == config.producers.end() ? retailListing(id).second.product
             : config.recipes.at(producer->second.recipe).output;
         Business business;
         business.id = id;
@@ -147,6 +176,17 @@ void ConfiguredVillage::initialize(std::vector<Person>& people, std::vector<Busi
     government.tax_rate = static_cast<int>(fixture_.fiscal.tax_basis_points / 100);
     lender.id = actor("lender");
     lender.setOpeningCash(money(*lender.id));
+    if (standard_) {
+        government.daily_budget = standard_->government_budget;
+        for (const auto& [person, life] : people_) {
+            if (person.value() < standard_->first_support_recipient) continue;
+            const bool eligible_for_topup = person.value() > people_.size() - standard_->household_topup_count;
+            const auto support = standard_->household_support.add(Money(eligible_for_topup ? 1 : 0));
+            if (support.value()) government.spending_requests.push_back({person, SpendingKind::LifeSupport, support, 0});
+        }
+        lender.contract_rate_basis_points = standard_->loan_basis_points;
+        lender.grace_days = standard_->loan_grace_days;
+    }
 }
 
 void ConfiguredVillage::install(RuntimeGoods& goods) const {
@@ -154,7 +194,11 @@ void ConfiguredVillage::install(RuntimeGoods& goods) const {
 }
 
 Quantity ConfiguredVillage::wheatCapacity(std::uint64_t day) const {
-    const auto batches = fixture_.settings.values().producers.at(actor("farm")).max_daily_batches;
+    return wheatCapacity(actor("farm"), day);
+}
+
+Quantity ConfiguredVillage::wheatCapacity(ActorId farm, std::uint64_t day) const {
+    const auto batches = fixture_.settings.values().producers.at(farm).max_daily_batches;
     return Quantity(exercise_ == VillageExercise::WheatShock && day >= 31 && day <= 60 ? batches / 2 : batches);
 }
 
@@ -166,7 +210,7 @@ std::map<ActorId, BusinessPlan> ConfiguredVillage::plan(std::uint64_t day, const
         if (setup.channel != TradeChannel::ProducerInput) continue;
         const auto& seller = config.producers.at(setup.seller);
         const auto& recipe = config.recipes.at(seller.recipe);
-        const auto batches = setup.seller == actor("farm") ? wheatCapacity(day) : Quantity(seller.max_daily_batches);
+        const auto batches = setup.product == config.products.wheat ? wheatCapacity(setup.seller, day) : Quantity(seller.max_daily_batches);
         const auto forecast = batches.multiply(recipe.units_per_batch);
         expected_inputs.push_back({Quote{QuoteId(++quote_id), setup.seller, setup.product,
             prices_.at(key), day, day, setup.channel, setup.store}, forecast});
@@ -177,7 +221,8 @@ std::map<ActorId, BusinessPlan> ConfiguredVillage::plan(std::uint64_t day, const
         const auto& ledger = goods.ledger();
         PlanningFacts facts{actor_id, day, day, Money(goods.cash(actor_id)),
             ledger.saleableQuantity(actor_id, recipe.output),
-            Quantity(checkedMultiply(producer.max_daily_batches, recipe.units_per_batch)),
+            standard_ ? standard_->opening_demand.at(actor_id) :
+                Quantity(checkedMultiply(producer.max_daily_batches, recipe.units_per_batch)),
             purchaseHistory(goods, actor_id, recipe.output, day - 1), {}, {}, expected_inputs};
         for (const auto& [product, units] : recipe.inputs) {
             const auto held = ledger.goodsBalance(actor_id, product);
@@ -186,31 +231,52 @@ std::map<ActorId, BusinessPlan> ConfiguredVillage::plan(std::uint64_t day, const
             facts.owned_unit_estimate.emplace(product, Money(held.value() ? book / held.value() : 0));
         }
         facts.initial_unit_estimate = Money(2);
-        if (actor_id == actor("farm")) facts.maximum_batches = wheatCapacity(day);
+        if (recipe.output == config.products.wheat) facts.maximum_batches = wheatCapacity(actor_id, day);
         facts.reserve_ceiling = Money(5);
+        if (standard_ && producer.procurement.count(config.products.tools)) {
+            for (const auto& [key, offer] : fixture_.quotes) {
+                if (offer.channel == TradeChannel::ProducerInput && offer.product == config.products.tools) {
+                    facts.tool_budget_ceiling = offer.price;
+                    break;
+                }
+            }
+        }
         plans.emplace(actor_id, planProduction(fixture_.settings, facts));
     }
     return plans;
 }
 
-MerchantProductFacts ConfiguredVillage::merchantFacts(std::uint64_t day, const RuntimeGoods& goods) const {
-    const auto merchant = actor("merchant");
-    const auto bread = fixture_.settings.values().products.bread;
+std::pair<std::string, FixtureQuote> ConfiguredVillage::retailListing(ActorId merchant) const {
+    for (const auto& item : fixture_.quotes) {
+        if (item.second.seller == merchant && item.second.channel == TradeChannel::Retail) return item;
+    }
+    throw std::invalid_argument("merchant is missing its retail listing");
+}
+
+MerchantProductFacts ConfiguredVillage::merchantFacts(ActorId merchant, std::uint64_t day, const RuntimeGoods& goods) const {
+    const auto [key, listing] = retailListing(merchant);
+    const auto product = listing.product;
     const auto fixed = exercise_ == VillageExercise::FreeMarket ? std::optional<Money>{} : std::optional<Money>{Money(8)};
-    return {bread, Quantity(4), purchaseHistory(goods, merchant, bread, day - 1),
-        goods.ledger().saleableQuantity(merchant, bread), goods.ledger().inventoryBookValue(merchant, bread),
-        {}, Money(5), {prices_.at("bread-retail"), Money(5), Money(20), fixed, 500, 1000, 250, 700}};
+    const auto min_price = standard_ ? standard_->minimum_retail_price : Money(5);
+    const auto max_price = standard_ ? standard_->maximum_retail_price : Money(20);
+    const auto forecast = standard_ ? standard_->opening_demand.at(merchant) : Quantity(4);
+    return {product, forecast, purchaseHistory(goods, merchant, product, day - 1),
+        goods.ledger().saleableQuantity(merchant, product), goods.ledger().inventoryBookValue(merchant, product),
+        {}, Money(5), {prices_.at(key), min_price, max_price, fixed, 500, 1000, 250, 700}};
 }
 
 VillageDay ConfiguredVillage::prepare(std::uint64_t day, const RuntimeGoods& goods) const {
     const auto& settings = fixture_.settings;
+    const auto limit = standard_ ? standard_->order_limit : order_limit;
+    const auto meal_limit = standard_ ? standard_->meal_limit : 64;
+    const auto job_search = standard_ ? standard_->employment_search_limit : order_limit;
     VillageDay result{
-        {{day, run_id, config_hash_, {0, 1500}, order_limit, {}, {}}, {}},
+        {{day, run_id, config_hash_, {0, 1500}, job_search, {}, {}}, {}},
         {day, run_id, config_hash_, {}},
-        {day, run_id, config_hash_, settings, order_limit, {}, {}},
+        {day, run_id, config_hash_, settings, limit, {}, {}},
         {day, run_id, config_hash_, {}},
-        {day, run_id, config_hash_, preferences, order_limit, {}, {}},
-        {day, run_id, config_hash_, settings, Money(0), 64, order_limit, {}, people_},
+        {day, run_id, config_hash_, merchantPreferences(), limit, {}, {}},
+        {day, run_id, config_hash_, settings, Money(0), meal_limit, limit, {}, people_},
         {day, {}, village_, {}}};
     const auto plans = next_plans_.empty() ? plan(day, goods) : next_plans_;
     for (const auto& [actor_id, plan_for_business] : plans) {
@@ -219,10 +285,21 @@ VillageDay ConfiguredVillage::prepare(std::uint64_t day, const RuntimeGoods& goo
         result.employment.plan.businesses.emplace(actor_id, employmentTarget(settings, plan_for_business));
         result.economic.businesses.emplace(actor_id, OperationAssessment{operations_.at(actor_id),
             plan_for_business.target_batches.multiply(recipe.units_per_batch)});
+        const auto tool_product = settings.values().products.tools;
+        const bool replaces_tools = standard_ && settings.values().producers.at(actor_id).procurement.count(tool_product);
+        Quantity replacement(0);
+        if (replaces_tools) {
+            const auto tools = goods.ledger().tools();
+            const auto equipped = std::any_of(tools.begin(), tools.end(), [&](const ToolRecord& tool) {
+                return tool.owner == actor_id && tool.state != ToolState::Disposed;
+            });
+            if (!equipped) replacement = Quantity(1);
+        }
         if (recipe.inputs.empty()) {
             result.primary.plans.emplace(actor_id, plan_for_business);
+            if (replacement.value()) result.procurement.plans.emplace(actor_id, ProcurementPlan{plan_for_business, replacement});
         } else {
-            result.procurement.plans.emplace(actor_id, ProcurementPlan{plan_for_business});
+            result.procurement.plans.emplace(actor_id, ProcurementPlan{plan_for_business, replacement});
             result.processing.plans.emplace(actor_id, plan_for_business);
         }
     }
@@ -232,19 +309,24 @@ VillageDay ConfiguredVillage::prepare(std::uint64_t day, const RuntimeGoods& goo
             {actor("p0"), {actor("forest")}}, {actor("p1"), {actor("farm")}},
             {actor("p2"), {actor("merchant")}}, {actor("p3"), {actor("bakery")}}};
     }
-    const auto merchant = actor("merchant");
-    const auto& seller = settings.values().merchants.at(merchant);
-    const auto jobs = next_shop_ ? next_shop_->labor_slots : Quantity(2);
-    const auto wage_limit = next_shop_ ? next_shop_->wage_budget : Money(seller.wage_per_slot).multiply(seller.max_slots);
-    result.employment.plan.businesses.emplace(merchant, EmploymentTarget{jobs, Quantity(0),
-        Quantity(seller.max_slots), Money(seller.wage_per_slot), wage_limit});
-    MerchantDailyPlan restocking{{merchantFacts(day, goods)}, next_shop_ ? next_shop_->reserve : Money(5), Money(0)};
-    if (next_shop_) {
-        restocking.confirmed_target.emplace(next_shop_->product, next_shop_->target_stock);
-        restocking.confirmed_stock_budget = next_shop_->stock_budget;
+    if (standard_ && day == 1) result.employment.plan.allowed_employers = standard_->opening_jobs;
+    for (const auto& [merchant, seller] : settings.values().merchants) {
+        const auto saved = next_shops_.find(merchant);
+        const auto* next = saved == next_shops_.end() ? nullptr : &saved->second;
+        const auto facts = merchantFacts(merchant, day, goods);
+        const auto default_slots = foodQuantityCeiling(facts.initial_forecast.multiply(2), Quantity(seller.units_per_labor));
+        const auto jobs = next ? next->labor_slots : Quantity(std::min(seller.max_slots, default_slots));
+        const auto wage_limit = next ? next->wage_budget : Money(seller.wage_per_slot).multiply(seller.max_slots);
+        result.employment.plan.businesses.emplace(merchant, EmploymentTarget{jobs, Quantity(0),
+            Quantity(seller.max_slots), Money(seller.wage_per_slot), wage_limit});
+        MerchantDailyPlan restocking{{facts}, next ? next->reserve : Money(5), Money(0)};
+        if (next) {
+            restocking.confirmed_target.emplace(next->product, next->target_stock);
+            restocking.confirmed_stock_budget = next->stock_budget;
+        }
+        result.restock.merchants.emplace(merchant, std::move(restocking));
+        result.economic.businesses.emplace(merchant, OperationAssessment{operations_.at(merchant), facts.initial_forecast});
     }
-    result.restock.merchants.emplace(merchant, std::move(restocking));
-    result.economic.businesses.emplace(merchant, OperationAssessment{operations_.at(merchant), Quantity(4)});
     for (const auto& [key, setup] : fixture_.quotes) {
         switch (setup.channel) {
             case TradeChannel::ProducerInput:
@@ -266,9 +348,17 @@ void ConfiguredVillage::fund(std::uint64_t day, RuntimeGoods& goods, const LoanP
     for (const auto& [person, life] : people_) residents.push_back(person);
     const auto forecast = plan(day, goods);
     const auto food_cost = [&](ActorId person) {
-        const auto& config = fixture_.settings.values();
-        const auto value = Quantity(config.food_units.at(config.products.bread));
-        return prices_.at("bread-retail").multiply(foodQuantityCeiling(people_.at(person).needs().food_required, value));
+        const auto& values = fixture_.settings.values().food_units;
+        std::optional<Money> estimate;
+        for (const auto& [key, row] : fixture_.quotes) {
+            if (row.channel != TradeChannel::Retail) continue;
+            const auto conversion = values.find(row.product);
+            if (conversion == values.end()) continue;
+            const auto units = foodQuantityCeiling(people_.at(person).needs().food_required, Quantity(conversion->second));
+            const auto cost = prices_.at(key).multiply(units);
+            if (!estimate || cost.value() < estimate->value()) estimate = cost;
+        }
+        return estimate.value_or(Money(0));
     };
     for (const auto person : goods.decisionOrder(2, residents)) {
         const auto& owner = fixture_.registry.actor(person);
@@ -298,6 +388,7 @@ void ConfiguredVillage::fund(std::uint64_t day, RuntimeGoods& goods, const LoanP
     }
 
     const auto recent = day > 7 ? day - 7 : 1;
+    const auto loan_limit = standard_ ? standard_->loan_limit : Money(100);
     const auto income = goods.incomeHistory();
     const auto trades = goods.trades();
     for (const auto person : goods.decisionOrder(2, std::move(residents))) {
@@ -316,11 +407,11 @@ void ConfiguredVillage::fund(std::uint64_t day, RuntimeGoods& goods, const LoanP
         params.purpose = "food-reserve";
         params.life_capacity = people_.at(person).needs().labor_capacity;
         params.constraints.eligible_for_loan = true;
-        params.public_loans.push_back({LoanOfferId(1), *lender.id, Money(100), lender.contract_rate_basis_points,
+        params.public_loans.push_back({LoanOfferId(1), *lender.id, loan_limit, lender.contract_rate_basis_points,
             day, 1, lender.grace_days});
         const auto request = makeBorrowingRequest(fixture_.registry, goods.ledger(),
             draftFor(goods, config_hash_, person, 2, "food-loan", std::move(params)), food_cost(person), Money(0),
-            flow, {Money(100), {1000, 5000}, 4000});
+            flow, {loan_limit, {1000, 5000}, 4000});
         const auto selected = choosePlan(goods, request, ReasonCode::FinanceGap);
         if (selected.receipt.status != ReceiptStatus::Applied && selected.receipt.status != ReceiptStatus::Passed) {
             throw std::logic_error("configured loan did not settle");
@@ -336,15 +427,21 @@ void ConfiguredVillage::distribute(std::uint64_t day, RuntimeGoods& goods) const
             throw std::logic_error("producer working reserve could not be frozen");
         }
     }
-    const auto merchant = actor("merchant");
-    const auto& rule = fixture_.settings.values().merchants.at(merchant);
-    const auto wages = Money(rule.wage_per_slot).multiply(rule.max_slots);
-    const auto stock = prices_.at("bread-wholesale").multiply(4);
-    if (!goods.freezeBusinessFinance(merchant, std::min(goods.cash(merchant), wages.add(stock).value()), 11)) {
-        throw std::logic_error("merchant working reserve could not be frozen");
+    std::vector<ActorId> businesses;
+    for (const auto& [merchant, rule] : fixture_.settings.values().merchants) {
+        const auto facts = merchantFacts(merchant, day + 1, goods);
+        const auto wages = Money(rule.wage_per_slot).multiply(rule.max_slots);
+        std::optional<Money> acquisition;
+        for (const auto& [key, row] : fixture_.quotes) {
+            if (row.channel != TradeChannel::Wholesale || row.product != facts.product) continue;
+            if (!acquisition || prices_.at(key).value() < acquisition->value()) acquisition = prices_.at(key);
+        }
+        const auto stock = acquisition.value_or(Money(0)).multiply(facts.initial_forecast.value());
+        if (!goods.freezeBusinessFinance(merchant, std::min(goods.cash(merchant), wages.add(stock).value()), 11)) {
+            throw std::logic_error("merchant working reserve could not be frozen");
+        }
+        businesses.push_back(merchant);
     }
-
-    std::vector<ActorId> businesses{merchant};
     for (const auto& [producer, tomorrow] : forecast) businesses.push_back(producer);
     for (const auto business : goods.decisionOrder(11, std::move(businesses))) {
         const auto owner = *fixture_.registry.actor(business).owner_person_id;
@@ -366,7 +463,6 @@ void ConfiguredVillage::distribute(std::uint64_t day, RuntimeGoods& goods) const
 
 void ConfiguredVillage::close(VillageDay& day, RuntimeGoods& goods, Market& market) {
     const auto today = day.households.day;
-    const auto merchant = actor("merchant");
     const auto decideTomorrow = [&](ActorId actor_id, std::string slot, ObservationParameters parameters, Candidate candidate,
                                     ReasonCode reason) {
         const auto time = goods.nextDecisionTime(12);
@@ -381,10 +477,11 @@ void ConfiguredVillage::close(VillageDay& day, RuntimeGoods& goods, Market& mark
         }
     };
 
-    const auto facts = merchantFacts(today + 1, goods);
-    const auto& seller = fixture_.registry.actor(merchant);
-    const auto& owner = fixture_.registry.actor(*seller.owner_person_id);
-    const auto price = planMerchantNextPrice(today, facts, preferences, *owner.personality);
+    const auto& config = fixture_.settings.values();
+    std::map<ActorId, MerchantProductFacts> price_observations;
+    for (const auto& [merchant, terms] : config.merchants) {
+        price_observations.emplace(merchant, merchantFacts(merchant, today + 1, goods));
+    }
     std::map<ActorId, std::vector<std::string>> price_owners;
     for (const auto& [key, listing] : fixture_.quotes) price_owners[listing.seller].push_back(key);
     std::vector<ActorId> sellers;
@@ -393,11 +490,15 @@ void ConfiguredVillage::close(VillageDay& day, RuntimeGoods& goods, Market& mark
     for (const auto seller_id : goods.decisionOrder(12, std::move(sellers))) {
         for (const auto& key : price_owners.at(seller_id)) {
             const auto& listing = fixture_.quotes.at(key);
-            const auto proposed = listing.channel == TradeChannel::Retail ? price :
-                SetNextPriceAction{listing.product, listing.channel, prices_.at(key), today + 1};
-            const auto bound = listing.channel == TradeChannel::Retail
-                ? std::make_pair(facts.price.minimum, facts.price.maximum)
-                : std::make_pair(proposed.unit_price, proposed.unit_price);
+            SetNextPriceAction proposed{listing.product, listing.channel, prices_.at(key), today + 1};
+            auto bound = std::make_pair(proposed.unit_price, proposed.unit_price);
+            if (listing.channel == TradeChannel::Retail) {
+                const auto& facts = price_observations.at(seller_id);
+                const auto& seller = fixture_.registry.actor(seller_id);
+                const auto& owner = fixture_.registry.actor(*seller.owner_person_id);
+                proposed = planMerchantNextPrice(today, facts, merchantPreferences(), *owner.personality);
+                bound = std::make_pair(facts.price.minimum, facts.price.maximum);
+            }
             ObservationParameters price_parameters;
             price_parameters.purpose = "tomorrow-price";
             price_parameters.constraints.channels = {listing.channel};
@@ -412,19 +513,8 @@ void ConfiguredVillage::close(VillageDay& day, RuntimeGoods& goods, Market& mark
     next_plans_ = plan(today + 1, goods);
     std::vector<ActorId> producers;
     for (const auto& [producer, next] : next_plans_) producers.push_back(producer);
-    const auto& terms = fixture_.settings.values().merchants.at(merchant);
-    const auto closing_cash = Money(goods.cash(merchant));
-    const Money reserve(std::min<std::int64_t>(5, closing_cash.value()));
-    const auto shop_facts = merchantFacts(today + 1, goods);
-    const auto daily_demand = forecastDemand(today + 1, shop_facts.history, shop_facts.initial_forecast);
-    const auto expected_sales = foodQuantityCeiling(daily_demand.units, Quantity(daily_demand.days));
-    const auto planned_slots = std::min(terms.max_slots,
-        foodQuantityCeiling(Quantity(checkedMultiply(expected_sales, 2)), Quantity(terms.units_per_labor)));
-    const Money wages(std::min(closing_cash.subtract(reserve).value(),
-        Money(terms.wage_per_slot).multiply(planned_slots).value()));
     std::vector<ObservedQuote> expected_wholesale;
     std::uint64_t synthetic_quote = 0;
-    const auto& config = fixture_.settings.values();
     for (const auto& [key, listing] : fixture_.quotes) {
         if (listing.channel != TradeChannel::Wholesale) continue;
         const auto& supplier_plan = next_plans_.at(listing.seller);
@@ -434,19 +524,35 @@ void ConfiguredVillage::close(VillageDay& day, RuntimeGoods& goods, Market& mark
         expected_wholesale.push_back({Quote{QuoteId(++synthetic_quote), listing.seller, listing.product, prices_.at(key),
             today + 1, today + 1, listing.channel, listing.store}, expected});
     }
-    const auto outlook = planMerchantRestocking(merchant, today + 1, {shop_facts}, expected_wholesale,
-        closing_cash, reserve.add(wages), Money(0), preferences, *owner.personality).front();
-    next_shop_ = NextShopData{outlook.product, outlook.target, Quantity(planned_slots), wages, outlook.restock_budget, reserve};
-    producers.push_back(merchant);
+    next_shops_.clear();
+    for (const auto& [merchant, terms] : config.merchants) {
+        const auto& seller = fixture_.registry.actor(merchant);
+        const auto& owner = fixture_.registry.actor(*seller.owner_person_id);
+        const auto closing_cash = Money(goods.cash(merchant));
+        const Money reserve(std::min<std::int64_t>(5, closing_cash.value()));
+        const auto facts = merchantFacts(merchant, today + 1, goods);
+        const auto daily_demand = forecastDemand(today + 1, facts.history, facts.initial_forecast);
+        const auto expected_sales = foodQuantityCeiling(daily_demand.units, Quantity(daily_demand.days));
+        const auto planned_slots = std::min(terms.max_slots,
+            foodQuantityCeiling(Quantity(checkedMultiply(expected_sales, 2)), Quantity(terms.units_per_labor)));
+        const Money wages(std::min(closing_cash.subtract(reserve).value(),
+            Money(terms.wage_per_slot).multiply(planned_slots).value()));
+        const auto outlook = planMerchantRestocking(merchant, today + 1, {facts}, expected_wholesale,
+            closing_cash, reserve.add(wages), Money(0), merchantPreferences(), *owner.personality).front();
+        next_shops_.emplace(merchant, NextShopData{outlook.product, outlook.target, Quantity(planned_slots),
+            wages, outlook.restock_budget, reserve});
+        producers.push_back(merchant);
+    }
     for (const auto producer : goods.decisionOrder(12, std::move(producers))) {
-        if (producer == merchant) {
+        if (const auto merchant = next_shops_.find(producer); merchant != next_shops_.end()) {
+            const auto target = merchant->second.target_stock;
             ObservationParameters params;
             params.purpose = "tomorrow-restocking";
             params.constraints.allowed_recipes.insert("retail-stock");
-            params.constraints.max_quantity = outlook.target;
-            decideTomorrow(merchant, "tomorrow-plan.retail", std::move(params), {"assign", SetOperatingPlanAction{
-                "retail-stock", outlook.target, outlook.target.value() ? OperatingStatus::Active : OperatingStatus::Idle,
-                outlook.target.value() ? OperatingReason::Plan : OperatingReason::Demand}}, ReasonCode::OperatingCondition);
+            params.constraints.max_quantity = target;
+            decideTomorrow(producer, "tomorrow-plan.retail", std::move(params), {"assign", SetOperatingPlanAction{
+                "retail-stock", target, target.value() ? OperatingStatus::Active : OperatingStatus::Idle,
+                target.value() ? OperatingReason::Plan : OperatingReason::Demand}}, ReasonCode::OperatingCondition);
             continue;
         }
         const auto& next = next_plans_.at(producer);
@@ -468,7 +574,7 @@ void ConfiguredVillage::close(VillageDay& day, RuntimeGoods& goods, Market& mark
         closing.plans.emplace(actor_id, NextProductionData{next.recipe, next.version, next.target_batches,
             next.planned_batches, budget.wages, budget.materials, budget.tools, budget.purchase_stock, budget.reserve});
     }
-    closing.shops.emplace(merchant, *next_shop_);
+    closing.shops = next_shops_;
     // The product reference uses the retail quote when available, then
     // wholesale, then producer-input. The ledger still keeps every channel.
     for (const auto channel : {TradeChannel::ProducerInput, TradeChannel::Wholesale, TradeChannel::Retail}) {
