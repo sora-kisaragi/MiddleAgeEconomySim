@@ -596,7 +596,7 @@ RuntimeGoods/Marketの旧購入入口も、該当する購入意思があれば�
 
 CommandGateway.submitOrderは準備済み候補と、trusted callerが観測したIntent版/Quote価格版を
 PurchaseOrderCommandへ写し、既存の共通決済へ渡す。方針応答が数量や必要量を改変する経路はない。
-判断器全体の観測生成・canonical hash/transport結合は#89/#93、正式生活係数/栄養は#62/#69、
+判断器の観測生成と実行IDの照合は#89、外部モデル接続は#93、生活規則と日次接続は#62/#69、
 永続化は#56の範囲。今回の実装をそれら全体の完了とはしない。
 
 #### 前払賃金と労働の確定（#50）

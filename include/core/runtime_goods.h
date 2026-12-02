@@ -18,6 +18,10 @@ public:
     void startJournal(std::shared_ptr<economy::SettlementJournal> journal, const std::string& scenario) {
         service_.startJournal(std::move(journal), scenario);
     }
+    void beginDay(std::uint64_t day) { service_.beginDay(day); }
+    void commitDay(std::uint64_t day, economy::CommittedDayData data = {}) {
+        service_.commitDay(day, std::move(data));
+    }
     void journalDayStarted(std::uint64_t day) { service_.journalDayStarted(day); }
     void journalDayCommitted(std::uint64_t day, economy::CommittedDayData data) {
         service_.journalDayCommitted(day, std::move(data));

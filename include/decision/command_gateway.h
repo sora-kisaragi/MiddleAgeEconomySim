@@ -69,6 +69,9 @@ public:
         }
         const auto selected = selectCandidate(request, response, current_state_version);
         if (std::holds_alternative<PassAction>(selected.action)) return std::nullopt;
+        if (!std::holds_alternative<PlaceOrderAction>(selected.action)) {
+            throw std::invalid_argument("legacy order gateway accepts only order candidates");
+        }
         const auto phase = request.time().phase;
         if (phase != 5 && phase != 7 && phase != 8) {
             throw std::invalid_argument("PLACE_ORDER is not permitted in this phase");

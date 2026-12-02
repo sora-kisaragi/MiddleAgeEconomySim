@@ -253,7 +253,7 @@ int main(int argc, char* argv[]) {
 
     // シミュレーション実行
     for (int day = 1; day <= options.days; ++day) {
-        if (journal_enabled) runtime_goods->journalDayStarted(static_cast<std::uint64_t>(day));
+        runtime_goods->beginDay(static_cast<std::uint64_t>(day));
         if (run_output) run_output->started(static_cast<std::uint64_t>(day));
         const auto day_start = timeline ? timeline->beginDay(static_cast<std::uint64_t>(day))
             : economy::GameTime(static_cast<std::uint64_t>(day), 1, 0);
@@ -273,12 +273,12 @@ int main(int argc, char* argv[]) {
                 data.next_labor_capacity.emplace(*person.id, economy::Quantity(person.labor_capacity));
                 data.satisfaction.emplace(*person.id, person.satisfaction);
             }
-            runtime_goods->journalDayCommitted(static_cast<std::uint64_t>(day), data);
+            runtime_goods->commitDay(static_cast<std::uint64_t>(day), data);
             if (run_output) {
                 run_output->writeCommitted(static_cast<std::uint64_t>(day), actor_registry, *runtime_goods, data);
             }
-        } else if (!runtime_goods->audit()) {
-            throw std::logic_error("goods conservation audit failed");
+        } else {
+            runtime_goods->commitDay(static_cast<std::uint64_t>(day));
         }
         if (csv_writer) csv_writer->writeDay(day, observation, total_money());
         if (timeline) timeline->completeDay(static_cast<std::uint64_t>(day));
