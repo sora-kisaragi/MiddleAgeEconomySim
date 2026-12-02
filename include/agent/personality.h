@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <iosfwd>
 #include <string>
 #include <vector>
 
@@ -28,8 +29,9 @@ private:
     const std::array<std::uint16_t, 7> values_;
 };
 
-// Exposed for the fixed SHA-256 vectors; not intended for authentication.
+// Stable SHA-256 for personality inputs and archived data.
 std::array<std::uint8_t, 32> sha256(const std::vector<std::uint8_t>& bytes);
+std::array<std::uint8_t, 32> sha256Stream(std::istream& input);
 
 Personality generatePersonality(std::uint64_t master_seed, ActorId person_id);
 std::int64_t traitCoefficient(std::int64_t lo, std::int64_t hi, std::uint16_t trait);

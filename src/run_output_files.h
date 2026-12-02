@@ -39,8 +39,7 @@ inline void saveNewFile(const std::filesystem::path& target, const std::string& 
     cleanup();
 }
 
-inline std::string hashHex(const std::vector<std::uint8_t>& bytes) {
-    const auto hash = sha256(bytes);
+inline std::string hashHex(const std::array<std::uint8_t, 32>& hash) {
     std::ostringstream out;
     out << std::hex << std::setfill('0');
     for (auto part : hash) out << std::setw(2) << static_cast<unsigned>(part);
@@ -50,13 +49,15 @@ inline std::string hashHex(const std::vector<std::uint8_t>& bytes) {
 inline std::string fileHash(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) throw std::runtime_error("cannot hash output: " + path.string());
-    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
-    if (in.bad()) throw std::runtime_error("cannot read output: " + path.string());
-    return hashHex(bytes);
+    try {
+        return hashHex(sha256Stream(in));
+    } catch (const std::ios_base::failure&) {
+        throw std::runtime_error("cannot read output: " + path.string());
+    }
 }
 
 inline std::string textHash(std::string_view text) {
-    return hashHex(std::vector<std::uint8_t>(text.begin(), text.end()));
+    return hashHex(sha256(std::vector<std::uint8_t>(text.begin(), text.end())));
 }
 
 inline std::string readText(const std::filesystem::path& path, std::size_t max_bytes) {
