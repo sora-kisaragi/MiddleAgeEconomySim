@@ -6,6 +6,9 @@ struct EmploymentPlan;
 struct OpenJobs;
 struct EmploymentDay;
 struct BusinessPlan;
+struct ProcurementCycle;
+struct ProcurementPlan;
+struct ProcurementResult;
 }
 
 // Runtime ownership adapter. Initial legacy fields are imported once; after
@@ -270,6 +273,11 @@ public:
             service_.stateVersion(),economy::GameTime(day_,phase,++sequence_),employer,record.owner_person_id,
             worker,economy::Quantity(units),economy::Money(wage)}).status==economy::SettlementStatus::Succeeded;
     }
+    void validateProcurementCycle(const economy::circulation::ProcurementCycle& cycle, std::uint64_t day,
+        const std::set<economy::ActorId>& participating_businesses) const;
+    void openProcurementQuotes(const economy::circulation::ProcurementCycle& cycle);
+    economy::circulation::ProcurementResult procureInputs(const economy::circulation::ProcurementCycle& cycle,
+        const economy::circulation::ProcurementPlan& plan);
     void completePublicWork();
     void validateEmploymentPlan(const economy::circulation::EmploymentPlan& plan, std::uint64_t day,
         const std::map<economy::ActorId, economy::Quantity>& capacities) const;

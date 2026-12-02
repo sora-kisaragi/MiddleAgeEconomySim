@@ -205,9 +205,12 @@ inline ValidatedSettings validateSettings(const ActorRegistry& registry, const S
         total_materials = checkedAdd(total_materials, checkedMultiply(batches, detail::sumQuantities(recipe.inputs)));
         if (recipe.output == s.products.tools) checkedMultiply(aggregate, tools.durability);
         total_wages = checkedAdd(total_wages, checkedMultiply(producer.max_slots, producer.wage_per_slot));
-        require(producer.procurement.size() == recipe.inputs.size(), "missing or unrelated route");
+        for (const auto& [product, units] : recipe.inputs) {
+            require(producer.procurement.count(product), "missing material procurement route");
+        }
         for (const auto& [product, routes] : producer.procurement) {
-            require(recipe.inputs.count(product) && !routes.empty(), "invalid procurement route");
+            require((recipe.inputs.count(product) || product == s.products.tools) && !routes.empty(),
+                    "invalid procurement route");
             for (auto route : routes) require(route == ProcurementRoute::Producer ||
                                               route == ProcurementRoute::Merchant, "unknown procurement route");
         }

@@ -199,23 +199,16 @@ struct RequiredSpending {
     std::vector<MaterialOrder> orders;
 };
 
-inline std::optional<RequiredSpending> costBatches(
-        std::int64_t batches, const Recipe& recipe, const Producer& producer,
-        const PlanningFacts& input, const std::vector<MaterialOffer>& offers) {
+inline std::optional<RequiredSpending> materialBatches(
+    std::int64_t batches, const Recipe& recipe, const std::map<ProductId, Quantity>& owned_material,
+    const std::vector<MaterialOffer>& offers, Money left) {
     RequiredSpending result;
-    const auto assisted = std::min(batches, input.available_tool_batches.value());
-    const auto labor = checkedAdd(checkedMultiply(batches - assisted, recipe.labor_without_tool),
-                                  checkedMultiply(assisted, recipe.labor_with_tool));
-    if (labor > producer.max_slots || labor > input.available_cash.value() / producer.wage_per_slot) return {};
-    result.jobs = Quantity(labor);
-    result.wages = Money(checkedMultiply(labor, producer.wage_per_slot));
-    auto left = input.available_cash.subtract(result.wages);
     if (!batches) return result;
     for (const auto& [product, per_batch] : recipe.inputs) {
         const auto units = checkedMultiply(batches, per_batch);
         result.required.emplace(product, Quantity(units));
-        const auto stored = input.owned_material.find(product);
-        auto need = units - (stored == input.owned_material.end() ? 0 : std::min(units, stored->second.value()));
+        const auto stored = owned_material.find(product);
+        auto need = units - (stored == owned_material.end() ? 0 : std::min(units, stored->second.value()));
         for (const auto& offer : offers) {
             if (!need || offer.quote.product != product) continue;
             const auto take = std::min(need, offer.available.value());
@@ -232,6 +225,23 @@ inline std::optional<RequiredSpending> costBatches(
     }
     return result;
 }
+
+inline std::optional<RequiredSpending> costBatches(
+        std::int64_t batches, const Recipe& recipe, const Producer& producer,
+        const PlanningFacts& input, const std::vector<MaterialOffer>& offers) {
+    const auto assisted = std::min(batches, input.available_tool_batches.value());
+    const auto labor = checkedAdd(checkedMultiply(batches - assisted, recipe.labor_without_tool),
+                                  checkedMultiply(assisted, recipe.labor_with_tool));
+    if (labor > producer.max_slots || labor > input.available_cash.value() / producer.wage_per_slot) return {};
+    const auto wages = Money(checkedMultiply(labor, producer.wage_per_slot));
+    auto result = materialBatches(batches, recipe, input.owned_material, offers, input.available_cash.subtract(wages));
+    if (result) {
+        result->jobs = Quantity(labor);
+        result->wages = wages;
+    }
+    return result;
+}
+
 
 inline std::vector<MaterialOffer> eligibleOffers(const ValidatedSettings& settings, const Producer& producer,
                                                  const PlanningFacts& input) {
