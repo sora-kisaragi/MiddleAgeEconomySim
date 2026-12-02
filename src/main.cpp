@@ -5,6 +5,7 @@
 #include "system/runtime_timeline.h"
 #include "system/daily_csv_writer.h"
 #include "system/run_output.h"
+#include "system/run_report.h"
 #include "system/simulation.h"
 #include "market/price_index.h"
 #include "system/simulation_options.h"
@@ -28,7 +29,38 @@ int main(int argc, char* argv[]) {
         const auto options = parseSimulationOptions(arguments);
         if (options.help) {
             std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply] [--days 1..10000] [--csv PATH] [--timeline PATH] [--journal PATH | --recover-journal PATH | --run-dir DIR]\n";
+            std::cout << "       MiddleAgeEconomySim --regenerate-report DIR [--report-out PATH]\n";
             return 0;
+        }
+        if (!options.report_directory.empty()) {
+            const auto run = std::filesystem::path(options.report_directory);
+            const auto target = options.report_output.empty()
+                ? run / "report.html" : std::filesystem::path(options.report_output);
+            const auto singleLine = [](std::string text) {
+                for (auto& c : text) {
+                    if (c == '\n' || c == '\r') c = ' ';
+                }
+                return text;
+            };
+            try {
+                const auto result = economy::regenerateReport(run, target);
+                std::cout << "simulation_status=" << result.simulation_status
+                          << "\nreport_status=complete\nlast_committed_day=" << result.committed_days
+                          << "\nincluded_days=" << result.included_days
+                          << "\nexit_reason=" << singleLine(result.exit_reason)
+                          << "\noutput=" << result.saved_path.string() << '\n';
+                return 0;
+            } catch (const economy::ReportPublicationError& error) {
+                std::cerr << "simulation_status=" << error.archive().simulation_status
+                          << "\nexit_reason=" << singleLine(error.archive().exit_reason)
+                          << "\nreport_status=failed\noutput=" << target.string()
+                          << "\nreason=" << singleLine(error.what()) << '\n';
+                return 4;
+            } catch (const std::exception& error) {
+                std::cerr << "report_status=failed\noutput=" << target.string()
+                          << "\nreason=" << error.what() << '\n';
+                return 4;
+            }
         }
         std::ofstream csv_file;
         std::ofstream timeline_file;

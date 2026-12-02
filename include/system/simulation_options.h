@@ -9,6 +9,8 @@ struct SimulationOptions {
     std::string journal_path;
     std::string recovery_path;
     std::string run_directory;
+    std::string report_directory;
+    std::string report_output;
     int days = 5;
     bool help = false;
 };

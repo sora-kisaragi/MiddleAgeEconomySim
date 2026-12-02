@@ -1,5 +1,5 @@
 #include "system/run_output.h"
-#include "agent/personality.h"
+#include "run_output_files.h"
 
 #include <algorithm>
 #include <fstream>
@@ -45,31 +45,6 @@ const char* kindName(ActorKind kind) {
         case ActorKind::Lender: return "lender";
     }
     throw std::invalid_argument("unknown actor kind");
-}
-
-void saveNewFile(const std::filesystem::path& target, const std::string& contents) {
-    auto temp = target;
-    temp += ".part";
-    if (std::filesystem::exists(target) || std::filesystem::exists(temp)) {
-        throw std::runtime_error("output path already exists: " + target.string());
-    }
-    std::ofstream out(temp, std::ios::binary);
-    out.write(contents.data(), static_cast<std::streamsize>(contents.size()));
-    out.close();
-    if (!out) throw std::runtime_error("cannot write output: " + target.string());
-    std::filesystem::rename(temp, target);
-}
-
-std::string fileHash(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) throw std::runtime_error("cannot hash output: " + path.string());
-    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
-    if (in.bad()) throw std::runtime_error("cannot read output: " + path.string());
-    const auto hash = sha256(bytes);
-    std::ostringstream out;
-    out << std::hex << std::setfill('0');
-    for (auto part : hash) out << std::setw(2) << static_cast<unsigned>(part);
-    return out.str();
 }
 
 struct ActorRow {
@@ -176,7 +151,7 @@ void RunOutput::writeOpening(const ActorRegistry& registry, const std::map<std::
                  << ",\"state\":" << decimal(static_cast<int>(tool.state)) << '}';
         }
         json << "]}\n";
-        saveNewFile(directory_ / "config.json", json.str());
+        run_files::saveNewFile(directory_ / "config.json", json.str());
         files_.insert("config.json");
     } catch (...) {
         output_failed_ = true;
@@ -323,7 +298,7 @@ void RunOutput::writeCommitted(std::uint64_t day, const ActorRegistry& registry,
         const std::map<std::string, std::string> contents{
             {"actors.csv", actors.str()}, {"inventory.csv", inventory.str()},
             {"sectors.csv", sectors.str()}, {"day.json", prices.str()}};
-        for (const auto& [name, body] : contents) saveNewFile(staging / name, body);
+        for (const auto& [name, body] : contents) run_files::saveNewFile(staging / name, body);
         std::filesystem::rename(staging, destination);
         for (const auto& entry : contents) files_.insert(day_folder + "/" + entry.first);
         exported_ = day;
@@ -350,10 +325,10 @@ void RunOutput::finish(const std::string& reason, bool outcome_uncertain) {
     for (const auto& relative : files_) {
         if (!first) json << ',';
         first = false;
-        json << "{\"path\":" << jsonString(relative) << ",\"sha256\":" << jsonString(fileHash(directory_ / relative)) << '}';
+        json << "{\"path\":" << jsonString(relative) << ",\"sha256\":" << jsonString(run_files::fileHash(directory_ / relative)) << '}';
     }
     json << "]}\n";
-    saveNewFile(directory_ / "manifest.json", json.str());
+    run_files::saveNewFile(directory_ / "manifest.json", json.str());
     finished_ = true;
 }
 
