@@ -359,8 +359,8 @@ void mapDelta(Writer& w, const SettlementRecordPages<K, V>& before,
     w.put(changed);
 }
 
-template<class T>
-void appended(Writer& w, const std::vector<T>& before, const std::vector<T>& after) {
+template<class History>
+void appended(Writer& w, const History& before, const History& after) {
     if (after.size() < before.size()) throw std::logic_error("journal history went backwards");
     w.integer(after.size() - before.size());
     for (std::size_t i = before.size(); i < after.size(); ++i) w.put(after[i]);

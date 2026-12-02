@@ -1,6 +1,7 @@
 #include "core/settlement_service.h"
 #include "system/simulation.h"
 #include "../../src/journal_wire.h"
+#include "../../src/settlement_history.h"
 
 #include <gtest/gtest.h>
 #include <chrono>
@@ -117,6 +118,28 @@ TEST(SettlementJournalTest, RecordPagesPreserveReadHistoryAndWireDeltas) {
     journal_wire::mapDelta(old_format, before, after);
     journal_wire::mapDelta(paged, published, candidate);
     EXPECT_EQ(paged.bytes(), old_format.bytes());
+}
+
+TEST(SettlementJournalTest, CandidateHistoryKeepsPublishedPagesAndOrdering) {
+    SettlementHistory<int> history;
+    for (int event = 0; event < 70; ++event) history.push_back(event);
+    const auto first_published = history.beginFrom(63);
+    auto candidate = history;
+    candidate.mutableBack() = -69;
+    EXPECT_EQ(history.back(), 69);
+    EXPECT_EQ(candidate.back(), -69);
+    candidate.mutableBack() = 69;
+    for (int event = 70; event < 140; ++event) candidate.push_back(event);
+
+    EXPECT_EQ(history.size(), 70U);
+    EXPECT_EQ(history.back(), 69);
+    EXPECT_EQ(*first_published, 63);
+    EXPECT_EQ(*history.rbegin(), 69);
+    EXPECT_EQ(candidate.size(), 140U);
+    EXPECT_EQ(*candidate.beginFrom(64), 64);
+    EXPECT_EQ(*candidate.rbegin(), 139);
+    const auto all = candidate.copyEntries();
+    for (int event = 0; event < 140; ++event) EXPECT_EQ(all.at(event), event);
 }
 
 TEST(SettlementJournalTest, FailureAtEveryPublicationBoundaryReplaysOnlyCompleteRecords) {

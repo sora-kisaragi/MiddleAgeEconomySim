@@ -2,6 +2,7 @@
 #include "circulation/settings.h"
 #include "decision/decision_contract.h"
 #include "journal_wire.h"
+#include "settlement_history.h"
 #include "settlement_record_pages.h"
 
 #include <algorithm>
@@ -183,22 +184,22 @@ struct SettlementService::State {
     std::map<std::pair<ActorId,ProductId>,Money> inventory_cost;
     std::map<ToolId,ToolWearBasis> tool_wear_bases;
     std::map<ActorId,AccountingTotals> accounting_totals;
-    std::vector<AccountingEntry> accounting_history;
-    std::vector<CostEntry> cost_history;
+    SettlementHistory<AccountingEntry> accounting_history;
+    SettlementHistory<CostEntry> cost_history;
     std::map<ActorId,Money> additional_capital,working_reserves;
     std::map<std::pair<std::uint64_t,ActorId>,Money> finance_days;
     std::set<std::pair<std::uint64_t,ActorId>> distributed_days;
-    std::vector<CapitalEntry> capital_history;
+    SettlementHistory<CapitalEntry> capital_history;
     std::map<std::pair<ActorId, ProductId>, Quantity> goods;
     std::map<std::tuple<std::uint64_t,ActorId,ActorId>,LaborSlot> labor_slots;
     std::map<std::pair<std::uint64_t, ActorId>, Quantity> handling;
     std::map<std::pair<std::uint64_t,ActorId>,Quantity> capacities;
-    std::vector<LaborEntry> labor_history;
+    SettlementHistory<LaborEntry> labor_history;
     std::map<ActorId,IncomeTaxState> income_tax;
-    std::vector<IncomeEntry> income_history;
+    SettlementHistory<IncomeEntry> income_history;
     std::map<std::uint64_t,GovernmentBudget> government_budgets;
     std::map<std::uint64_t,Money> government_opening_cash;
-    std::vector<SpendingEntry> spending_history;
+    SettlementHistory<SpendingEntry> spending_history;
     std::uint64_t labor_day=0;
     bool labor_initialized=false,labor_closed=false;
 
@@ -220,21 +221,21 @@ struct SettlementService::State {
         const auto found=capacities.find({labor_day,worker});
         return found==capacities.end()?Quantity(0):found->second.subtract(grantedTo(worker));
     }
-    std::vector<GoodsEntry> goods_history;
+    SettlementHistory<GoodsEntry> goods_history;
     std::map<ToolId, ToolRecord> tools;
-    std::vector<ToolEntry> tool_history;
+    SettlementHistory<ToolEntry> tool_history;
     std::uint64_t next_tool = 1;
     std::map<LoanId, LoanRecord> loans;
-    std::vector<LoanEntry> loan_history;
+    SettlementHistory<LoanEntry> loan_history;
     std::uint64_t next_loan = 1;
     std::map<QuoteId, Quote> quotes;
     std::map<std::tuple<std::uint64_t,ActorId,ProductId,TradeChannel>,QuoteId> quote_keys;
-    std::vector<TradeRecord> trades;
+    SettlementHistory<TradeRecord> trades;
     std::uint64_t next_quote = 1, next_trade = 1;
     SettlementRecordPages<IntentId, PurchaseIntent> intents;
     std::map<std::tuple<std::uint64_t,ActorId,std::optional<ProductId>>,IntentId> intent_keys;
     SettlementRecordPages<OrderId, PurchaseOrder> orders;
-    std::vector<PurchaseOrderHistoryEntry> order_history;
+    SettlementHistory<PurchaseOrderHistoryEntry> order_history;
     std::uint64_t next_intent=1,next_order=1;
 
     static std::optional<Quantity> unitValue(const PurchaseIntent& intent,ProductId product,const GoodsSetup& setup) {
@@ -307,7 +308,11 @@ struct SettlementService::State {
         order_history.push_back({{command.command_id,command.time,intent.id,id,status,intent.revision,
             result.filled_quantity,result.amount},result.reason});
         result.intent_id=intent.id;result.order_id=id;result.intent_version=intent.revision;
-        if(successful && !trades.empty()) { trades.back().intent_id=intent.id;trades.back().order_id=id; }
+        if (successful && !trades.empty()) {
+            auto& trade = trades.mutableBack();
+            trade.intent_id = intent.id;
+            trade.order_id = id;
+        }
         // Observation counters must also fit before the asset candidate is published.
         if(quote!=quotes.end()) demand(quote->second.product,command.time.day);
     }
@@ -1059,7 +1064,7 @@ void SettlementService::applyAccounting(State& next,CommandId command_id,const G
                                 transferred=transferred.add(state_->tools.at(event.tool_id).book_value);
                         }
                     } else transferred=take(entry.actor_id,entry.product_id,entry.quantity);
-                    const auto recipient=std::find_if(next.goods_history.begin()+static_cast<std::ptrdiff_t>(state_->goods_history.size()),
+                    const auto recipient=std::find_if(next.goods_history.beginFrom(state_->goods_history.size()),
                         next.goods_history.end(),[&](const auto& e){return e.kind==GoodsEntryKind::Receipt && e.product_id==entry.product_id;});
                     if(recipient==next.goods_history.end())throw std::logic_error("cost transfer missing receipt");
                     if(!goods_setup_.tool_products.count(entry.product_id))add(recipient->actor_id,entry.product_id,transferred);
@@ -1342,7 +1347,7 @@ Money SettlementService::distributionLimit(ActorId business,std::uint64_t day) c
     const auto cash=state_->balance(registry_.accountFor(business).id),reserve=workingReserve(business);
     return Money(std::min(remaining.value(),std::max<std::int64_t>(0,cash.value()-reserve.value())));
 }
-std::vector<CapitalEntry> SettlementService::capitalHistory() const {return state_->capital_history;}
+std::vector<CapitalEntry> SettlementService::capitalHistory() const {return state_->capital_history.copyEntries();}
 Money SettlementService::inventoryBookValue(ActorId actor,ProductId product) const {
     registry_.actor(actor);if(!goods_setup_.products.count(product))throw std::out_of_range("unknown cost product");
     return state_->cost(actor,product,goods_setup_);
@@ -1351,8 +1356,8 @@ AccountingTotals SettlementService::accounting(ActorId actor) const {
     registry_.actor(actor);const auto found=state_->accounting_totals.find(actor);
     return found==state_->accounting_totals.end()?AccountingTotals{}:found->second;
 }
-std::vector<AccountingEntry> SettlementService::accountingHistory() const {return state_->accounting_history;}
-std::vector<CostEntry> SettlementService::costHistory() const {return state_->cost_history;}
+std::vector<AccountingEntry> SettlementService::accountingHistory() const {return state_->accounting_history.copyEntries();}
+std::vector<CostEntry> SettlementService::costHistory() const {return state_->cost_history.copyEntries();}
 std::int64_t SettlementService::netCashFlow(ActorId actor) const {
     const auto account=registry_.accountFor(actor).id;const auto opening=state_->opening_cash.find(account);
     return checkedSignedAdd(state_->balance(account).value(),-(opening==state_->opening_cash.end()?0:opening->second.value()));
@@ -1422,8 +1427,8 @@ IncomeTaxState SettlementService::incomeTax(ActorId person) const {
     if(registry_.actor(person).kind!=ActorKind::Person)throw std::invalid_argument("tax state belongs to person");
     const auto found=state_->income_tax.find(person);return found==state_->income_tax.end()?IncomeTaxState{}:found->second;
 }
-std::vector<IncomeEntry> SettlementService::incomeHistory() const {return state_->income_history;}
-std::vector<SpendingEntry> SettlementService::spendingHistory() const {return state_->spending_history;}
+std::vector<IncomeEntry> SettlementService::incomeHistory() const {return state_->income_history.copyEntries();}
+std::vector<SpendingEntry> SettlementService::spendingHistory() const {return state_->spending_history.copyEntries();}
 std::optional<GovernmentBudget> SettlementService::governmentBudget(std::uint64_t day) const {
     const auto found=state_->government_budgets.find(day);
     return found==state_->government_budgets.end()?std::nullopt:std::optional<GovernmentBudget>(found->second);
@@ -1442,7 +1447,7 @@ std::optional<Quantity> SettlementService::laborCapacity(ActorId worker, std::ui
 std::vector<LaborSlot> SettlementService::laborSlots() const {
     std::vector<LaborSlot> result;for(const auto& row:state_->labor_slots)result.push_back(row.second);return result;
 }
-std::vector<LaborEntry> SettlementService::laborHistory() const {return state_->labor_history;}
+std::vector<LaborEntry> SettlementService::laborHistory() const {return state_->labor_history.copyEntries();}
 
 std::vector<ToolRecord> SettlementService::productionTools(ActorId actor, ProductId product, std::uint64_t day,
     std::uint64_t initial_usable_day, std::uint64_t acquisition_delay) const {
@@ -1574,7 +1579,7 @@ std::vector<Quote> SettlementService::publicQuotes(std::uint64_t day) const {
     return quotes;
 }
 
-std::vector<TradeRecord> SettlementService::trades() const { return state_->trades; }
+std::vector<TradeRecord> SettlementService::trades() const { return state_->trades.copyEntries(); }
 Quote SettlementService::publishQuote(ActorId seller, ProductId product, Money unit_price,
                                       std::uint64_t day, std::uint64_t price_version,
                                       TradeChannel channel, std::optional<StoreId> store) {
@@ -1653,7 +1658,7 @@ Quantity SettlementService::foodDemand(IntentId id) const {
 Quantity SettlementService::productDemand(ProductId product,std::uint64_t day) const {
     return state_->demand(product,day);
 }
-std::vector<PurchaseOrderHistoryEntry> SettlementService::orderHistory() const {return state_->order_history;}
+std::vector<PurchaseOrderHistoryEntry> SettlementService::orderHistory() const {return state_->order_history.copyEntries();}
 SettlementResult SettlementService::execute(const CapitalCommand& c) {return executeCommand(c);}
 SettlementResult SettlementService::execute(const BusinessFinanceCommand& c) {return executeCommand(c);}
 SettlementResult SettlementService::execute(const IncomePaymentCommand& c) {return executeCommand(c);}
@@ -1667,14 +1672,14 @@ std::vector<LoanRecord> SettlementService::loans() const {
     for (const auto& row : state_->loans) result.push_back(row.second);
     return result;
 }
-std::vector<LoanEntry> SettlementService::loanHistory() const { return state_->loan_history; }
+std::vector<LoanEntry> SettlementService::loanHistory() const { return state_->loan_history.copyEntries(); }
 ToolRecord SettlementService::tool(ToolId id) const { return state_->tools.at(id); }
 std::vector<ToolRecord> SettlementService::tools() const {
     std::vector<ToolRecord> result;
     for (const auto& row : state_->tools) result.push_back(row.second);
     return result;
 }
-std::vector<ToolEntry> SettlementService::toolHistory() const { return state_->tool_history; }
+std::vector<ToolEntry> SettlementService::toolHistory() const { return state_->tool_history.copyEntries(); }
 Money SettlementService::toolBookValue(ActorId actor, ProductId product) const {
     registry_.actor(actor);
     if (!goods_setup_.tool_products.count(product)) throw std::out_of_range("not a tool product");
@@ -1685,7 +1690,7 @@ Money SettlementService::toolBookValue(ActorId actor, ProductId product) const {
 }
 
 std::vector<GoodsEntry> SettlementService::goodsHistory() const {
-    return state_->goods_history;
+    return state_->goods_history.copyEntries();
 }
 
 template <typename Command>
