@@ -28,9 +28,20 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
                  Government& government, LoanProvider& loan_provider, std::vector<TradeRoute>& trade_routes,
                  RuntimeTimeline* timeline = nullptr);
 
-namespace economy::circulation { struct EmploymentCycle; }
+namespace economy::circulation {
+struct EmploymentCycle;
+struct PrimaryProductionCycle;
+}
+
+struct CirculationDayStages {
+    economy::circulation::EmploymentCycle* employment = nullptr;
+    economy::circulation::PrimaryProductionCycle* primary = nullptr;
+};
 
 // Configured circulation stages share the same daily entry point and ledger.
 bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses, Market& market,
                  Government& government, LoanProvider& loan_provider, std::vector<TradeRoute>& trade_routes,
                  RuntimeTimeline* timeline, economy::circulation::EmploymentCycle* employment);
+bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses, Market& market,
+                 Government& government, LoanProvider& loan_provider, std::vector<TradeRoute>& trade_routes,
+                 RuntimeTimeline* timeline, CirculationDayStages circulation);

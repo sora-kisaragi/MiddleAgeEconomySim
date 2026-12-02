@@ -40,6 +40,12 @@ bool sameRequest(const GoodsProcessingCommand& lhs, const GoodsProcessingCommand
         lhs.recipe_id == rhs.recipe_id && lhs.batches == rhs.batches;
 }
 
+bool sameRequest(const PrimaryProductionCommand& lhs, const PrimaryProductionCommand& rhs) {
+    return lhs.request_hash == rhs.request_hash && lhs.expected_state_version == rhs.expected_state_version &&
+        lhs.time == rhs.time && lhs.actor_id == rhs.actor_id && lhs.controller_person_id == rhs.controller_person_id &&
+        lhs.recipe == rhs.recipe && lhs.batches == rhs.batches && lhs.labor == rhs.labor && lhs.tools == rhs.tools;
+}
+
 bool sameRequest(const GoodsFlowCommand& lhs, const GoodsFlowCommand& rhs) {
     return lhs.request_hash == rhs.request_hash &&
         lhs.expected_state_version == rhs.expected_state_version && lhs.time == rhs.time &&
@@ -154,7 +160,7 @@ struct ExecutionGuard {
 
 struct SettlementService::State {
     // Command alternatives are numbered in this order in journal format v1.
-    using Command = std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand, LaborDayCommand, EmploymentCommand, IncomePaymentCommand, GovernmentBudgetCommand, GovernmentSpendCommand, CapitalCommand, BusinessFinanceCommand>;
+    using Command = std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand, LaborDayCommand, EmploymentCommand, IncomePaymentCommand, GovernmentBudgetCommand, GovernmentSpendCommand, CapitalCommand, BusinessFinanceCommand, PrimaryProductionCommand>;
     struct Record {
         Command command;
         SettlementResult result;
@@ -357,6 +363,9 @@ std::string SettlementService::openingJournalPayload(const std::string& scenario
     journal_wire::Writer wire;
     wire.fields(scenario, state_->opening_cash, goods_setup_, fiscal_setup_.tax_basis_points);
     wire.put(journalRegistryMetadata());
+    if (!goods_setup_.primary_production.empty()) {
+        wire.fields(std::string("primary-production.v1"), goods_setup_.primary_production);
+    }
     return wire.bytes();
 }
 
@@ -835,6 +844,23 @@ SettlementService::SettlementService(const ActorRegistry& registry,
         if (!goods_setup_.products.count(definition.first) || definition.second.durability.value() == 0)
             throw std::invalid_argument("invalid tool definition");
     }
+    for (const auto& [actor, rule] : goods_setup_.primary_production) {
+        const auto& business = registry_.actor(actor);
+        const auto tool = goods_setup_.tool_products.find(rule.tool_product);
+        constexpr auto max_day = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+        if (business.kind != ActorKind::Business || !business.active || rule.recipe.empty() ||
+            !goods_setup_.products.count(rule.product) || goods_setup_.tool_products.count(rule.product) ||
+            tool == goods_setup_.tool_products.end() || !rule.daily_batches.value() || !rule.units_per_batch.value() ||
+            !rule.labor_per_assisted_batch.value() || !rule.wear_per_batch.value() ||
+            rule.labor_per_assisted_batch.value() > rule.labor_per_manual_batch.value() ||
+            rule.wear_per_batch.value() > tool->second.durability.value() ||
+            rule.initial_usable_day == 0 || rule.initial_usable_day > max_day ||
+            rule.acquisition_delay == 0 || rule.acquisition_delay > max_day) {
+            throw std::invalid_argument("invalid primary production rule");
+        }
+        rule.units_per_batch.multiply(rule.daily_batches.value());
+        rule.labor_per_manual_batch.multiply(rule.daily_batches.value());
+    }
     for (const auto& balance : goods_setup_.balances) {
         if (goods_setup_.tool_products.count(balance.first.second))
             throw std::invalid_argument("tool balances must be derived from ToolId records");
@@ -1022,6 +1048,56 @@ std::vector<LaborSlot> SettlementService::laborSlots() const {
     std::vector<LaborSlot> result;for(const auto& row:state_->labor_slots)result.push_back(row.second);return result;
 }
 std::vector<LaborEntry> SettlementService::laborHistory() const {return state_->labor_history;}
+
+PrimaryProductionPlan SettlementService::planPrimaryProduction(ActorId actor, std::uint64_t day,
+                                                                 Quantity desired) const {
+    const auto& rule = goods_setup_.primary_production.at(actor);
+    if (day == 0 || day != state_->labor_day) throw std::invalid_argument("primary production needs today's labor");
+    PrimaryProductionPlan plan{rule.recipe, Quantity(0), Quantity(0), Quantity(0), {}};
+    auto remaining_batches = rule.daily_batches;
+    for (auto row = state_->goods_history.rbegin(); row != state_->goods_history.rend() && row->time.day == day; ++row) {
+        if (row->time.phase == 4 && row->actor_id == actor && row->product_id == rule.product &&
+            row->kind == GoodsEntryKind::Production) {
+            remaining_batches = remaining_batches.subtract(Quantity(row->quantity.value() / rule.units_per_batch.value()));
+        }
+    }
+    plan.remaining_natural_capacity = remaining_batches;
+    auto labor = availableLabor(actor).value();
+    if (!labor || !desired.value()) return plan;
+    auto remaining = std::min(desired.value(), remaining_batches.value());
+    std::set<ToolId> too_recent;
+    if (day >= rule.initial_usable_day && rule.labor_per_assisted_batch.value() < rule.labor_per_manual_batch.value()) {
+        for (auto row = state_->tool_history.rbegin(); row != state_->tool_history.rend(); ++row) {
+            if (row->time.day <= day && day - row->time.day >= rule.acquisition_delay) break;
+            if ((row->kind == ToolEntryKind::Created || row->kind == ToolEntryKind::Transferred) && row->owner_after == actor) {
+                too_recent.insert(row->tool_id);
+            }
+        }
+        for (const auto& [id, tool] : state_->tools) {
+            if (!remaining || labor < rule.labor_per_assisted_batch.value()) break;
+            if (tool.owner != actor || tool.product != rule.tool_product || tool.state == ToolState::Disposed ||
+                too_recent.count(id)) continue;
+            const auto count = std::min({remaining, labor / rule.labor_per_assisted_batch.value(),
+                                        tool.remaining_durability.value() / rule.wear_per_batch.value()});
+            if (!count) continue;
+            plan.tool_wear.emplace(id, rule.wear_per_batch.multiply(count));
+            plan.batches = plan.batches.add(Quantity(count));
+            const auto used = rule.labor_per_assisted_batch.multiply(count);
+            plan.labor = plan.labor.add(used);
+            labor -= used.value();
+            remaining -= count;
+        }
+    }
+    const auto manual = std::min(remaining, labor / rule.labor_per_manual_batch.value());
+    plan.batches = plan.batches.add(Quantity(manual));
+    plan.labor = plan.labor.add(rule.labor_per_manual_batch.multiply(manual));
+    plan.output = rule.units_per_batch.multiply(plan.batches.value());
+    return plan;
+}
+
+SettlementResult SettlementService::execute(const PrimaryProductionCommand& command) {
+    return executeCommand(command);
+}
 
 SettlementResult SettlementService::execute(const CashTransferCommand& command) {
     return executeCommand(command);
@@ -1230,7 +1306,8 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
                 if (registry_.account(command.source_account).owner_actor_id != actor.id) {
                     return SettlementReason::Unauthorized;
                 }
-            } else if constexpr (std::is_same_v<Command, GoodsProcessingCommand>) {
+            } else if constexpr (std::is_same_v<Command, GoodsProcessingCommand> ||
+                                 std::is_same_v<Command, PrimaryProductionCommand>) {
                 if (actor.kind != ActorKind::Business) return SettlementReason::Unauthorized;
             } else if constexpr (std::is_same_v<Command, LoanOriginationCommand> ||
                                  std::is_same_v<Command, LoanAccrualCommand>) {
@@ -1324,6 +1401,17 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
     const auto toolEntry = [&](const ToolRecord& before, const ToolRecord& after, ToolEntryKind kind) {
         candidate->tool_history.push_back({command.command_id, command.time, before.id, kind,
             before.owner, after.owner, before.remaining_durability, after.remaining_durability});
+    };
+    const auto wearTool = [&](ToolRecord& tool, Quantity wear) {
+        const auto before = tool;
+        tool.remaining_durability = tool.remaining_durability.subtract(wear);
+        toolEntry(before, tool, ToolEntryKind::Worn);
+        if (!tool.remaining_durability.value()) {
+            tool.state = ToolState::Disposed;
+            tool.book_value = Money(0);
+            toolEntry(tool, tool, ToolEntryKind::Broken);
+            recordGoods(tool.owner, tool.product, GoodsEntryKind::Disposal, Quantity(1));
+        }
     };
     const auto createTools = [&](ActorId owner, ProductId product, Quantity count) {
         const auto max = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
@@ -1824,19 +1912,43 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         case ToolAction::Wear:
             if (tool.state != ToolState::Equipped || command.wear.value() == 0 ||
                 command.wear.value() > tool.remaining_durability.value()) return reject(SettlementReason::InvalidRequest);
-            tool.remaining_durability = tool.remaining_durability.subtract(command.wear);
-            toolEntry(before, tool, ToolEntryKind::Worn);
-            if (tool.remaining_durability.value() == 0) {
-                tool.state = ToolState::Disposed;
-                tool.book_value = Money(0);
-                toolEntry(tool, tool, ToolEntryKind::Broken);
-                recordGoods(tool.owner, tool.product, GoodsEntryKind::Disposal, Quantity(1));
-            }
+            wearTool(tool, command.wear);
             break;
         default: return reject(SettlementReason::InvalidRequest);
         }
         probe(SettlementStage::AfterInput);
+    } else if constexpr (std::is_same_v<Command, PrimaryProductionCommand>) {
+        if (command.time.phase != 4 || !command.batches.value() || !hasPrimaryProduction(command.actor_id) ||
+            command.time.day != state_->labor_day) return reject(SettlementReason::InvalidRequest);
+        const auto plan = planPrimaryProduction(command.actor_id, command.time.day, command.batches);
+        if (plan.recipe != command.recipe) return reject(SettlementReason::InvalidReference);
+        if (command.batches.value() > plan.remaining_natural_capacity.value()) return reject(SettlementReason::ProductionLimit);
+        if (!(plan.batches == command.batches)) return reject(SettlementReason::InsufficientLabor);
+        if (!(plan.labor == command.labor)) return reject(SettlementReason::InvalidRequest);
+        std::vector<ToolId> tools;
+        for (const auto& entry : plan.tool_wear) tools.push_back(entry.first);
+        if (tools != command.tools) return reject(SettlementReason::ToolUnavailable);
+        const auto labor_reason = consumeLabor(command.actor_id, plan.labor);
+        if (labor_reason != SettlementReason::None) return reject(labor_reason);
+        for (const auto& [id, wear] : plan.tool_wear) {
+            auto& tool = candidate->tools.at(id);
+            if (tool.state == ToolState::Stored) {
+                const auto before = tool;
+                tool.state = ToolState::Equipped;
+                toolEntry(before, tool, ToolEntryKind::Equipped);
+            }
+            wearTool(tool, wear);
+            probe(SettlementStage::AfterInput);
+        }
+        const auto product = goods_setup_.primary_production.at(command.actor_id).product;
+        try {
+            const auto owned = goodsBalance(command.actor_id, product);
+            candidate->goods.insert_or_assign({command.actor_id, product}, owned.add(plan.output));
+        } catch (const std::overflow_error&) { return reject(SettlementReason::AmountOverflow); }
+        recordGoods(command.actor_id, product, GoodsEntryKind::Production, plan.output);
+        probe(SettlementStage::AfterOutput);
     } else if constexpr (std::is_same_v<Command, GoodsFlowCommand>) {
+        if (command.kind == GoodsFlowKind::Production && hasPrimaryProduction(command.actor_id)) return reject(SettlementReason::InvalidRequest);
         if (command.quantity.value() == 0) return reject(SettlementReason::InvalidRequest);
         if (!goods_setup_.products.count(command.product_id)) {
             return reject(SettlementReason::InvalidReference);
