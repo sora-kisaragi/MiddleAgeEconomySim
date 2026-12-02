@@ -1,5 +1,6 @@
 #include "core/settlement_service.h"
 #include "system/simulation.h"
+#include "../../src/journal_wire.h"
 
 #include <gtest/gtest.h>
 #include <chrono>
@@ -81,6 +82,20 @@ TEST(SettlementJournalTest, RegistryMetadataCacheStillChecksReplacementsAndChang
     EXPECT_THROW(service.execute(fixture.transfer()), std::runtime_error);
     EXPECT_EQ(readBytes(path), before_close);
     EXPECT_EQ(service.balance(fixture.source), Money(100));
+}
+
+TEST(SettlementJournalTest, MapDeltaKeepsVersionOneValueAndRemovalOrdering) {
+    const std::map<int, Money> before = {{1, Money(10)}, {2, Money(20)}, {4, Money(40)}, {7, Money(70)}};
+    const std::map<int, Money> after = {{2, Money(20)}, {3, Money(30)}, {4, Money(41)}, {8, Money(80)}};
+    journal_wire::Writer output;
+    journal_wire::mapDelta(output, before, after);
+
+    journal_wire::Reader encoded(output.bytes());
+    using Delta = std::vector<std::pair<int, std::optional<Money>>>;
+    const auto expected = Delta{{3, Money(30)}, {4, Money(41)}, {8, Money(80)},
+                                {1, std::nullopt}, {7, std::nullopt}};
+    EXPECT_EQ(encoded.get<Delta>(), expected);
+    EXPECT_NO_THROW(encoded.end());
 }
 
 TEST(SettlementJournalTest, FailureAtEveryPublicationBoundaryReplaysOnlyCompleteRecords) {
