@@ -22,3 +22,6 @@ jobs:
     - name: Test
       working-directory: ${{github.workspace}}/build
       run: ctest -C Debug --output-on-failure
+
+    - name: Test village validation
+      run: python3 -B -m unittest discover -s tests/validation -v
