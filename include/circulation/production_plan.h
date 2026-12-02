@@ -177,8 +177,13 @@ inline Money nextPrice(Money cost, Quantity target, Quantity stock, const PriceL
     const auto correction = pressureMagnitude(difference, std::max<std::int64_t>(1, target.value()),
                                                p.stock_pressure_bps, p.max_pressure_bps, surplus);
     const auto ratio = surplus ? markup - correction : checkedAdd(markup, correction);
-    const auto ideal = checkedAdd(checkedMultiply(cost.value(), ratio / basis),
-                                  checkedScaleDown(cost.value(), ratio % basis, basis));
+    const auto whole_ratio = ratio / basis;
+    const auto fraction = checkedScaleDown(cost.value(), ratio % basis, basis);
+    constexpr auto max_price = std::numeric_limits<std::int64_t>::max();
+    // When the ideal is greater than every representable price, only its
+    // direction relative to today's price can affect the bounded result.
+    const auto ideal = whole_ratio && cost.value() > (max_price - fraction) / whole_ratio
+        ? max_price : cost.value() * whole_ratio + fraction;
     const auto step = std::max<std::int64_t>(1, checkedScaleDown(p.today.value(), p.change_bps, basis));
     const auto current = p.today.value();
     const auto bounded = current + std::clamp(ideal - current, -step, step);
