@@ -32,12 +32,14 @@ namespace economy::circulation {
 struct EmploymentCycle;
 struct PrimaryProductionCycle;
 struct ProcurementCycle;
+struct ProcessingCycle;
 }
 
 struct CirculationDayStages {
     economy::circulation::EmploymentCycle* employment = nullptr;
     economy::circulation::PrimaryProductionCycle* primary = nullptr;
     economy::circulation::ProcurementCycle* procurement = nullptr;
+    economy::circulation::ProcessingCycle* processing = nullptr;
 };
 
 // Configured circulation stages share the same daily entry point and ledger.

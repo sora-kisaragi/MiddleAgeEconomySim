@@ -239,7 +239,7 @@ struct ProcessingRecipe {
     Quantity labor_per_batch{0};
 };
 
-struct PrimaryProductionRule {
+struct DatedProductionRule {
     std::string recipe;
     ProductId product;
     ProductId tool_product;
@@ -252,16 +252,21 @@ struct PrimaryProductionRule {
     std::uint64_t acquisition_delay;
 };
 
-struct PrimaryProductionPlan {
+using PrimaryProductionRule = DatedProductionRule;
+
+struct DatedProductionPlan {
     std::string recipe;
     Quantity batches{0};
     Quantity labor{0};
     Quantity output{0};
     std::map<ToolId, Quantity> tool_wear;
     Quantity remaining_natural_capacity{0};
+    Quantity remaining_material_capacity{0};
 };
 
-struct PrimaryProductionCommand {
+using PrimaryProductionPlan = DatedProductionPlan;
+
+struct PlannedProductionCommand {
     CommandId command_id;
     std::string request_hash;
     std::uint64_t expected_state_version;
@@ -273,6 +278,8 @@ struct PrimaryProductionCommand {
     Quantity labor;
     std::vector<ToolId> tools;
 };
+
+using PrimaryProductionCommand = PlannedProductionCommand;
 
 // Trusted, immutable configuration and opening inventory/labor for this
 // development path. It is not a mirror of legacy Business.stock.
@@ -289,6 +296,7 @@ struct GoodsSetup {
     std::map<ToolId,ToolWearBasis> tool_wear_bases; // required for opening used tools with nonzero value
     std::map<ActorId,Money> working_reserves; // trusted opening finance policy, persists until next day plan
     std::map<ActorId, PrimaryProductionRule> primary_production{};
+    std::map<ActorId, DatedProductionRule> processing_production{};
 };
 
 struct GoodsProcessingCommand {
@@ -390,10 +398,13 @@ public:
     // propagate without publishing assets or the command result.
     SettlementResult execute(const CashTransferCommand& command);
     SettlementResult execute(const GoodsProcessingCommand& command);
-    SettlementResult execute(const PrimaryProductionCommand& command);
+    SettlementResult execute(const PlannedProductionCommand& command);
     bool hasPrimaryProduction(ActorId actor) const noexcept { return goods_setup_.primary_production.count(actor) != 0; }
     const PrimaryProductionRule& primaryProductionRule(ActorId actor) const { return goods_setup_.primary_production.at(actor); }
     PrimaryProductionPlan planPrimaryProduction(ActorId actor, std::uint64_t day, Quantity desired) const;
+    bool hasProcessingProduction(ActorId actor) const noexcept { return goods_setup_.processing_production.count(actor) != 0; }
+    const DatedProductionRule& processingProductionRule(ActorId actor) const { return goods_setup_.processing_production.at(actor); }
+    DatedProductionPlan planProcessingProduction(ActorId actor, std::uint64_t day, Quantity desired) const;
     std::vector<ToolRecord> productionTools(ActorId actor, ProductId tool_product, std::uint64_t day,
                                             std::uint64_t initial_usable_day, std::uint64_t acquisition_delay) const;
 
@@ -475,6 +486,8 @@ public:
     std::optional<SettlementResult> result(CommandId id) const;
 
 private:
+    DatedProductionPlan planDatedProduction(ActorId actor, std::uint64_t day, unsigned phase,
+        Quantity desired, const DatedProductionRule& rule) const;
     struct State;
     const ActorRegistry& registry_;
     std::unique_ptr<State> state_;

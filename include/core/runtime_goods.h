@@ -293,7 +293,12 @@ public:
         return record.owner_person_id && grantLabor(employer,*record.owner_person_id,units,0,phase);
     }
     bool hasPrimaryProduction(economy::ActorId actor) const noexcept { return service_.hasPrimaryProduction(actor); }
-    void validatePrimaryPlan(const economy::circulation::BusinessPlan& plan, std::uint64_t day,
+    bool hasProcessingProduction(economy::ActorId actor) const noexcept { return service_.hasProcessingProduction(actor); }
+    economy::Quantity validateProcessingPlan(const economy::circulation::BusinessPlan& plan, std::uint64_t day,
+                                const std::string& product) const;
+    economy::DatedProductionPlan producePlannedProcessing(const economy::circulation::BusinessPlan& plan,
+        const std::string& run, const std::string& config_hash);
+    economy::Quantity validatePrimaryPlan(const economy::circulation::BusinessPlan& plan, std::uint64_t day,
                              const std::string& product) const;
     economy::PrimaryProductionPlan producePlannedPrimary(const economy::circulation::BusinessPlan& plan,
         const std::string& run, const std::string& config_hash);
@@ -367,6 +372,10 @@ public:
     bool audit() const { return service_.auditConservation(); }
     std::vector<economy::GoodsEntry> history() const { return service_.goodsHistory(); }
 private:
+    economy::Quantity validateProductionPlan(const economy::circulation::BusinessPlan& plan, std::uint64_t day,
+        const std::string& product, const economy::DatedProductionRule& rule) const;
+    economy::DatedProductionPlan producePlanned(const economy::circulation::BusinessPlan& plan,
+        economy::DatedProductionPlan available, unsigned phase, const std::string& run, const std::string& config_hash);
     void validateProducts(const std::set<economy::ProductId>& catalog) const {
         std::set<economy::ProductId> used;
         for (const auto& row : products_) {

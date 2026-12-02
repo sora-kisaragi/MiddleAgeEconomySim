@@ -92,12 +92,15 @@ public:
                 a.batches.value() > 0 && a.batches.value() <= o_.constraints.max_quantity.value() &&
                 a.labor.value() > 0 && a.labor.value() <= ledger_.availableLabor(actor_.id).value(),
                 "production candidate exceeds observed recipe or labor");
-        if (time_.phase == 4 && ledger_.hasPrimaryProduction(actor_.id)) {
-            const auto plan = ledger_.planPrimaryProduction(actor_.id, time_.day, a.batches);
+        const bool primary = time_.phase == 4 && ledger_.hasPrimaryProduction(actor_.id);
+        const bool processing = time_.phase == 6 && ledger_.hasProcessingProduction(actor_.id);
+        if (primary || processing) {
+            const auto plan = primary ? ledger_.planPrimaryProduction(actor_.id, time_.day, a.batches) :
+                ledger_.planProcessingProduction(actor_.id, time_.day, a.batches);
             std::vector<ToolId> tool_ids;
             for (const auto& entry : plan.tool_wear) tool_ids.push_back(entry.first);
             require(a.recipe == plan.recipe && a.batches == plan.batches && a.labor == plan.labor && a.tools == tool_ids,
-                    "primary production choice differs from authoritative tool and labor plan");
+                    "production choice differs from authoritative material, tool and labor plan");
             return;
         }
         std::set<ToolId> used;
