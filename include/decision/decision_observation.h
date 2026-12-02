@@ -164,5 +164,6 @@ Observation buildObservation(const ActorRegistry& registry, const SettlementServ
 DecisionRequest makeDecisionRequest(const ActorRegistry& registry, const SettlementService& settlement,
                                     DecisionDraft draft);
 std::string serializeDecisionRequest(const DecisionRequest& request);
+std::string canonicalCandidateHash(const DecisionRequest& request);
 
 } // namespace economy
