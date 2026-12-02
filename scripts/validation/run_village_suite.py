@@ -27,7 +27,7 @@ SUPPORTED_CONDITIONS = {
              "wheat_capacity_ratio": [1, 2], "fixed_retail_opening_quote": True},
 }
 CONDITIONS = tuple(SUPPORTED_CONDITIONS)
-SUITES = ("smoke", "baseline", "shocks", "policy", "repro", "endurance", "performance", "acceptance")
+SUITES = ("smoke", "baseline", "shocks", "policy", "repro", "endurance", "performance", "acceptance", "faults")
 
 
 @dataclass(frozen=True)
@@ -238,6 +238,7 @@ def main():
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--binary", type=Path, default=Path("build/MiddleAgeEconomySim"))
+    parser.add_argument("--ctest", default="ctest", help="CTest for the faults suite")
     args = parser.parse_args()
     try:
         args.plan = args.plan.resolve(strict=True)
@@ -256,6 +257,9 @@ def main():
         found = re.search(r"^build_revision=([0-9a-f]{40})$", probe.stdout, re.MULTILINE)
         if not found or found.group(1) != plan["build_revision"]:
             raise ValueError("the simulator revision does not match the frozen build")
+        if args.suite == "faults":
+            from run_village_faults import run_faults
+            return run_faults(args, plan, baseline)
         runs = matrix(args.suite)
         if len(runs) != len({run.identifier for run in runs}):
             raise ValueError("the suite contains repeated run IDs")
