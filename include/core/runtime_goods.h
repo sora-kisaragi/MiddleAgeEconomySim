@@ -9,12 +9,22 @@ public:
                  std::map<std::string, economy::ProductId> products,
                  std::map<economy::AccountId, economy::Money> cash = {}, economy::FiscalSetup fiscal = {})
         : registry_owner_(std::move(registry)), registry_(requireRegistry(registry_owner_)), products_(std::move(products)), food_units_(setup.food_units),
-          service_(registry_, cash, {}, setup, fiscal), opening_(openingBalances(setup)) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
+          service_(registry_, cash, {}, setup, fiscal) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
     RuntimeGoods(const economy::ActorRegistry& registry, economy::GoodsSetup setup,
                  std::map<std::string, economy::ProductId> products,
                  std::map<economy::AccountId, economy::Money> cash = {}, economy::FiscalSetup fiscal = {})
         : registry_(registry), products_(std::move(products)), food_units_(setup.food_units),
-          service_(registry, cash, {}, setup, fiscal), opening_(openingBalances(setup)) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
+          service_(registry, cash, {}, setup, fiscal) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
+    void startJournal(std::shared_ptr<economy::SettlementJournal> journal, const std::string& scenario) {
+        service_.startJournal(std::move(journal), scenario);
+    }
+    void journalDayStarted(std::uint64_t day) { service_.journalDayStarted(day); }
+    void journalDayCommitted(std::uint64_t day, economy::CommittedDayData data) {
+        service_.journalDayCommitted(day, std::move(data));
+    }
+    economy::JournalRecovery recoverJournal(economy::JournalReader& reader, const std::string& scenario) {
+        return service_.recoverJournal(reader, scenario);
+    }
     std::int64_t cash(economy::ActorId actor) const {
         return service_.balance(registry_.accountFor(actor).id).value();
     }
@@ -320,40 +330,9 @@ public:
             service_.stateVersion(), economy::GameTime(day_,6,++sequence_), owner, controller,
             id, action, economy::Quantity(wear)}).status == economy::SettlementStatus::Succeeded;
     }
-    bool audit() const {
-        if (!(service_.totalCash() == initial_cash_)) return false;
-        std::map<std::pair<economy::ActorId, economy::ProductId>, std::int64_t> balances;
-        for (const auto& row : opening_) balances.emplace(row.first, row.second.value());
-        for (const auto& entry : service_.goodsHistory()) {
-            auto& amount = balances[{entry.actor_id, entry.product_id}];
-            const bool incoming = entry.kind == economy::GoodsEntryKind::Production ||
-                                  entry.kind == economy::GoodsEntryKind::Receipt;
-            if (incoming) {
-                if (entry.quantity.value() > std::numeric_limits<std::int64_t>::max() - amount) return false;
-                amount += entry.quantity.value();
-            } else {
-                if (entry.quantity.value() > amount) return false;
-                amount -= entry.quantity.value();
-            }
-        }
-        for (const auto& row : balances) {
-            if (service_.goodsBalance(row.first.first, row.first.second).value() != row.second) return false;
-        }
-        return true;
-    }
+    bool audit() const { return service_.auditConservation(); }
     std::vector<economy::GoodsEntry> history() const { return service_.goodsHistory(); }
 private:
-    static std::map<std::pair<economy::ActorId,economy::ProductId>,economy::Quantity>
-    openingBalances(const economy::GoodsSetup& setup) {
-        auto result = setup.balances;
-        for (const auto& tool : setup.tools) if (tool.state != economy::ToolState::Disposed) {
-            const auto key = std::make_pair(tool.owner,tool.product);
-            const auto it = result.find(key);
-            const auto count = it == result.end() ? economy::Quantity(0) : it->second;
-            result.insert_or_assign(key,count.add(economy::Quantity(1)));
-        }
-        return result;
-    }
     void validateProducts(const std::set<economy::ProductId>& catalog) const {
         std::set<economy::ProductId> used;
         for (const auto& row : products_) {
@@ -372,7 +351,6 @@ private:
     std::map<std::string, economy::ProductId> products_;
     const std::map<economy::ProductId,economy::Quantity> food_units_;
     economy::SettlementService service_;
-    const std::map<std::pair<economy::ActorId, economy::ProductId>, economy::Quantity> opening_;
     economy::Money initial_cash_{0};
     std::optional<economy::SettlementResult> last_trade_result_;
     std::uint64_t day_ = 0, sequence_ = 0, command_ = 0;

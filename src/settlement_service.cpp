@@ -1,6 +1,8 @@
 #include "core/settlement_service.h"
+#include "journal_wire.h"
 
 #include <algorithm>
+#include <iterator>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -151,8 +153,10 @@ struct ExecutionGuard {
 } // namespace
 
 struct SettlementService::State {
+    // Command alternatives are numbered in this order in journal format v1.
+    using Command = std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand, LaborDayCommand, EmploymentCommand, IncomePaymentCommand, GovernmentBudgetCommand, GovernmentSpendCommand, CapitalCommand, BusinessFinanceCommand>;
     struct Record {
-        std::variant<CashTransferCommand, GoodsProcessingCommand, GoodsFlowCommand, ToolCommand, LoanOriginationCommand, LoanAccrualCommand, LoanRepaymentCommand, TradeCommand, FoodIntentCommand, ProductIntentCommand, PurchaseOrderCommand, CancelPurchaseOrderCommand, LaborDayCommand, EmploymentCommand, IncomePaymentCommand, GovernmentBudgetCommand, GovernmentSpendCommand, CapitalCommand, BusinessFinanceCommand> command;
+        Command command;
         SettlementResult result;
     };
     std::map<AccountId, Money> cash;
@@ -316,6 +320,282 @@ struct SettlementService::State {
         return sum;
     }
 };
+
+namespace {
+
+template<class Variant, std::size_t I = 0>
+Variant decodeJournalCommand(journal_wire::Reader& reader, std::uint64_t tag) {
+    if constexpr (I == std::variant_size_v<Variant>) {
+        throw std::runtime_error("unsupported journal command type");
+    } else {
+        if (tag == I + 1) return reader.get<std::variant_alternative_t<I, Variant>>();
+        return decodeJournalCommand<Variant, I + 1>(reader, tag);
+    }
+}
+
+} // namespace
+
+std::string SettlementService::journalRegistryMetadata() const {
+    journal_wire::Writer wire;
+    wire.integer(registry_.actorCount());
+    for (std::uint64_t number = 1; number <= registry_.actorCount(); ++number) {
+        const auto& actor = registry_.actor(ActorId(number));
+        wire.fields(actor.id, actor.account_id, actor.key, actor.name, actor.kind,
+                    actor.owner_person_id, actor.active, actor.personality.has_value());
+        if (actor.personality) {
+            for (auto trait : actor.personality->values()) wire.put(trait);
+        }
+        std::optional<StoreId> store;
+        try { store = registry_.storeFor(actor.id); } catch (const std::out_of_range&) {}
+        wire.put(store);
+        if (store) wire.put(registry_.store(*store).active);
+    }
+    return wire.bytes();
+}
+
+std::string SettlementService::openingJournalPayload(const std::string& scenario) const {
+    journal_wire::Writer wire;
+    wire.fields(scenario, state_->opening_cash, goods_setup_, fiscal_setup_.tax_basis_points);
+    wire.put(journalRegistryMetadata());
+    return wire.bytes();
+}
+
+void SettlementService::startJournal(std::shared_ptr<SettlementJournal> journal, const std::string& scenario) {
+    const ExecutionGuard guard(executing_);
+    if (!journal || journal_ || replay_record_ || state_->version || !state_->processed.empty() ||
+        !state_->quotes.empty() || journal_open_day_ || journal_last_day_) {
+        throw std::logic_error("journal requires an untouched opening state");
+    }
+    auto metadata = journalRegistryMetadata();
+    journal->append(JournalKind::Opening, openingJournalPayload(scenario));
+    journal_registry_.swap(metadata);
+    journal_ = std::move(journal);
+}
+
+void SettlementService::appendJournal(JournalKind kind, const std::string& payload) {
+    if (replay_record_) {
+        if (replay_matched_ || replay_record_->kind != kind || replay_record_->payload != payload) {
+            throw std::runtime_error("journal replay differs from saved result or asset delta");
+        }
+        replay_matched_ = true;
+    } else if (journal_) {
+        if (journalRegistryMetadata() != journal_registry_) {
+            throw std::runtime_error("actor registry changed during a journaled run");
+        }
+        journal_->append(kind, payload);
+    } else {
+        throw std::logic_error("journal is not enabled");
+    }
+}
+
+void SettlementService::requireJournalDay(std::uint64_t day) const {
+    if ((journal_ || replay_record_) && (!journal_open_day_ || *journal_open_day_ != day)) {
+        throw std::runtime_error("journal event does not belong to the open day");
+    }
+}
+
+void SettlementService::journalDayStarted(std::uint64_t day) {
+    const ExecutionGuard guard(executing_);
+    constexpr auto max_day = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+    if (journal_open_day_ || day > max_day || day != journal_last_day_ + 1) {
+        throw std::runtime_error("journal days must start in sequence");
+    }
+    journal_wire::Writer wire;
+    wire.fields(day, state_->version);
+    appendJournal(JournalKind::DayStarted, wire.bytes());
+    journal_open_day_ = day;
+}
+
+void SettlementService::journalDayCommitted(std::uint64_t day, CommittedDayData data) {
+    const ExecutionGuard guard(executing_);
+    requireJournalDay(day);
+    if (!auditConservation() || !state_->last_time ||
+        state_->last_time->day != day || state_->last_time->phase != 12 ||
+        state_->labor_day != day || !state_->labor_closed) {
+        throw std::runtime_error("cannot commit journal day before settlement and day-end checks");
+    }
+    for (const auto& [product, price] : data.reference_prices) {
+        if (!goods_setup_.products.count(product) || price.value() == 0) {
+            throw std::invalid_argument("invalid closing reference price");
+        }
+    }
+    for (const auto& entry : data.next_labor_capacity) {
+        if (registry_.actor(entry.first).kind != ActorKind::Person) {
+            throw std::invalid_argument("closing labor capacity needs a person");
+        }
+    }
+    for (const auto& [person, satisfaction] : data.satisfaction) {
+        if (registry_.actor(person).kind != ActorKind::Person || satisfaction < 0 || satisfaction > 100) {
+            throw std::invalid_argument("invalid closing satisfaction");
+        }
+    }
+    journal_wire::Writer wire;
+    wire.fields(day, state_->version, state_->initial_total, data);
+    appendJournal(JournalKind::DayCommitted, wire.bytes());
+    journal_open_day_.reset();
+    journal_last_day_ = day;
+    static_assert(std::is_nothrow_move_constructible_v<CommittedDayData>);
+    journal_last_data_.emplace(std::move(data));
+}
+
+void SettlementService::beforeStatePublish() {
+    if (journal_) journal_->publicationBoundary(JournalStage::BeforeStatePublish);
+}
+void SettlementService::afterStatePublish() {
+    if (journal_) journal_->publicationBoundary(JournalStage::AfterStatePublish);
+}
+
+void SettlementService::publishJournalCommand(const State& next, CommandId id) {
+    using namespace journal_wire;
+    const auto& paired = next.processed.at(id);
+    Writer wire;
+    wire.integer(paired.command.index() + 1);
+    std::visit([&](const auto& command) {
+        requireJournalDay(command.time.day);
+        wire.put(command);
+    }, paired.command);
+    wire.put(paired.result);
+    mapDelta(wire, state_->cash, next.cash);
+    mapDelta(wire, state_->goods, next.goods);
+    mapDelta(wire, state_->tools, next.tools);
+    mapDelta(wire, state_->loans, next.loans);
+    mapDelta(wire, state_->labor_slots, next.labor_slots);
+    mapDelta(wire, state_->capacities, next.capacities);
+    mapDelta(wire, state_->inventory_cost, next.inventory_cost);
+    mapDelta(wire, state_->tool_wear_bases, next.tool_wear_bases);
+    mapDelta(wire, state_->accounting_totals, next.accounting_totals);
+    mapDelta(wire, state_->income_tax, next.income_tax);
+    mapDelta(wire, state_->government_budgets, next.government_budgets);
+    mapDelta(wire, state_->government_opening_cash, next.government_opening_cash);
+    mapDelta(wire, state_->additional_capital, next.additional_capital);
+    mapDelta(wire, state_->working_reserves, next.working_reserves);
+    mapDelta(wire, state_->finance_days, next.finance_days);
+    mapDelta(wire, state_->intents, next.intents);
+    mapDelta(wire, state_->orders, next.orders);
+    std::vector<std::pair<std::uint64_t, ActorId>> distributions;
+    std::set_difference(next.distributed_days.begin(), next.distributed_days.end(),
+                        state_->distributed_days.begin(), state_->distributed_days.end(),
+                        std::back_inserter(distributions));
+    wire.put(distributions);
+    wire.fields(next.last_time, next.labor_day, next.labor_initialized, next.labor_closed,
+                next.next_tool, next.next_loan, next.next_quote, next.next_trade, next.next_intent, next.next_order);
+    appended(wire, state_->trades, next.trades);
+    appended(wire, state_->goods_history, next.goods_history);
+    appended(wire, state_->tool_history, next.tool_history);
+    appended(wire, state_->loan_history, next.loan_history);
+    appended(wire, state_->labor_history, next.labor_history);
+    appended(wire, state_->income_history, next.income_history);
+    appended(wire, state_->spending_history, next.spending_history);
+    appended(wire, state_->order_history, next.order_history);
+    appended(wire, state_->accounting_history, next.accounting_history);
+    appended(wire, state_->cost_history, next.cost_history);
+    appended(wire, state_->capital_history, next.capital_history);
+    appendJournal(JournalKind::Command, wire.bytes());
+}
+
+JournalRecovery SettlementService::recoverJournal(JournalReader& reader, const std::string& scenario) {
+    if (executing_ || journal_ || replay_record_ || state_->version || !state_->processed.empty() ||
+        !state_->quotes.empty() || journal_open_day_ || journal_last_day_) {
+        throw std::logic_error("journal recovery requires an untouched opening state");
+    }
+    const auto opening = reader.next();
+    if (!opening || opening->kind != JournalKind::Opening || opening->payload != openingJournalPayload(scenario)) {
+        throw std::runtime_error("journal opening configuration does not match");
+    }
+    auto original = std::make_unique<State>(*state_);
+    std::uint64_t records = 1;
+    try {
+        while (const auto row = reader.next()) {
+            replay_record_ = &*row;
+            replay_matched_ = false;
+            journal_wire::Reader wire(row->payload);
+            switch (row->kind) {
+                case JournalKind::Opening:
+                    throw std::runtime_error("duplicate journal opening");
+                case JournalKind::DayStarted:
+                    journalDayStarted(wire.get<std::uint64_t>());
+                    break;
+                case JournalKind::DayCommitted: {
+                    const auto day = wire.get<std::uint64_t>();
+                    wire.get<std::uint64_t>(); // state version, compared when generating the same record
+                    wire.get<Money>();         // opening cash total
+                    auto data = wire.get<CommittedDayData>();
+                    wire.end();
+                    journalDayCommitted(day, std::move(data));
+                    break;
+                }
+                case JournalKind::Quote: {
+                    const auto quote = wire.get<Quote>();
+                    wire.end();
+                    publishQuote(quote.seller, quote.product, quote.unit_price, quote.day, quote.price_version,
+                                 quote.channel, quote.store);
+                    break;
+                }
+                case JournalKind::Command: {
+                    const auto tag = wire.get<std::uint64_t>();
+                    const auto command = decodeJournalCommand<State::Command>(wire, tag);
+                    std::visit([&](const auto& request) { execute(request); }, command);
+                    break;
+                }
+            }
+            if (!replay_matched_) throw std::runtime_error("journal record did not publish a result");
+            ++records;
+            replay_record_ = nullptr;
+        }
+        if (!auditConservation()) throw std::runtime_error("replayed assets violate conservation");
+        return {journal_last_day_, journal_open_day_, reader.partialTail(), records, journal_last_data_};
+    } catch (...) {
+        replay_record_ = nullptr;
+        replay_matched_ = false;
+        state_.swap(original);
+        journal_open_day_.reset();
+        journal_last_day_ = 0;
+        journal_last_data_.reset();
+        throw;
+    }
+}
+
+bool SettlementService::auditConservation() const {
+    if (!(state_->total() == state_->initial_total)) return false;
+    std::map<std::pair<ActorId, ProductId>, std::int64_t> expected;
+    for (const auto& [key, quantity] : goods_setup_.balances) expected.emplace(key, quantity.value());
+    for (const auto& tool : goods_setup_.tools) {
+        if (tool.state != ToolState::Disposed) {
+            auto& count = expected[{tool.owner, tool.product}];
+            count = checkedAdd(count, 1);
+        }
+    }
+    for (const auto& entry : state_->goods_history) {
+        auto& amount = expected[{entry.actor_id, entry.product_id}];
+        switch (entry.kind) {
+            case GoodsEntryKind::Production:
+            case GoodsEntryKind::Receipt:
+                if (entry.quantity.value() > std::numeric_limits<std::int64_t>::max() - amount) return false;
+                amount += entry.quantity.value();
+                break;
+            case GoodsEntryKind::Delivery:
+            case GoodsEntryKind::Input:
+            case GoodsEntryKind::Consumption:
+            case GoodsEntryKind::Disposal:
+                if (entry.quantity.value() > amount) return false;
+                amount -= entry.quantity.value();
+                break;
+            default:
+                return false;
+        }
+    }
+    for (const auto& [key, amount] : expected) {
+        if (state_->quantity(key.first, key.second, goods_setup_).value() != amount) return false;
+    }
+    for (const auto& [key, amount] : state_->goods) {
+        if (amount.value() && !expected.count(key)) return false;
+    }
+    for (const auto& [id, tool] : state_->tools) {
+        (void)id;
+        if (tool.state != ToolState::Disposed && !expected.count({tool.owner, tool.product})) return false;
+    }
+    return true;
+}
 
 void SettlementService::applyAccounting(State& next,CommandId command_id,const GameTime& time) {
     std::map<ActorId,std::vector<std::int64_t>> profit_changes,cash_changes;
@@ -768,7 +1048,15 @@ Quote SettlementService::publishQuote(ActorId seller, ProductId product, Money u
     Quote result{QuoteId(candidate->next_quote++),seller,product,unit_price,day,price_version,channel,store};
     candidate->quotes.emplace(result.id,result);
     candidate->quote_keys.emplace(std::make_tuple(day,seller,product,channel),result.id);
+    if (journal_ || replay_record_) {
+        requireJournalDay(day);
+        journal_wire::Writer wire;
+        wire.put(result);
+        appendJournal(JournalKind::Quote, wire.bytes());
+        beforeStatePublish();
+    }
     state_.swap(candidate);
+    afterStatePublish();
     return result;
 }
 SettlementResult SettlementService::execute(const FoodIntentCommand& c) { return executeCommand(c); }
@@ -854,8 +1142,13 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         candidate->processed.emplace(command.command_id, State::Record{command, result});
         probe(SettlementStage::BeforePublish);
         // All copying, allocation, arithmetic and diagnostics finish first.
+        if (journal_ || replay_record_) {
+            publishJournalCommand(*candidate, command.command_id);
+            beforeStatePublish();
+        }
         // Swapping the one owner publishes balances, version and result together.
         state_.swap(candidate);
+        afterStatePublish();
         return result;
     };
     const auto reject = [&](SettlementReason reason) {

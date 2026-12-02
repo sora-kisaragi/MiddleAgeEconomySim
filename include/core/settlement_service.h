@@ -8,6 +8,7 @@
 #include "core/fiscal.h"
 #include "core/accounting.h"
 #include "core/capital.h"
+#include "core/settlement_journal.h"
 
 #include <functional>
 #include <map>
@@ -338,6 +339,13 @@ public:
                       GoodsSetup goods = {}, FiscalSetup fiscal = {});
     ~SettlementService();
 
+    // Attach before the first quote or command. A durable run has explicit day
+    // boundaries and the same immutable opening configuration on replay.
+    void startJournal(std::shared_ptr<SettlementJournal> journal, const std::string& scenario);
+    void journalDayStarted(std::uint64_t day);
+    void journalDayCommitted(std::uint64_t day, CommittedDayData data = {});
+    JournalRecovery recoverJournal(JournalReader& reader, const std::string& scenario);
+
     // Economic rejections are saved once. Calculation/allocation exceptions
     // propagate without publishing assets or the command result.
     SettlementResult execute(const CashTransferCommand& command);
@@ -408,6 +416,7 @@ public:
     std::int64_t netCashFlow(ActorId actor) const;
     Money balance(AccountId account) const;
     Money totalCash() const;
+    bool auditConservation() const;
     std::uint64_t stateVersion() const noexcept;
     std::size_t processedCount() const noexcept;
     std::optional<SettlementResult> result(CommandId id) const;
@@ -420,6 +429,21 @@ private:
     const GoodsSetup goods_setup_;
     const FiscalSetup fiscal_setup_;
     bool executing_ = false;
+    std::shared_ptr<SettlementJournal> journal_;
+    const JournalRecord* replay_record_ = nullptr;
+    bool replay_matched_ = false;
+    std::optional<std::uint64_t> journal_open_day_;
+    std::uint64_t journal_last_day_ = 0;
+    std::optional<CommittedDayData> journal_last_data_;
+    std::string journal_registry_;
+
+    std::string journalRegistryMetadata() const;
+    std::string openingJournalPayload(const std::string& scenario) const;
+    void appendJournal(JournalKind kind, const std::string& payload);
+    void requireJournalDay(std::uint64_t day) const;
+    void publishJournalCommand(const State& next, CommandId id);
+    void beforeStatePublish();
+    void afterStatePublish();
 
     void applyAccounting(State& candidate,CommandId command_id,const GameTime& time);
     void probe(SettlementStage stage) const;
