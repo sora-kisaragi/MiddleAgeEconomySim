@@ -1,6 +1,7 @@
 #include "agent/personality.h"
 
 #include <algorithm>
+#include <istream>
 #include <limits>
 #include <stdexcept>
 
@@ -30,50 +31,57 @@ void appendLengthPrefixed(std::vector<std::uint8_t>& output, const std::string& 
     }
     output.insert(output.end(), value.begin(), value.end());
 }
-} // namespace
+using Sha256State = std::array<std::uint32_t, 8>;
+constexpr Sha256State initial_sha256_state = {
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+constexpr std::size_t sha256_block_size = 64;
+constexpr auto sha256_max_bytes = std::numeric_limits<std::uint64_t>::max() / 8;
 
-std::array<std::uint8_t, 32> sha256(const std::vector<std::uint8_t>& bytes) {
-    if (bytes.size() > std::numeric_limits<std::uint64_t>::max() / 8) {
-        throw std::length_error("SHA-256 input bit length overflow");
+void compressSha256Block(Sha256State& hash, const std::uint8_t* block) {
+    std::array<std::uint32_t, 64> words{};
+    for (std::size_t i = 0; i < 16; ++i) {
+        for (std::size_t j = 0; j < 4; ++j) {
+            words[i] = (words[i] << 8) | block[i * 4 + j];
+        }
     }
-    std::vector<std::uint8_t> padded = bytes;
-    padded.push_back(0x80);
-    while (padded.size() % 64 != 56) padded.push_back(0);
-    const auto bit_length = static_cast<std::uint64_t>(bytes.size()) * 8;
-    for (int shift = 56; shift >= 0; shift -= 8) {
-        padded.push_back(static_cast<std::uint8_t>(bit_length >> shift));
+    for (std::size_t i = 16; i < 64; ++i) {
+        const auto s0 = rotateRight(words[i - 15], 7) ^ rotateRight(words[i - 15], 18) ^ (words[i - 15] >> 3);
+        const auto s1 = rotateRight(words[i - 2], 17) ^ rotateRight(words[i - 2], 19) ^ (words[i - 2] >> 10);
+        words[i] = words[i - 16] + s0 + words[i - 7] + s1;
+    }
+    auto a = hash[0], b = hash[1], c = hash[2], d = hash[3];
+    auto e = hash[4], f = hash[5], g = hash[6], h = hash[7];
+    for (std::size_t i = 0; i < 64; ++i) {
+        const auto s1 = rotateRight(e, 6) ^ rotateRight(e, 11) ^ rotateRight(e, 25);
+        const auto choice = (e & f) ^ (~e & g);
+        const auto temp1 = h + s1 + choice + round_constants[i] + words[i];
+        const auto s0 = rotateRight(a, 2) ^ rotateRight(a, 13) ^ rotateRight(a, 22);
+        const auto majority = (a & b) ^ (a & c) ^ (b & c);
+        const auto temp2 = s0 + majority;
+        h = g; g = f; f = e; e = d + temp1;
+        d = c; c = b; b = a; a = temp1 + temp2;
+    }
+    hash[0] += a; hash[1] += b; hash[2] += c; hash[3] += d;
+    hash[4] += e; hash[5] += f; hash[6] += g; hash[7] += h;
+}
+
+std::array<std::uint8_t, 32> finishSha256(Sha256State hash, const std::uint8_t* tail,
+                                         std::uint64_t total_size) {
+    const auto tail_size = static_cast<std::size_t>(total_size % sha256_block_size);
+    std::array<std::uint8_t, sha256_block_size * 2> padding{};
+    if (tail_size != 0) std::copy_n(tail, tail_size, padding.begin());
+    padding[tail_size] = 0x80;
+    const std::size_t padded_size = tail_size < 56 ? sha256_block_size : padding.size();
+    const auto bit_length = total_size * 8;
+    for (std::size_t i = 0; i < 8; ++i) {
+        padding[padded_size - i - 1] = static_cast<std::uint8_t>(bit_length >> (i * 8));
+    }
+    compressSha256Block(hash, padding.data());
+    if (padded_size == padding.size()) {
+        compressSha256Block(hash, padding.data() + sha256_block_size);
     }
 
-    std::array<std::uint32_t, 8> hash = {
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
-    for (std::size_t offset = 0; offset < padded.size(); offset += 64) {
-        std::array<std::uint32_t, 64> words{};
-        for (std::size_t i = 0; i < 16; ++i) {
-            for (std::size_t j = 0; j < 4; ++j) {
-                words[i] = (words[i] << 8) | padded[offset + i * 4 + j];
-            }
-        }
-        for (std::size_t i = 16; i < 64; ++i) {
-            const auto s0 = rotateRight(words[i - 15], 7) ^ rotateRight(words[i - 15], 18) ^ (words[i - 15] >> 3);
-            const auto s1 = rotateRight(words[i - 2], 17) ^ rotateRight(words[i - 2], 19) ^ (words[i - 2] >> 10);
-            words[i] = words[i - 16] + s0 + words[i - 7] + s1;
-        }
-        auto a = hash[0], b = hash[1], c = hash[2], d = hash[3];
-        auto e = hash[4], f = hash[5], g = hash[6], h = hash[7];
-        for (std::size_t i = 0; i < 64; ++i) {
-            const auto s1 = rotateRight(e, 6) ^ rotateRight(e, 11) ^ rotateRight(e, 25);
-            const auto choice = (e & f) ^ (~e & g);
-            const auto temp1 = h + s1 + choice + round_constants[i] + words[i];
-            const auto s0 = rotateRight(a, 2) ^ rotateRight(a, 13) ^ rotateRight(a, 22);
-            const auto majority = (a & b) ^ (a & c) ^ (b & c);
-            const auto temp2 = s0 + majority;
-            h = g; g = f; f = e; e = d + temp1;
-            d = c; c = b; b = a; a = temp1 + temp2;
-        }
-        hash[0] += a; hash[1] += b; hash[2] += c; hash[3] += d;
-        hash[4] += e; hash[5] += f; hash[6] += g; hash[7] += h;
-    }
     std::array<std::uint8_t, 32> digest{};
     for (std::size_t i = 0; i < hash.size(); ++i) {
         for (std::size_t j = 0; j < 4; ++j) {
@@ -81,6 +89,46 @@ std::array<std::uint8_t, 32> sha256(const std::vector<std::uint8_t>& bytes) {
         }
     }
     return digest;
+}
+} // namespace
+
+std::array<std::uint8_t, 32> sha256(const std::vector<std::uint8_t>& bytes) {
+    if (bytes.size() > sha256_max_bytes) {
+        throw std::length_error("SHA-256 input bit length overflow");
+    }
+    auto hash = initial_sha256_state;
+    const auto full_size = bytes.size() - bytes.size() % sha256_block_size;
+    for (std::size_t offset = 0; offset < full_size; offset += sha256_block_size) {
+        compressSha256Block(hash, bytes.data() + offset);
+    }
+    // Returning data() directly for empty input avoids arithmetic on a null pointer.
+    const auto* tail = full_size == 0 ? bytes.data() : bytes.data() + full_size;
+    return finishSha256(hash, tail, bytes.size());
+}
+
+std::array<std::uint8_t, 32> sha256Stream(std::istream& input) {
+    std::array<std::uint8_t, 64 * 1024> buffer;
+    static_assert(buffer.size() % sha256_block_size == 0);
+    auto hash = initial_sha256_state;
+    std::uint64_t total_size = 0;
+    for (;;) {
+        input.read(reinterpret_cast<char*>(buffer.data()), buffer.size());
+        if (input.bad() || (input.fail() && !input.eof())) {
+            throw std::ios_base::failure("cannot read SHA-256 input");
+        }
+        const auto count = static_cast<std::size_t>(input.gcount());
+        if (count > sha256_max_bytes - total_size) {
+            throw std::length_error("SHA-256 input bit length overflow");
+        }
+        total_size += count;
+        const auto full_size = count - count % sha256_block_size;
+        for (std::size_t offset = 0; offset < full_size; offset += sha256_block_size) {
+            compressSha256Block(hash, buffer.data() + offset);
+        }
+        if (input.eof()) {
+            return finishSha256(hash, buffer.data() + full_size, total_size);
+        }
+    }
 }
 
 const std::array<std::string, 7>& traitKeys() {
