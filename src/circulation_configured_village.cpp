@@ -19,9 +19,9 @@ std::string labelFor(const FourPersonFixture& fixture, ProductId product) {
 std::vector<DemandDay> purchaseHistory(const RuntimeGoods& goods, ActorId seller, ProductId product,
                                         std::uint64_t closing_day) {
     std::vector<DemandDay> days;
-    const auto trades = goods.trades();
-    const auto history = goods.orderHistory();
     const auto first_day = closing_day > 7 ? closing_day - 6 : 1;
+    const auto trades = goods.ledger().recentTrades(first_day);
+    const auto history = goods.ledger().recentOrderHistory(first_day);
     for (std::uint64_t day = first_day; day <= closing_day; ++day) {
         std::map<IntentId, DemandOutcome> figures;
         for (const auto& trade : trades) {
@@ -446,8 +446,8 @@ void ConfiguredVillage::fund(std::uint64_t day, RuntimeGoods& goods, const LoanP
 
     const auto recent = day > 7 ? day - 7 : 1;
     const auto loan_limit = standard_ ? standard_->loan_limit : Money(100);
-    const auto income = goods.incomeHistory();
-    const auto trades = goods.trades();
+    const auto income = goods.ledger().recentIncome(recent);
+    const auto trades = goods.ledger().recentTrades(recent);
     for (const auto person : goods.decisionOrder(2, std::move(residents))) {
         RecurringNetFlow flow{Money(0), Money(0), std::min<std::uint64_t>(7, day - 1), Money(0)};
         for (const auto& row : income) {

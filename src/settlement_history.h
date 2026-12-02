@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <iterator>
 #include <memory>
@@ -76,6 +77,12 @@ public:
             for (const auto& row : *page) result.emplace_back(row);
         }
         return result;
+    }
+
+    template<class Predicate>
+    std::vector<Entry> copyRecentSuffix(Predicate include) const {
+        const auto first = std::find_if_not(rbegin(), rend(), include).base();
+        return std::vector<Entry>(first, end());
     }
 
 private:
