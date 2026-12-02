@@ -1390,3 +1390,16 @@ ActorId、AccountId、StoreId、ProductId、ToolId、LoanId、IntentId、
 OrderId、CommandId、EventIdおよび確定GameTimeを照合する。
 タイムラインの `event_id` 列は診断用のTimelineEventId。取引のEventIdや
 将来の確定ジャーナル用連番と混在させない。永続ジャーナルの採番・復元は#56。
+
+### 生活・生産の設定と固定fixture（#61）
+
+`circulation::Settings` はフォーマット版、係数版、seed、ProductIdの役割、
+ActorId別の生活係数とDay 0、レシピ、事業別設備・調達経路・賃金・商業取扱量を持つ。
+`validateSettings` は登録簿と照合し、必要量0・負値・不明参照・矛盾するDay 0・
+0労働・0取扱量・積と集計の整数範囲超過を拒否する。検証済みの入力は値コピーで保持する。
+初日能力は `Lmin + floor((Lbase-Lmin)*Day0F/N)`。在庫は参照しない。
+
+固定データは4人・4事業の初期配分、税率、すべての提示価格、計画と判断列、期待現金・損益を持つ。
+在庫カタログ・食料換算・加工入力はこの設定から既存のGoodsSetupへ変換する。
+テストは判断列を既存の決済入口に渡して総現金400、各口座、源泉税・損益・商品残数を照合する。
+日次CLIのスケジューラーに正式規則を組み込む作業は#62〜#71で進める。

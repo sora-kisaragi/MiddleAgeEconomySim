@@ -105,6 +105,44 @@ template <typename A, typename B,
           std::enable_if_t<std::is_floating_point_v<A> || std::is_floating_point_v<B>, int> = 0>
 std::int64_t checkedMultiply(A, B) = delete;
 
+// Floor(value * numerator / denominator) for a ratio between 0 and 1.
+inline std::int64_t checkedScaleDown(std::int64_t value, std::int64_t numerator,
+                                     std::int64_t denominator) {
+    if (value < 0 || numerator < 0 || denominator <= 0 || numerator > denominator) {
+        throw std::invalid_argument("scale requires a nonnegative value and ratio between 0 and 1");
+    }
+    if (numerator == denominator) return value;
+    const auto whole = value / denominator;
+    const auto fraction = value % denominator;
+    std::int64_t quotient = 0;
+    std::int64_t remainder = 0;
+    const auto addRemainder = [&](std::int64_t increment) {
+        const auto until_carry = denominator - increment;
+        if (remainder >= until_carry) {
+            remainder -= until_carry;
+            quotient = checkedAdd(quotient, 1);
+        } else {
+            remainder += increment;
+        }
+    };
+    // Accumulate the selected multiples with division carried at each bit.
+    for (int bit = 62; bit >= 0; --bit) {
+        quotient = checkedMultiply(quotient, 2);
+        addRemainder(remainder);
+        if ((static_cast<std::uint64_t>(numerator) >> bit) & 1U) {
+            quotient = checkedAdd(quotient, whole);
+            addRemainder(fraction);
+        }
+    }
+    return quotient;
+}
+
+template <typename V, typename N, typename D,
+          std::enable_if_t<std::is_floating_point_v<V> ||
+                           std::is_floating_point_v<N> ||
+                           std::is_floating_point_v<D>, int> = 0>
+std::int64_t checkedScaleDown(V, N, D) = delete;
+
 template <typename Tag>
 class NonnegativeAmount {
 public:

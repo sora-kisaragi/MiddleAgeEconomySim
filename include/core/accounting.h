@@ -4,24 +4,8 @@
 #include <vector>
 #include <algorithm>
 namespace economy {
-// Exact floor(cost * issued / owned), 0 <= issued <= owned, without a wide integer extension.
-inline Money proportionalCost(Money cost,Quantity issued,Quantity owned) {
-    const auto d=owned.value(),n=issued.value();
-    if(d==0 || n>d)throw std::invalid_argument("cost issue exceeds owned quantity");
-    if(n==d)return cost;
-    std::int64_t quotient=0,remainder=0;
-    const auto whole=cost.value()/d,fraction=cost.value()%d;
-    for(int bit=62;bit>=0;--bit) {
-        quotient=checkedMultiply(quotient,2);
-        if(remainder>=d-remainder) {remainder-=d-remainder;quotient=checkedAdd(quotient,1);}
-        else remainder+=remainder;
-        if((static_cast<std::uint64_t>(n)>>bit)&1U) {
-            quotient=checkedAdd(quotient,whole);
-            if(remainder>=d-fraction) {remainder-=d-fraction;quotient=checkedAdd(quotient,1);}
-            else remainder+=fraction;
-        }
-    }
-    return Money(quotient);
+inline Money proportionalCost(Money cost, Quantity issued, Quantity owned) {
+    return Money(checkedScaleDown(cost.value(), issued.value(), owned.value()));
 }
 inline std::int64_t checkedSignedAdd(std::int64_t a,std::int64_t b) {
     if((b>0 && a>std::numeric_limits<std::int64_t>::max()-b) ||
