@@ -303,7 +303,7 @@ Transferは売買ではない。双方の商品在庫とDelivery/Receiptを一�
 を再計算する。加工でも原料ごとにInput、完成品ごとにProductionを記録する。
 拒否・再送は商品履歴を追加しない。候補での履歴追加・メモリ確保・probeに失敗した
 場合も在庫・労働・状態版・処理結果とともに旧状態を保ち、同一IDで再試行できる。
-この履歴はメモリ内であり、耐久ジャーナル・EventId採番は #56/#41 の残範囲である。
+この履歴はメモリ内であり、耐久ジャーナルとその採番は #56 の残範囲である。
 
 これにより新台帳経路の生産→加工→引渡/受入→消費→廃棄を独立検証できる。
 当初の既存Business.stock/Market/日次CLIへの未接続状態は、後述の
@@ -632,7 +632,7 @@ flowchart TD
 日次呼出しの直前にDAY_STARTED（phase 1）、simulateDay内でPHASE_ENTEREDを
 phase 1から12まで順に記録し、物価観測・指定された日次CSV出力が成功した後に
 DAY_COMPLETED（phase 12）を記録する。GameTimeSequencerの日内連番は1から14まで、
-翌日は1へ戻る。EventIdは出力先や実時計に
+翌日は1へ戻る。診断のTimelineEventIdは出力先や実時計に
 依存せず1から単調増加する。対象なしのactor_idは空欄、整数は十進表記とする。
 
 日次失敗では完了行を記録しない。トレース書込/flush失敗は例外をCLIへ伝播して
@@ -655,8 +655,8 @@ ProductId・Quantity・MoneyとGameTimeを必須とする。自己売買、数�
 
 記録型だけでは登録簿の参照存在、EventIdの一意性、取引間の時刻順序、
 資金・商品の同時移転は検証しない。これらは取引を確定する入口の責務である。
-現時点の市場・日次CLIはこの記録型を生成しておらず、既存取引経路への接続と
-全履歴の再現性は #41/#43/#47/#55 の残作業である。
+現行の市場・日次CLIが保存する確定取引は #47 のTradeRecordを使う。共通決済による
+採番・検証と実際の日次経路の再現試験は #43/#55 および3.22を参照する。
 
 ```mermaid
 flowchart TD
@@ -1377,3 +1377,16 @@ IncomePaymentCommandの分配部品へ次の承認を接続する。
 RuntimeGoods.distributionLimit/paidInCapital/workingReserveとBusiness.distributeProfitを公開する。
 源泉計算は#51、利益/資金収支の分類は#49、返済/免責は#53と共通状態を参照する。
 正式12段階の返済→分配判断の実日次統合は#55、永続化は#56の範囲。
+
+### 3.22 ゲーム内識別子と再現性（#41）
+
+`bindProductIds` は設定の安定キーをソートしてProductIdを割り当て、
+表示ラベルは既存Market APIがProductIdを引くための別名にする。
+空のキー・別名と重複を拒否する。CLIの小麦・パンは固定の完全なカタログから
+識別子を割り当て、シナリオで使う商品のみを台帳に登録する。
+
+同じ設定・seedを保ち、入力の列順・主体の表示名を変えた実日次で、
+ActorId、AccountId、StoreId、ProductId、ToolId、LoanId、IntentId、
+OrderId、CommandId、EventIdおよび確定GameTimeを照合する。
+タイムラインの `event_id` 列は診断用のTimelineEventId。取引のEventIdや
+将来の確定ジャーナル用連番と混在させない。永続ジャーナルの採番・復元は#56。

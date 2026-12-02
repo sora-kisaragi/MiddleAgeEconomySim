@@ -8,6 +8,7 @@
 #include "market/price_index.h"
 #include "system/simulation_options.h"
 #include "core/actor_registry.h"
+#include "core/product_catalog.h"
 
 int main(int argc, char* argv[]) {
     try {
@@ -122,13 +123,14 @@ int main(int argc, char* argv[]) {
     }
     
     // Import once. Legacy stock/inventory remain initialization-only fields.
+    const auto catalog = economy::bindProductIds({{"wheat", "小麦"}, {"bread", "パン"}});
     std::map<std::string, economy::ProductId> product_ids;
-    std::vector<std::string> product_names;
-    for (const auto& business : businesses) product_names.push_back(business.product);
-    for (const auto& person : people) for (const auto& item : person.inventory) product_names.push_back(item);
-    std::sort(product_names.begin(), product_names.end());
-    product_names.erase(std::unique(product_names.begin(), product_names.end()), product_names.end());
-    product_ids = economy::assignStableIds<economy::ProductTag>(product_names);
+    for (const auto& business : businesses) {
+        product_ids.emplace(business.product, catalog.at(business.product));
+    }
+    for (const auto& person : people) for (const auto& item : person.inventory) {
+        product_ids.emplace(item, catalog.at(item));
+    }
     economy::GoodsSetup goods_setup;
     for (const auto& row : product_ids) goods_setup.products.insert(row.second);
     if(product_ids.count("小麦")) goods_setup.food_units.emplace(product_ids.at("小麦"),economy::Quantity(1));

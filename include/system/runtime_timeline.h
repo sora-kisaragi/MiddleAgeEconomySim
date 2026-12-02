@@ -67,7 +67,7 @@ private:
 
     void write(const char* type, std::optional<economy::ActorId> actor,
                const economy::GameTime& time) {
-        const economy::EventId event(next_event_);
+        const economy::TimelineEventId event(next_event_);
         out_ << std::dec << event.value() << ',' << type << ',';
         if (actor) out_ << actor->value();
         out_ << ',' << time.day << ',' << static_cast<unsigned int>(time.phase)
