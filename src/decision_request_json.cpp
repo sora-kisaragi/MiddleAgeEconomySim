@@ -332,16 +332,24 @@ std::string canonicalJson(const DecisionRequest& request, bool transport) {
     return result;
 }
 
-} // namespace
-
-std::string canonicalDecisionHash(const DecisionRequest& request) {
-    const auto json = canonicalJson(request, false);
+std::string digestOf(const std::string& json) {
     const auto digest = sha256(std::vector<std::uint8_t>(json.begin(), json.end()));
     std::ostringstream hex;
     hex.imbue(std::locale::classic());
     hex << std::hex << std::setfill('0');
     for (auto byte : digest) hex << std::setw(2) << static_cast<unsigned>(byte);
     return hex.str();
+}
+
+} // namespace
+
+std::string canonicalDecisionHash(const DecisionRequest& request) {
+    return digestOf(canonicalJson(request, false));
+}
+
+std::string canonicalCandidateHash(const DecisionRequest& request) {
+    if (!request.details()) throw std::invalid_argument("candidate hash requires a canonical request");
+    return digestOf(array(request.candidates(), candidate));
 }
 
 std::string serializeDecisionRequest(const DecisionRequest& request) {
