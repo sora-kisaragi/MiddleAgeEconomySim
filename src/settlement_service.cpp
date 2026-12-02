@@ -391,6 +391,20 @@ std::string SettlementService::openingJournalPayload(const std::string& scenario
         }
         wire.fields(std::string("configuration-fingerprint.v1"), goods_setup_.configuration_fingerprint);
     }
+    const auto writeWindow = [&](const DatedQuantityLimit& window) {
+        wire.fields(window.first_day, window.last_day, window.normal, window.during);
+    };
+    if (goods_setup_.food_need_window) {
+        wire.put(std::string("food-need-window.v1"));
+        writeWindow(*goods_setup_.food_need_window);
+    }
+    if (!goods_setup_.production_windows.empty()) {
+        wire.fields(std::string("production-windows.v1"), goods_setup_.production_windows.size());
+        for (const auto& [actor, window] : goods_setup_.production_windows) {
+            wire.put(actor);
+            writeWindow(window);
+        }
+    }
     return wire.bytes();
 }
 
@@ -472,6 +486,10 @@ void SettlementService::commitDay(std::uint64_t day, CommittedDayData data) {
             throw std::invalid_argument("invalid closing satisfaction");
         }
     }
+    const auto configured_need = scheduledFoodNeed(day);
+    if (configured_need && data.life.size() != registry_.population()) {
+        throw std::invalid_argument("scheduled food need requires the complete population");
+    }
     if (!data.life.empty()) {
         std::map<ActorId, Quantity> consumed;
         for (auto row = state_->goods_history.rbegin(); row != state_->goods_history.rend() && row->time.day == day; ++row) {
@@ -487,7 +505,7 @@ void SettlementService::commitDay(std::uint64_t day, CommittedDayData data) {
             const auto next = data.next_labor_capacity.find(actor);
             if (!capacity || !(*capacity == record.capacity_today) ||
                 next == data.next_labor_capacity.end() || !(next->second == record.next_capacity) ||
-                !record.need.value() || !(record.consumed == amount) ||
+                !record.need.value() || (configured_need && !(*configured_need == record.need)) || !(record.consumed == amount) ||
                 record.fulfilled.value() != std::min(record.need.value(), amount.value()) ||
                 !(record.need.subtract(record.fulfilled) == record.shortage) ||
                 record.shortage_days < 0 || record.fasting_days < 0 || record.fasting_days > record.shortage_days ||
@@ -505,7 +523,8 @@ void SettlementService::commitDay(std::uint64_t day, CommittedDayData data) {
                     const auto shortage = record.shortage.value() ? checkedAdd(prior->second.shortage_days, 1) : 0;
                     const auto fasting = record.fulfilled.value() ? 0 : checkedAdd(prior->second.fasting_days, 1);
                     if (shortage != record.shortage_days || fasting != record.fasting_days ||
-                        !(prior->second.next_capacity == record.capacity_today) || !(prior->second.need == record.need) ||
+                        !(prior->second.next_capacity == record.capacity_today) ||
+                        (!configured_need && !(prior->second.need == record.need)) ||
                         !(prior->second.labor_base == record.labor_base) || !(prior->second.labor_min == record.labor_min)) {
                         throw std::invalid_argument("life record does not continue the previous committed day");
                     }
@@ -594,7 +613,8 @@ void SettlementService::commitDay(std::uint64_t day, CommittedDayData data) {
             const auto* rule = hasPrimaryProduction(actor) ? &primaryProductionRule(actor) :
                 hasProcessingProduction(actor) ? &processingProductionRule(actor) : nullptr;
             if (!business.active || business.kind != ActorKind::Business || !rule || plan.recipe != rule->recipe ||
-                plan.version != village.effective_day || plan.target_batches.value() > rule->daily_batches.value() ||
+                plan.version != village.effective_day || plan.target_batches.value() >
+                    availableProductionCapacity(actor, village.effective_day, *rule).value() ||
                 plan.planned_batches.value() > plan.target_batches.value() ||
                 plan.wages.add(plan.materials).add(plan.tools).add(plan.purchases).add(plan.reserve).value() >
                     balance(business.account_id).value()) {
@@ -1176,6 +1196,21 @@ SettlementService::SettlementService(const ActorRegistry& registry,
             throw std::invalid_argument("natural output cannot be a tool or share its actor with processing");
         }
     }
+    const auto validWindow = [](const DatedQuantityLimit& window) {
+        return window.first_day > 1 && window.last_day >= window.first_day &&
+            window.last_day < static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) &&
+            window.normal.value() > 0;
+    };
+    if (goods_setup_.food_need_window &&
+        (!validWindow(*goods_setup_.food_need_window) || !goods_setup_.food_need_window->during.value())) {
+        throw std::invalid_argument("invalid food need intervention");
+    }
+    for (const auto& [actor, window] : goods_setup_.production_windows) {
+        if (!hasPrimaryProduction(actor) || !validWindow(window) ||
+            std::max(window.normal.value(), window.during.value()) > primaryProductionRule(actor).daily_batches.value()) {
+            throw std::invalid_argument("invalid primary production intervention");
+        }
+    }
     for (const auto& [actor, rule] : goods_setup_.processing_production) {
         validateProductionRule(actor, rule);
         const auto recipe = goods_setup_.recipes.find(rule.recipe);
@@ -1431,11 +1466,17 @@ DatedProductionPlan SettlementService::planProcessingProduction(ActorId actor, s
     return planDatedProduction(actor, day, 6, desired, processingProductionRule(actor));
 }
 
+Quantity SettlementService::availableProductionCapacity(ActorId actor, std::uint64_t day,
+    const DatedProductionRule& rule) const {
+    const auto scheduled = goods_setup_.production_windows.find(actor);
+    return scheduled == goods_setup_.production_windows.end() ? rule.daily_batches : scheduled->second.at(day);
+}
+
 DatedProductionPlan SettlementService::planDatedProduction(ActorId actor, std::uint64_t day, unsigned phase,
     Quantity desired, const DatedProductionRule& rule) const {
     if (day == 0 || day != state_->labor_day) throw std::invalid_argument("production needs today's labor");
     PrimaryProductionPlan plan{rule.recipe, Quantity(0), Quantity(0), Quantity(0), {}};
-    auto remaining_batches = rule.daily_batches;
+    auto remaining_batches = availableProductionCapacity(actor, day, rule);
     if (journal_last_data_ && journal_last_data_->village && journal_last_data_->village->effective_day == day) {
         const auto confirmed = journal_last_data_->village->plans.at(actor).planned_batches;
         remaining_batches = Quantity(std::min(remaining_batches.value(), confirmed.value()));

@@ -210,6 +210,7 @@ void RuntimeGoods::validateHouseholdCycle(const HouseholdCycle& cycle, std::uint
         !(service_.foodUnitValue(config.bread) == config.bread_value)) {
         throw std::invalid_argument("household food conversions do not match settlement");
     }
+    const auto scheduled_need = service_.scheduledFoodNeed(day);
     for (const auto& [actor, capacity] : capacities) {
         const auto& person = cycle.people.at(actor);
         if (person.person() != actor || person.day() != day || !cycle.settings.values().life.count(actor) ||
@@ -220,15 +221,16 @@ void RuntimeGoods::validateHouseholdCycle(const HouseholdCycle& cycle, std::uint
         if (day == 1) {
             const auto& opening = cycle.settings.values().day_zero.at(actor);
             if (!(capacity == cycle.settings.firstCapacity(actor)) ||
-                !person.matchesDay(cycle.settings, capacity, opening.shortage_days, opening.fasting_days)) {
+                !person.matchesDay(cycle.settings, capacity, opening.shortage_days, opening.fasting_days, scheduled_need)) {
                 throw std::invalid_argument("household state does not match validated opening settings");
             }
         } else {
             const auto previous = service_.lastCommittedLife(actor);
             const auto& rules = person.rules();
-            if (!previous || !(previous->next_capacity == capacity) || !(previous->need == person.needs().food_required) ||
+            if (!previous || !(previous->next_capacity == capacity) ||
+                (!scheduled_need && !(previous->need == person.needs().food_required)) ||
                 previous->labor_base.value() != rules.labor_base || previous->labor_min.value() != rules.labor_min ||
-                !person.matchesDay(cycle.settings, capacity, previous->shortage_days, previous->fasting_days)) {
+                !person.matchesDay(cycle.settings, capacity, previous->shortage_days, previous->fasting_days, scheduled_need)) {
                 throw std::invalid_argument("household state does not match the previous committed day");
             }
         }

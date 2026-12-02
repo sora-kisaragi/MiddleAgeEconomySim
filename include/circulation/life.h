@@ -39,11 +39,19 @@ public:
     // Read-only input for decision observation and the daily labor allocation.
     LifeNeeds needs() const { return {Quantity(life_.need), capacity_}; }
 
+    LifeState withScheduledFoodNeed(Quantity need) const {
+        if (!need.value()) throw std::invalid_argument("life need must be positive");
+        LifeState result(*this);
+        result.life_.need = need.value();
+        return result;
+    }
+
     bool matchesDay(const ValidatedSettings& settings, Quantity capacity, std::int64_t shortage_days,
-                    std::int64_t fasting_days) const {
+                    std::int64_t fasting_days, std::optional<Quantity> scheduled_need = std::nullopt) const {
         const auto& rules = settings.values();
         const auto& life = rules.life.at(person_);
-        return life_.need == life.need && life_.labor_base == life.labor_base && life_.labor_min == life.labor_min &&
+        return life_.need == (scheduled_need ? scheduled_need->value() : life.need) &&
+            life_.labor_base == life.labor_base && life_.labor_min == life.labor_min &&
             known_products_ == rules.products.ids() && food_units_ == rules.food_units && capacity_ == capacity &&
             shortage_days_ == shortage_days && fasting_days_ == fasting_days;
     }

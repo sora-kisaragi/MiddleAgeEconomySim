@@ -1,4 +1,5 @@
 #include "system/simulation_options.h"
+#include "circulation/standard_experiment.h"
 #include <charconv>
 #include <stdexcept>
 
@@ -16,7 +17,7 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
                    argument == "--timeline" || argument == "--journal" ||
                    argument == "--recover-journal" || argument == "--run-dir" ||
                    argument == "--regenerate-report" || argument == "--report-out" ||
-                   argument == "--village-config" || argument == "--seed") {
+                   argument == "--village-config" || argument == "--seed" || argument == "--village-condition") {
             if (++index == arguments.size()) throw std::invalid_argument("Option requires a value");
             const auto& value = arguments[index];
             if (argument == "--days") {
@@ -33,6 +34,10 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
                     throw std::invalid_argument("Seed must be an unsigned 64-bit integer");
                 }
                 options.seed = seed;
+            } else if (argument == "--village-condition") {
+                economy::circulation::villageCondition(value);
+                if (!options.village_condition.empty()) throw std::invalid_argument("repeated village condition");
+                options.village_condition = value;
             } else if (argument == "--village-config") {
                 if (value.empty()) throw std::invalid_argument("Village configuration path cannot be empty");
                 options.village_config = value;
@@ -70,8 +75,8 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
         if (options.village_config.empty() || !options.seed) {
             throw std::invalid_argument("The standard village requires a configuration and an explicit seed");
         }
-    } else if (!options.village_config.empty() || options.seed) {
-        throw std::invalid_argument("Village configuration and seed belong to the standard village");
+    } else if (!options.village_config.empty() || options.seed || !options.village_condition.empty()) {
+        throw std::invalid_argument("Village configuration, seed and condition belong to the standard village");
     }
     if (!options.recovery_path.empty() && (!options.journal_path.empty() || !options.csv_path.empty() ||
                                            !options.timeline_path.empty() || days_selected || options.stop_on_impairment)) {

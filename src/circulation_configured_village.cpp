@@ -91,8 +91,45 @@ ConfiguredVillage::ConfiguredVillage(Money household_opening_cash, Money enterpr
     initializeProjection();
 }
 
-ConfiguredVillage::ConfiguredVillage(StandardVillageInput input)
-    : fixture_(std::move(input.fixture)), exercise_(VillageExercise::FreeMarket), standard_(std::move(input.policy)) {
+ConfiguredVillage::ConfiguredVillage(StandardVillageInput input, VillageConditionId condition)
+    : fixture_(std::move(input.fixture)), exercise_(VillageExercise::FreeMarket),
+      standard_(std::move(input.policy)), condition_(condition) {
+    villageConditionName(condition_);
+    auto config = fixture_.settings.values();
+    for (auto& [business, producer] : config.producers) {
+        if (config.recipes.at(producer.recipe).output != config.products.wheat) continue;
+        const Quantity baseline(producer.max_daily_batches);
+        const auto intervention = experimentWheatCapacity(condition, baseline, first_intervention_day);
+        if (intervention == baseline) continue;
+        production_windows_.emplace(business, DatedQuantityLimit{
+            first_intervention_day, last_intervention_day, baseline, intervention});
+        producer.max_daily_batches = std::max(baseline.value(), intervention.value());
+    }
+    if (!production_windows_.empty()) fixture_.settings = validateSettings(fixture_.registry, config);
+    if (changesFoodNeed(condition)) {
+        food_need_window_ = DatedQuantityLimit{
+            first_intervention_day, last_intervention_day, Quantity(2), Quantity(3)};
+    }
+    if (condition == VillageConditionId::LowLiquidity) {
+        const auto lender = fixture_.registry.accountFor(fixture_.registry.institution(ActorKind::Lender)).id;
+        auto& funds = fixture_.opening_cash.at(lender);
+        for (const auto& [key, listing] : fixture_.quotes) {
+            auto& balance = fixture_.opening_cash.at(fixture_.registry.accountFor(listing.seller).id);
+            const Money reduced(balance.value() / 5);
+            funds = funds.add(balance.subtract(reduced));
+            balance = reduced;
+        }
+    }
+    if (condition == VillageConditionId::PriceFloor) {
+        const auto retail = std::find_if(fixture_.quotes.begin(), fixture_.quotes.end(), [](const auto& row) {
+            return row.second.channel == TradeChannel::Retail;
+        });
+        if (retail == fixture_.quotes.end()) throw std::invalid_argument("price floor requires a food retailer");
+        intervention_retail_floor_ = experimentPriceFloor(retail->second.price);
+        if (intervention_retail_floor_->value() > standard_->maximum_retail_price.value()) {
+            throw std::invalid_argument("intervention minimum price exceeds the registered price ceiling");
+        }
+    }
     initializeProjection();
 }
 
@@ -106,9 +143,13 @@ void ConfiguredVillage::initializeProjection() {
         people_.emplace(id, LifeState::fromSettings(fixture_.settings, id));
     }
     for (const auto& [key, quote] : fixture_.quotes) prices_.emplace(key, quote.price);
-    const auto manifest = standard_
+    auto manifest = standard_
         ? standard_->input_hash + "\nseed " + std::to_string(values.seed)
         : fixtureManifest(fixture_) + "exercise " + std::to_string(static_cast<unsigned>(exercise_)) + "\n";
+    if (condition_ != VillageConditionId::Baseline) {
+        manifest += "\ncondition ";
+        manifest += villageConditionName(condition_);
+    }
     const auto digest = sha256(std::vector<std::uint8_t>(manifest.begin(), manifest.end()));
     constexpr char digits[] = "0123456789abcdef";
     for (const auto byte : digest) {
@@ -132,6 +173,8 @@ GoodsSetup ConfiguredVillage::goodsSetup() const {
     if (standard_) {
         goods.tools = standard_->opening_tools;
         goods.configuration_fingerprint = config_hash_;
+        goods.food_need_window = food_need_window_;
+        goods.production_windows = production_windows_;
     }
     return goods;
 }
@@ -198,6 +241,7 @@ Quantity ConfiguredVillage::wheatCapacity(std::uint64_t day) const {
 }
 
 Quantity ConfiguredVillage::wheatCapacity(ActorId farm, std::uint64_t day) const {
+    if (const auto window = production_windows_.find(farm); window != production_windows_.end()) return window->second.at(day);
     const auto batches = fixture_.settings.values().producers.at(farm).max_daily_batches;
     return Quantity(exercise_ == VillageExercise::WheatShock && day >= 31 && day <= 60 ? batches / 2 : batches);
 }
@@ -256,8 +300,14 @@ std::pair<std::string, FixtureQuote> ConfiguredVillage::retailListing(ActorId me
 MerchantProductFacts ConfiguredVillage::merchantFacts(ActorId merchant, std::uint64_t day, const RuntimeGoods& goods) const {
     const auto [key, listing] = retailListing(merchant);
     const auto product = listing.product;
-    const auto fixed = exercise_ == VillageExercise::FreeMarket ? std::optional<Money>{} : std::optional<Money>{Money(8)};
-    const auto min_price = standard_ ? standard_->minimum_retail_price : Money(5);
+    auto fixed = exercise_ == VillageExercise::FreeMarket ? std::optional<Money>{} : std::optional<Money>{Money(8)};
+    auto min_price = standard_ ? standard_->minimum_retail_price : Money(5);
+    if (interventionActive(day)) {
+        if (condition_ == VillageConditionId::PriceFixed) fixed = listing.price;
+        if (intervention_retail_floor_ && min_price.value() < intervention_retail_floor_->value()) {
+            min_price = *intervention_retail_floor_;
+        }
+    }
     const auto max_price = standard_ ? standard_->maximum_retail_price : Money(20);
     const auto forecast = standard_ ? standard_->opening_demand.at(merchant) : Quantity(4);
     return {product, forecast, purchaseHistory(goods, merchant, product, day - 1),
@@ -278,6 +328,12 @@ VillageDay ConfiguredVillage::prepare(std::uint64_t day, const RuntimeGoods& goo
         {day, run_id, config_hash_, merchantPreferences(), limit, {}, {}},
         {day, run_id, config_hash_, settings, Money(0), meal_limit, limit, {}, people_},
         {day, {}, village_, {}}};
+    if (food_need_window_) {
+        for (auto& [actor, life] : result.households.people) {
+            const auto need = food_need_window_->at(day);
+            if (!(life.needs().food_required == need)) life = life.withScheduledFoodNeed(need);
+        }
+    }
     const auto plans = next_plans_.empty() ? plan(day, goods) : next_plans_;
     for (const auto& [actor_id, plan_for_business] : plans) {
         if (plan_for_business.day != day) throw std::logic_error("prepared operating plan belongs to another day");
@@ -354,7 +410,8 @@ void ConfiguredVillage::fund(std::uint64_t day, RuntimeGoods& goods, const LoanP
             if (row.channel != TradeChannel::Retail) continue;
             const auto conversion = values.find(row.product);
             if (conversion == values.end()) continue;
-            const auto units = foodQuantityCeiling(people_.at(person).needs().food_required, Quantity(conversion->second));
+            const auto need = food_need_window_ ? food_need_window_->at(day) : people_.at(person).needs().food_required;
+            const auto units = foodQuantityCeiling(need, Quantity(conversion->second));
             const auto cost = prices_.at(key).multiply(units);
             if (!estimate || cost.value() < estimate->value()) estimate = cost;
         }
