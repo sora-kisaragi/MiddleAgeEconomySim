@@ -1,0 +1,39 @@
+{
+  "schema": "maes.village-smoke.v1",
+  "run_index_sha256": "0fe20983f897b07c1852effe4ee9c8e9cb499aae1325cd9190d9dce412842ef5",
+  "code_revision": "642179102440cce7bc92cc82355875de763ecefd",
+  "plan_sha256": "96f1b5bfbfeaf6bf92eed81ec53cdc223c4653a30880b3ed3a10b467deedabc4",
+  "baseline_sha256": "bd760b1d0a19253b4d3c97a7881df950d0d836a0b7a2ddfc69c54e8c62ec5237",
+  "runs": [
+    {
+      "id": "B0-42-30",
+      "condition": "B0",
+      "seed": "42",
+      "last_committed_day": 30,
+      "exit_reason": "finished",
+      "manifest_sha256": "396735e1fc659dbf0627e4c49679a91394173b9922d8e17716cce5c338d6d0af",
+      "journal_sha256": "959b54f84528e3ce04ed380541b76e1cbf5700345044d307c7b730557bd3473f",
+      "report_sha256": "43890922cf2be196a6f4d6a21584d5c862eb06560520bdb8f9f4ebc415ad805b"
+    },
+    {
+      "id": "S50-42-30",
+      "condition": "S50",
+      "seed": "42",
+      "last_committed_day": 30,
+      "exit_reason": "finished",
+      "manifest_sha256": "59ccc8710ec2825ca2e4c8f55dfc87c1ffdf7fc3fafe12835bf9508770a65210",
+      "journal_sha256": "213dab9ae8cc42589ea4b73e733da824edfa3b00db0a45f1aeab47796d4a2c83",
+      "report_sha256": "45d26fce9bb4bca272defff9c945bcfb385d74e3aeb0d52a3b74dac4f88d8431"
+    },
+    {
+      "id": "D150-42-30",
+      "condition": "D150",
+      "seed": "42",
+      "last_committed_day": 30,
+      "exit_reason": "finished",
+      "manifest_sha256": "9c3e4ce297c5d34eb40d15f4bcb7f1dc596646eb9509259c19d6b40e3d8135ce",
+      "journal_sha256": "cff44f9da63c93384c8eb7190337dfe300a76d8ff7db5731d7c0748318ee8cdd",
+      "report_sha256": "4d823f8d4fb7ab129ffae5bd0e50ba3e1c41519335d69826e6bd882bedfd4f0f"
+    }
+  ]
+}

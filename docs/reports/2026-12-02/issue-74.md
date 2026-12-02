@@ -23,5 +23,25 @@ SDは変更範囲と元の上限・必要量を期首ジャーナルに保存し
 PMINは初期小売参考価格11の120%を切り上げた14を31〜60日目に使用した。
 L20は各事業の期首現金5,000を1,000にし、差額48,000を金貸に移す。期首の総現金は150,000。
 
-統合ソースのReleaseで511件に合格した。正式計画と基準設定の凍結を確認してから、
-本Issueで規定する三条件の正式短期試験を実施する。
+## 凍結設定による短期試験
+
+凍結した実行版 `642179102440cce7bc92cc82355875de763ecefd` を使った。
+シード42のB0、S50、D150を各30日実行し、期間満了、確定日と出力日30、HTML再生成を確認した。
+同じシードの100人の性格、開始口座、道具、在庫は一致し、条件ごとの日付付き入力差分を
+期首フレームから照合した。介入開始日は31日目。介入境界は上の校正試験で別途確認した。
+
+校正シード1001の8条件を同じ凍結版・基準設定で初日まで実行した。
+L20は各事業から4,000ずつ、合計48,000を金貸へ移した。他の条件は期首現金配分を維持した。
+O150の設備上限枠は19を記録し、初日の実効処理値は基準条件と一致した。
+8条件すべてで100人の性格、資産の総現金150,000、固定の主体・店舗登録が一致した。
+
+正式短期試験の実行・保存ファイルのSHA-256は `validation/village-v1/smoke-evidence.json` に保存した。
+校正シードによる8条件の初期差分は `validation/village-v1/calibration-condition-openings.json` に保存した。
+この試験は365日の経済合否に算入しない。同じ凍結Releaseの512件およびPython6件に合格した。
+
+```sh
+python3 scripts/validation/run_village_suite.py --suite smoke \
+  --plan validation/village-v1/plan.json --out NEW_SUITE
+python3 scripts/validation/verify_village_smoke.py --suite-output NEW_SUITE \
+  --plan validation/village-v1/plan.json --out NEW_PROOF.json
+```

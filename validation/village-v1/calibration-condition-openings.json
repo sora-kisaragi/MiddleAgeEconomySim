@@ -1,0 +1,231 @@
+{
+  "B0": {
+    "seed": "1001",
+    "total_opening_cash": "150000",
+    "actors": 114,
+    "unchanged_personality_vectors": 100,
+    "cash_deltas": {},
+    "food_window": null,
+    "production_window": null,
+    "journal_sha256": "42981b4725064eccafa97e47862bf13701f456955c7a0908959463f87d9e8280"
+  },
+  "S50": {
+    "seed": "1001",
+    "total_opening_cash": "150000",
+    "actors": 114,
+    "unchanged_personality_vectors": 100,
+    "cash_deltas": {},
+    "food_window": null,
+    "production_window": {
+      "103": [
+        31,
+        60,
+        13,
+        6
+      ],
+      "104": [
+        31,
+        60,
+        13,
+        6
+      ],
+      "105": [
+        31,
+        60,
+        13,
+        6
+      ],
+      "106": [
+        31,
+        60,
+        13,
+        6
+      ]
+    },
+    "journal_sha256": "dd0cc5156310174fe38a1f28b17220df736ecbbf6e6d86035f1d9e1b57b4b73b"
+  },
+  "D150": {
+    "seed": "1001",
+    "total_opening_cash": "150000",
+    "actors": 114,
+    "unchanged_personality_vectors": 100,
+    "cash_deltas": {},
+    "food_window": [
+      31,
+      60,
+      2,
+      3
+    ],
+    "production_window": null,
+    "journal_sha256": "b77ebeccc7078499d45470974415011cab4343b56ccfe86bbe479a7d0bddee77"
+  },
+  "O150": {
+    "seed": "1001",
+    "total_opening_cash": "150000",
+    "actors": 114,
+    "unchanged_personality_vectors": 100,
+    "cash_deltas": {},
+    "food_window": null,
+    "production_window": {
+      "103": [
+        31,
+        60,
+        13,
+        19
+      ],
+      "104": [
+        31,
+        60,
+        13,
+        19
+      ],
+      "105": [
+        31,
+        60,
+        13,
+        19
+      ],
+      "106": [
+        31,
+        60,
+        13,
+        19
+      ]
+    },
+    "journal_sha256": "e0355b1eef33f649648c82949b29dec7e37261299ce376e950385d8ac787a1c0"
+  },
+  "SD": {
+    "seed": "1001",
+    "total_opening_cash": "150000",
+    "actors": 114,
+    "unchanged_personality_vectors": 100,
+    "cash_deltas": {},
+    "food_window": [
+      31,
+      60,
+      2,
+      3
+    ],
+    "production_window": {
+      "103": [
+        31,
+        60,
+        13,
+        6
+      ],
+      "104": [
+        31,
+        60,
+        13,
+        6
+      ],
+      "105": [
+        31,
+        60,
+        13,
+        6
+      ],
+      "106": [
+        31,
+        60,
+        13,
+        6
+      ]
+    },
+    "journal_sha256": "5c1995559c76086c0cf7d50a78fd87eee63b28c068a00bd192e4c83eee1c32d2"
+  },
+  "L20": {
+    "seed": "1001",
+    "total_opening_cash": "150000",
+    "actors": 114,
+    "unchanged_personality_vectors": 100,
+    "cash_deltas": {
+      "101": "-4000",
+      "102": "-4000",
+      "103": "-4000",
+      "104": "-4000",
+      "105": "-4000",
+      "106": "-4000",
+      "107": "-4000",
+      "108": "-4000",
+      "109": "-4000",
+      "110": "-4000",
+      "111": "-4000",
+      "112": "-4000",
+      "114": "48000"
+    },
+    "food_window": null,
+    "production_window": null,
+    "journal_sha256": "416a00a72af8432063d9cf8a25369893962da10734b15d087a7a82dc300bd6ad"
+  },
+  "PMIN": {
+    "seed": "1001",
+    "total_opening_cash": "150000",
+    "actors": 114,
+    "unchanged_personality_vectors": 100,
+    "cash_deltas": {},
+    "food_window": null,
+    "production_window": {
+      "103": [
+        31,
+        60,
+        13,
+        6
+      ],
+      "104": [
+        31,
+        60,
+        13,
+        6
+      ],
+      "105": [
+        31,
+        60,
+        13,
+        6
+      ],
+      "106": [
+        31,
+        60,
+        13,
+        6
+      ]
+    },
+    "journal_sha256": "2d09b26d02fda7b2354a8a28fdd452be24bcc03254722219e2675c805124a99d"
+  },
+  "PFIX": {
+    "seed": "1001",
+    "total_opening_cash": "150000",
+    "actors": 114,
+    "unchanged_personality_vectors": 100,
+    "cash_deltas": {},
+    "food_window": null,
+    "production_window": {
+      "103": [
+        31,
+        60,
+        13,
+        6
+      ],
+      "104": [
+        31,
+        60,
+        13,
+        6
+      ],
+      "105": [
+        31,
+        60,
+        13,
+        6
+      ],
+      "106": [
+        31,
+        60,
+        13,
+        6
+      ]
+    },
+    "journal_sha256": "84dc41790d6eeb363f32f39c7e7e4ab73d231b98d274d71e7ad4cd4ff561403c"
+  }
+}
