@@ -117,6 +117,15 @@ inline bool hasKind(const ActorRegistry& registry, ActorId id, ActorKind kind) {
     }
 }
 
+inline bool hasRegisteredStore(const ActorRegistry& registry, ActorId id) {
+    try {
+        registry.storeFor(id);
+        return true;
+    } catch (const std::out_of_range&) {
+        return false;
+    }
+}
+
 inline std::int64_t sumQuantities(const std::map<ProductId, std::int64_t>& quantities) {
     std::int64_t total = 0;
     for (const auto& entry : quantities) total = checkedAdd(total, entry.second);
@@ -181,7 +190,8 @@ inline ValidatedSettings validateSettings(const ActorRegistry& registry, const S
     std::map<ProductId, std::int64_t> total_output;
     for (const auto& [id, producer] : s.producers) {
         require(detail::hasKind(registry, id, ActorKind::Business) && !s.merchants.count(id) &&
-                s.recipes.count(producer.recipe) && producer.max_daily_batches > 0 &&
+                !detail::hasRegisteredStore(registry, id) && s.recipes.count(producer.recipe) &&
+                producer.max_daily_batches > 0 &&
                 producer.wage_per_slot > 0 && producer.max_slots > 0 &&
                 producer.target_stock_days >= 0, "invalid producer profile");
         const auto& recipe = s.recipes.at(producer.recipe);
