@@ -140,6 +140,7 @@ const char* settlementReason(SettlementReason reason) {
         case SettlementReason::OutstandingDueDebt: return "OUTSTANDING_DUE_DEBT";
         case SettlementReason::DistributionAlreadyDone: return "DISTRIBUTION_ALREADY_DONE";
         case SettlementReason::ProductionLimit: return "PRODUCTION_LIMIT";
+        case SettlementReason::HandlingLimit: return "HANDLING_LIMIT";
     }
     throw std::invalid_argument("unknown previous settlement reason");
 }

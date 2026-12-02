@@ -297,6 +297,7 @@ struct GoodsSetup {
     std::map<ActorId,Money> working_reserves; // trusted opening finance policy, persists until next day plan
     std::map<ActorId, PrimaryProductionRule> primary_production{};
     std::map<ActorId, DatedProductionRule> processing_production{};
+    std::map<ActorId, Quantity> merchant_units_per_labor{};
 };
 
 struct GoodsProcessingCommand {
@@ -345,7 +346,7 @@ enum class SettlementReason {
     ToolUnavailable, UsedTool, LoanNotDue, BorrowingRestricted,
     ExpiredQuote, StaleQuote, SelfTrade, TradeFlowNotAllowed,
     IntentLimit, StaleIntent, ExpiredIntent, IntentRequired, OrderClosed,
-    LaborCapacityExceeded, LaborDayClosed, CapitalReturnDisabled, DistributionLimit, OutstandingDueDebt, DistributionAlreadyDone, ProductionLimit
+    LaborCapacityExceeded, LaborDayClosed, CapitalReturnDisabled, DistributionLimit, OutstandingDueDebt, DistributionAlreadyDone, ProductionLimit, HandlingLimit
 };
 
 struct SettlementResult {
@@ -360,6 +361,12 @@ struct SettlementResult {
     std::optional<IntentId> intent_id = std::nullopt;
     std::optional<OrderId> order_id = std::nullopt;
     std::uint64_t intent_version = 0;
+};
+
+struct MerchantHandling {
+    Quantity handled;
+    Quantity labor_used;
+    Quantity remaining;
 };
 
 struct PurchaseOrderHistoryEntry {
@@ -426,6 +433,7 @@ public:
     bool isFoodProduct(ProductId product) const noexcept { return goods_setup_.food_units.count(product) != 0; }
     std::optional<Quantity> foodUnitValue(ProductId product) const;
     Quantity saleableQuantity(ActorId seller, ProductId product) const;
+    std::optional<MerchantHandling> merchantHandling(ActorId owner, std::uint64_t day) const;
     std::optional<Quote> findQuote(ActorId seller, ProductId product,
                                    std::uint64_t day, TradeChannel channel) const;
     std::vector<TradeRecord> trades() const;

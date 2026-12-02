@@ -1,6 +1,7 @@
 #include "system/simulation.h"
 #include "circulation/employment.h"
 #include "circulation/input_procurement.h"
+#include "circulation/merchant_handling.h"
 #include "circulation/primary_production.h"
 #include "circulation/processing.h"
 #include <algorithm>
@@ -29,6 +30,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     auto* primary = circulation.primary;
     auto* procurement = circulation.procurement;
     auto* processing = circulation.processing;
+    auto* restock = circulation.restock;
     std::cout << "=== 1日の経済活動をシミュレート ===\n";
     
     // 安全性チェック
@@ -94,6 +96,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         if (primary) validateAuthority(primary->run_id, primary->config_hash);
         if (procurement) validateAuthority(procurement->run_id, procurement->config_hash);
         if (processing) validateAuthority(processing->run_id, processing->config_hash);
+        if (restock) validateAuthority(restock->run_id, restock->config_hash);
         std::map<economy::ActorId, economy::Quantity> configured_output;
         if (employment) {
             if (employment->finished) throw std::invalid_argument("employment plan has already been used");
@@ -166,6 +169,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
             }
             total += stock + projected;
         }
+        if (restock) runtime->validateMerchantCycle(*restock, day, participating_businesses);
         const auto enter=[&](DailyPhase phase) {
             if(timeline)timeline->enterPhase(day,static_cast<unsigned int>(phase));
         };
@@ -182,6 +186,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         ordered_businesses.reserve(business_order.size());
         for(const auto index:business_order)ordered_businesses.push_back(businesses[index]);
         if (procurement) runtime->openProcurementQuotes(*procurement);
+        if (restock) runtime->openWholesaleQuotes(*restock);
         if(!government.freezeBudget(ordered_businesses))
             throw std::runtime_error("government budget rejected");
 
@@ -282,6 +287,13 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
                   << market.getPrice(business.product) << "コインで市場に出品されました。\n";
     }
 
+    std::map<economy::ActorId, economy::circulation::MerchantRestockResult> restocked;
+    if (restock) {
+        for (const auto& row : restock->merchants) {
+            restocked.emplace(row.first, runtime->restockMerchant(*restock, row.first, market));
+        }
+    }
+
     market.captureGoodsSupply();
 
     // 8. Household purchases. Distributions occur later and cannot fund these.
@@ -375,6 +387,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     if (primary) primary->produced = std::move(produced_primary);
     if (procurement) procurement->results = std::move(acquired);
     if (processing) processing->produced = std::move(produced_processing);
+    if (restock) restock->results = std::move(restocked);
     return true;
     } catch (const economy::JournalOutcomeUnknown&) {
         throw;
