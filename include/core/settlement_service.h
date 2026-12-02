@@ -479,6 +479,7 @@ public:
     std::optional<Quote> findQuote(ActorId seller, ProductId product,
                                    std::uint64_t day, TradeChannel channel) const;
     std::vector<TradeRecord> trades() const;
+    std::vector<TradeRecord> recentTrades(std::uint64_t first_day) const;
     SettlementResult execute(const FoodIntentCommand& command);
     SettlementResult execute(const ProductIntentCommand& command);
     SettlementResult execute(const PurchaseOrderCommand& command);
@@ -490,6 +491,9 @@ public:
     Quantity foodDemand(IntentId id) const;
     Quantity productDemand(ProductId product,std::uint64_t day) const;
     std::vector<PurchaseOrderHistoryEntry> orderHistory() const;
+    // Forecasts traverse newest first and stop at the first earlier entry,
+    // including when a rejected command carried an older date.
+    std::vector<PurchaseOrderHistoryEntry> recentOrderHistory(std::uint64_t first_day) const;
     SettlementResult execute(const CapitalCommand& command);
     SettlementResult execute(const BusinessFinanceCommand& command);
     Money paidInCapital(ActorId business) const;
@@ -502,6 +506,7 @@ public:
     IncomeTaxState incomeTax(ActorId person) const;
     std::int64_t taxBasisPoints() const noexcept { return fiscal_setup_.tax_basis_points; }
     std::vector<IncomeEntry> incomeHistory() const;
+    std::vector<IncomeEntry> recentIncome(std::uint64_t first_day) const;
     std::vector<SpendingEntry> spendingHistory() const;
     std::optional<GovernmentBudget> governmentBudget(std::uint64_t day) const;
     SettlementResult execute(const LaborDayCommand& command);

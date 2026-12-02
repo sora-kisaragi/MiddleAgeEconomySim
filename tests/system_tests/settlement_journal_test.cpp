@@ -140,6 +140,12 @@ TEST(SettlementJournalTest, CandidateHistoryKeepsPublishedPagesAndOrdering) {
     EXPECT_EQ(*candidate.rbegin(), 139);
     const auto all = candidate.copyEntries();
     for (int event = 0; event < 140; ++event) EXPECT_EQ(all.at(event), event);
+    const auto recent = candidate.copyRecentSuffix([](int event) { return event >= 63; });
+    EXPECT_EQ(recent, std::vector<int>(all.begin() + 63, all.end()));
+    candidate.push_back(1);
+    candidate.push_back(140);
+    const auto after_old_entry = candidate.copyRecentSuffix([](int event) { return event >= 63; });
+    EXPECT_EQ(after_old_entry, std::vector<int>{140});
 }
 
 TEST(SettlementJournalTest, DatePagesKeepPriorSlotsAndVersionOneOrder) {

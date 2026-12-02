@@ -1431,6 +1431,9 @@ IncomeTaxState SettlementService::incomeTax(ActorId person) const {
     const auto found=state_->income_tax.find(person);return found==state_->income_tax.end()?IncomeTaxState{}:found->second;
 }
 std::vector<IncomeEntry> SettlementService::incomeHistory() const {return state_->income_history.copyEntries();}
+std::vector<IncomeEntry> SettlementService::recentIncome(std::uint64_t first_day) const {
+    return state_->income_history.copyRecentSuffix([first_day](const auto& row) { return row.time.day >= first_day; });
+}
 std::vector<SpendingEntry> SettlementService::spendingHistory() const {return state_->spending_history.copyEntries();}
 std::optional<GovernmentBudget> SettlementService::governmentBudget(std::uint64_t day) const {
     const auto found=state_->government_budgets.find(day);
@@ -1576,17 +1579,22 @@ std::optional<Quote> SettlementService::findQuote(ActorId seller, ProductId prod
 }
 std::vector<Quote> SettlementService::publicQuotes(std::uint64_t day) const {
     std::vector<Quote> quotes;
-    for (const auto& [id, quote] : state_->quotes) {
-        (void)id;
-        if (quote.day == day && registry_.actor(quote.seller).active &&
-            (!quote.store || registry_.store(*quote.store).active)) {
+    const auto& index = state_->quote_keys;
+    auto quote_key = index.lower_bound({day, ActorId(1), ProductId(1), TradeChannel::Retail});
+    for (; quote_key != index.end() && std::get<0>(quote_key->first) == day; ++quote_key) {
+        const auto& quote = state_->quotes.at(quote_key->second);
+        if (registry_.actor(quote.seller).active && (!quote.store || registry_.store(*quote.store).active)) {
             quotes.push_back(quote);
         }
     }
+    std::sort(quotes.begin(), quotes.end(), [](const Quote& left, const Quote& right) { return left.id < right.id; });
     return quotes;
 }
 
 std::vector<TradeRecord> SettlementService::trades() const { return state_->trades.copyEntries(); }
+std::vector<TradeRecord> SettlementService::recentTrades(std::uint64_t first_day) const {
+    return state_->trades.copyRecentSuffix([first_day](const auto& row) { return row.time.day >= first_day; });
+}
 Quote SettlementService::publishQuote(ActorId seller, ProductId product, Money unit_price,
                                       std::uint64_t day, std::uint64_t price_version,
                                       TradeChannel channel, std::optional<StoreId> store) {
@@ -1666,6 +1674,9 @@ Quantity SettlementService::productDemand(ProductId product,std::uint64_t day) c
     return state_->demand(product,day);
 }
 std::vector<PurchaseOrderHistoryEntry> SettlementService::orderHistory() const {return state_->order_history.copyEntries();}
+std::vector<PurchaseOrderHistoryEntry> SettlementService::recentOrderHistory(std::uint64_t first_day) const {
+    return state_->order_history.copyRecentSuffix([first_day](const auto& row) { return row.event.time.day >= first_day; });
+}
 SettlementResult SettlementService::execute(const CapitalCommand& c) {return executeCommand(c);}
 SettlementResult SettlementService::execute(const BusinessFinanceCommand& c) {return executeCommand(c);}
 SettlementResult SettlementService::execute(const IncomePaymentCommand& c) {return executeCommand(c);}

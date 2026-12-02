@@ -109,6 +109,24 @@ TEST_F(QuotedTradeTest, PublishedQuoteIsImmutableAndNewDayCanHaveDifferentPrice)
     EXPECT_THROW(s.publishQuote(shop,bread,Money(10),1,7,TradeChannel::Retail,registry.storeFor(shop2)),std::invalid_argument);
 }
 
+TEST_F(QuotedTradeTest, DailyQuoteLookupPreservesPublicationOrderAndActivityFilter) {
+    SettlementService service(registry, {}, {}, setup());
+    ASSERT_LT(shop, shop2);
+    const auto first = offer(service, shop2, TradeChannel::Retail, 10, 2);
+    const auto yesterday = offer(service, shop, TradeChannel::Retail, 9, 1);
+    const auto second = offer(service, shop, TradeChannel::Retail, 11, 2);
+    const auto day = service.publicQuotes(2);
+    ASSERT_EQ(day.size(), 2U);
+    EXPECT_EQ(day[0].id, first.id);
+    EXPECT_EQ(day[1].id, second.id);
+    EXPECT_EQ(service.publicQuotes(1).at(0).id, yesterday.id);
+    registry.closeBusiness(shop2);
+    const auto active = service.publicQuotes(2);
+    ASSERT_EQ(active.size(), 1U);
+    EXPECT_EQ(active[0].id, second.id);
+    EXPECT_TRUE(service.publicQuotes(0).empty());
+}
+
 TEST_F(QuotedTradeTest, QuantityAndAmountOverflowNeverPublishOneSide) {
     auto goods=setup();goods.balances.emplace(std::make_pair(home,bread),Quantity(std::numeric_limits<std::int64_t>::max()));
     SettlementService s(registry,{{registry.accountFor(home).id,Money(100)}},{},goods);
