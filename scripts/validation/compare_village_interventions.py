@@ -5,6 +5,7 @@ import argparse
 from collections import Counter
 from contextlib import closing
 from copy import deepcopy
+import csv
 from fractions import Fraction
 import json
 from math import ceil
@@ -23,6 +24,7 @@ FISCAL_FIELDS = ("owner_capital", *(f"loan_{field}_{kind}" for kind in (0, 2, 3,
                  "loan_entered_repaid", "loan_entered_written_off")
 LOAN_TRANSITIONS = {1: "loan_entered_due", 2: "loan_entered_overdue",
                     3: "loan_entered_repaid", 4: "loan_entered_written_off"}
+CSV_METRICS = ("food_need", "food_fulfilled", "wheat_batch_cap", "wheat_batched", "retail_units_sold")
 
 
 def date_ratio(day, first, last, normal, during):
@@ -255,6 +257,25 @@ def complete_duration(result, days):
             and decimal(result["last_committed_day"]) == decimal(result["last_exported_day"]) == days)
 
 
+def write_window_csv(result, output):
+    writer = csv.writer(output)
+    writer.writerow(("condition", "seed", "trial_run_id", "reference_condition", "reference_run_id",
+                     "period", "first_day", "last_day", "trial_observed", "reference_observed",
+                     *(f"{side}_{field}" for side in ("trial", "reference") for field in CSV_METRICS),
+                     "fulfillment_delta_pp", "actual_wheat_batches_delta"))
+    for period, window in result["windows"].items():
+        trial = window["observed"]
+        for reference_condition, difference in window["comparisons"].items():
+            reference = difference["reference"]
+            fulfillment_delta = difference["fulfillment_delta_pp"]
+            writer.writerow((result["condition"], result["seed"], result["run_id"], reference_condition,
+                             result["reference_run_ids"].get(reference_condition), period, *window["days"],
+                             int(trial is not None), int(reference is not None),
+                             *((metrics or {}).get(field) for metrics in (trial, reference) for field in CSV_METRICS),
+                             fulfillment_delta["display"] if fulfillment_delta is not None else None,
+                             difference["actual_wheat_batches_delta"]))
+
+
 def compare(plan, baseline, trial, extra):
     baseline_result, initial, baseline_days = verified_observations(baseline)
     trial_result, altered, changed_days = verified_observations(trial, baseline)
@@ -327,8 +348,16 @@ def main():
     parser.add_argument("--trial", type=Path, required=True)
     parser.add_argument("--reference", type=Path, action="append", default=[])
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--csv", type=Path, help="also export the matched period comparisons")
     args = parser.parse_args()
     try:
+        if args.csv is not None:
+            destinations = (args.out, args.csv)
+            if args.csv.resolve() == args.out.resolve():
+                raise ValueError("the CSV must have its own new output path")
+            for path in destinations:
+                if path.exists() or path.is_symlink() or not path.parent.is_dir():
+                    raise ValueError(f"expected a new output in an existing directory: {path}")
         plan_path = args.plan.resolve(strict=True)
         plan, _ = verify_plan(plan_path)
         result = compare(plan, args.baseline.resolve(strict=True), args.trial.resolve(strict=True),
@@ -337,6 +366,9 @@ def main():
         with args.out.open("x", encoding="utf-8") as output:
             json.dump(result, output, indent=2)
             output.write("\n")
+        if args.csv is not None:
+            with args.csv.open("x", encoding="utf-8", newline="") as output:
+                write_window_csv(result, output)
     except (KeyError, OSError, StopIteration, TypeError, ValueError) as error:
         parser.exit(1, f"village intervention: {error}\n")
 

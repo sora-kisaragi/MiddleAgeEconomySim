@@ -1,13 +1,19 @@
 """Unit checks for the policy boundaries, price rounding and missing observations."""
 
+import csv
+import io
+import subprocess
 import sys
 from pathlib import Path
+import tempfile
 import unittest
 
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts/validation"))
-from compare_village_interventions import complete_duration, date_ratio, percent_point_change, validate_retail
+from compare_village_interventions import (
+    complete_duration, date_ratio, percent_point_change, validate_retail, write_window_csv,
+)
 
 
 class InterventionObservationTest(unittest.TestCase):
@@ -50,6 +56,45 @@ class InterventionObservationTest(unittest.TestCase):
         self.assertFalse(complete_duration({**complete, "last_exported_day": "364"}, 365))
         self.assertFalse(complete_duration({**complete, "evidence_status": "partial"}, 365))
         self.assertFalse(complete_duration({**complete, "incomplete_day": "366"}, 365))
+
+    def test_csv_keeps_unobserved_periods_and_observed_zero_deltas_distinct(self):
+        observed = {"food_need": "200", "food_fulfilled": "96", "wheat_batch_cap": "24", "wheat_batched": "24",
+                    "retail_units_sold": "0"}
+        matched = {"reference": observed, "fulfillment_delta_pp": {"display": "0.000000000000"},
+                   "actual_wheat_batches_delta": "0"}
+        missing = {"reference": None, "fulfillment_delta_pp": None, "actual_wheat_batches_delta": None}
+        result = {"condition": "PMIN", "seed": "1001", "run_id": "pmin", "reference_run_ids": {"S50": "reduction"},
+                  "windows": {"intervention": {"days": [31, 60], "observed": observed,
+                                               "comparisons": {"S50": matched, "B0": missing}},
+                              "early_recovery": {"days": [61, 90], "observed": None,
+                                                 "comparisons": {"S50": missing}}}}
+        output = io.StringIO()
+        write_window_csv(result, output)
+        pair, absent, partial = csv.DictReader(io.StringIO(output.getvalue()))
+        self.assertEqual((pair["reference_run_id"], pair["trial_retail_units_sold"], pair["actual_wheat_batches_delta"]),
+                         ("reduction", "0", "0"))
+        self.assertEqual((absent["reference_condition"], absent["reference_observed"], absent["fulfillment_delta_pp"]),
+                         ("B0", "0", ""))
+        self.assertEqual((partial["first_day"], partial["trial_observed"], partial["trial_food_need"]),
+                         ("61", "0", ""))
+
+    def test_csv_rejects_invalid_destinations_before_opening_evidence_or_outputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            output = folder / "result.json"
+            dangling = folder / "dangling.csv"
+            dangling.symlink_to(folder / "missing.csv")
+            for destination in (output, output / "nested.csv", folder / "absent" / "result.csv", dangling):
+                with self.subTest(destination=destination):
+                    completed = subprocess.run([
+                        sys.executable, "-B", REPO / "scripts/validation/compare_village_interventions.py",
+                        "--plan", folder / "missing-plan.json", "--baseline", folder, "--trial", folder,
+                        "--out", output, "--csv", destination,
+                    ], capture_output=True, text=True)
+                    self.assertEqual(completed.returncode, 1)
+                    self.assertIn("new output", completed.stderr)
+                    self.assertFalse(output.exists())
+                    self.assertFalse((folder / "missing.csv").exists())
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@
 期首の全主体・性格・資産と変更入力を照合し、設備上限、実バッチ、必要量、充足と不足内訳を比較する。
 不足は排他的理由別に合計する。SDではB0、S50、D150との比較と回復日を記録する。
 両実行の期間全日が確定した集計窓を算出し、記録や比較対象が欠けた窓は未判定。
+`--csv` で比較対象ごとの集計を出力できる。観測フラグが0の窓では該当する値と差分を空欄にする。
 
 | 校正シード1001のO150 | 30日目 | 31日目 | 60日目 | 61日目 |
 | --- | ---: | ---: | ---: | ---: |
@@ -18,5 +19,5 @@ D150の31日目以降と365日条件比較は未判定。
 ```sh
 python3 scripts/validation/compare_village_interventions.py \
   --plan validation/village-v1/plan.json --baseline B0_RUN --trial SD_RUN \
-  --reference S50_RUN --reference D150_RUN --out NEW_RESULT.json
+  --reference S50_RUN --reference D150_RUN --out NEW_RESULT.json --csv NEW_DIFFERENCES.csv
 ```

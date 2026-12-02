@@ -12,8 +12,12 @@ PFIXでは店舗・商品ごとの初日提示価格と比較する。
 PMINでは31〜60日の両店舗の60提示が14。61日目は13・12を観測した。
 31、60、61日目の生活充足は各96/200。正式365日の価格制度と流動性比較は未判定。
 
+同一シードのS50とPMINで31〜60日を照合すると、食料充足は各2,880/6,000、小麦は各720バッチだった。
+60日目の政府現金はPMIN 41,323、S50 38,299、家計現金はPMIN 44,021、S50 47,045だった。
+期間差CSVのSHA-256は `9f772babfdec9c82aa8d5ac59d3af1aab7826e757ae7922065eb41a72e490b99`。
+
 ```sh
 python3 scripts/validation/compare_village_interventions.py \
   --plan validation/village-v1/plan.json --baseline B0_RUN --trial PMIN_RUN \
-  --reference S50_RUN --out NEW_RESULT.json
+  --reference S50_RUN --out NEW_RESULT.json --csv NEW_DIFFERENCES.csv
 ```
