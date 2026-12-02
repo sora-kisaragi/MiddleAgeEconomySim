@@ -1,0 +1,84 @@
+#pragma once
+
+#include "core/economy_types.h"
+
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <string_view>
+
+namespace economy {
+
+enum class JournalKind : std::uint8_t { Opening = 1, DayStarted, Command, Quote, DayCommitted };
+
+enum class JournalStage {
+    BeforeWrite, AfterFrameHeader, BeforeSync, AfterSync, BeforeStatePublish, AfterStatePublish
+};
+
+using JournalFaultProbe = std::function<void(JournalStage)>;
+
+// A complete record may have survived even though the caller saw no result.
+class JournalOutcomeUnknown : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
+struct JournalEventTag {};
+using JournalEventId = Id<JournalEventTag>;
+
+struct JournalRecord {
+    JournalEventId event_id;
+    JournalKind kind;
+    std::string payload;
+};
+
+struct CommittedDayData {
+    std::map<ProductId, Money> reference_prices;
+    std::map<ActorId, Quantity> next_labor_capacity;
+    std::map<ActorId, std::int64_t> satisfaction;
+};
+
+struct JournalRecovery {
+    std::uint64_t last_committed_day = 0;
+    std::optional<std::uint64_t> incomplete_day;
+    bool partial_tail = false;
+    std::uint64_t records = 0;
+    std::optional<CommittedDayData> last_day_data;
+};
+
+// A journal belongs to one writer. Creation is exclusive and never truncates
+// files. Any ambiguous I/O error poisons the writer until a read-only recovery.
+class SettlementJournal {
+public:
+    explicit SettlementJournal(const std::filesystem::path& path, JournalFaultProbe probe = {});
+    ~SettlementJournal();
+
+    SettlementJournal(const SettlementJournal&) = delete;
+    SettlementJournal& operator=(const SettlementJournal&) = delete;
+
+    void append(JournalKind kind, std::string_view payload);
+    void publicationBoundary(JournalStage stage);
+
+private:
+    int fd_ = -1;
+    std::uint64_t next_event_ = 1;
+    bool stopped_ = false;
+    JournalFaultProbe probe_;
+};
+
+// Stops at an incomplete final frame. Corrupt complete frames and invalid
+// lengths/checksums are errors; inspection never changes the file.
+class JournalReader {
+public:
+    explicit JournalReader(const std::filesystem::path& path);
+    std::optional<JournalRecord> next();
+    bool partialTail() const noexcept { return partial_tail_; }
+
+private:
+    std::ifstream stream_;
+    std::uint64_t next_event_ = 1;
+    bool ended_ = false;
+    bool partial_tail_ = false;
+};
+
+} // namespace economy

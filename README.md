@@ -203,6 +203,20 @@ CSVの列は `day,price_index,change_percent,total_money` です。ヘッダに�
 
 ---
 
+## 決済ジャーナルの保存と復元（#56）
+
+```sh
+./build/MiddleAgeEconomySim --scenario balanced --days 3 --journal balanced.journal
+./build/MiddleAgeEconomySim --scenario balanced --recover-journal balanced.journal
+```
+
+同じビルドと開始シナリオで、確定済みコマンドと残高を読み直します。
+復元は `last_committed_day`、`incomplete_day`、`partial_tail` を表示します。
+途中の完全な決済は診断・再送照合の対象に含め、未完了日は通常の日次CSVに載せません。
+先頭や途中の完全レコードが破損した場合は異常終了し、ファイルは保全します。
+ジャーナルは新規パスにだけ作成でき、CSVおよびタイムラインと保存先を分けます。
+個別ファイルの実行管理と主体別出力は#57で追加します。
+
 ## 生活と生産の設定 v1（#61）
 
 `circulation::validateSettings` で、ゲームを開始する前に食料換算・必要量・Day 0充足、

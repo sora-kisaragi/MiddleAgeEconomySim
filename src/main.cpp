@@ -16,19 +16,27 @@ int main(int argc, char* argv[]) {
         for (int index = 1; index < argc; ++index) arguments.emplace_back(argv[index]);
         const auto options = parseSimulationOptions(arguments);
         if (options.help) {
-            std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply] [--days 1..10000] [--csv PATH] [--timeline PATH]\n";
+            std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply] [--days 1..10000] [--csv PATH] [--timeline PATH] [--journal PATH | --recover-journal PATH]\n";
             return 0;
         }
         std::ofstream csv_file;
         std::ofstream timeline_file;
         std::unique_ptr<RuntimeTimeline> timeline;
-        if (!options.csv_path.empty() && !options.timeline_path.empty()) {
-            const auto csv = std::filesystem::weakly_canonical(options.csv_path);
-            const auto trace = std::filesystem::weakly_canonical(options.timeline_path);
-            if (csv == trace || (std::filesystem::exists(csv) && std::filesystem::exists(trace) &&
-                               std::filesystem::equivalent(csv, trace))) {
-                throw std::invalid_argument("Observation and timeline CSV paths must differ");
+        const std::vector<std::string> outputs{options.csv_path, options.timeline_path, options.journal_path};
+        for (std::size_t i = 0; i < outputs.size(); ++i) {
+            if (outputs[i].empty()) continue;
+            const auto first = std::filesystem::weakly_canonical(outputs[i]);
+            for (std::size_t j = 0; j < i; ++j) {
+                if (outputs[j].empty()) continue;
+                const auto other = std::filesystem::weakly_canonical(outputs[j]);
+                if (first == other || (std::filesystem::exists(first) && std::filesystem::exists(other) &&
+                                       std::filesystem::equivalent(first, other))) {
+                    throw std::invalid_argument("Observation, timeline and journal paths must differ");
+                }
             }
+        }
+        if (!options.journal_path.empty() && std::filesystem::exists(options.journal_path)) {
+            throw std::invalid_argument("Journal output already exists");
         }
         std::unique_ptr<DailyCsvWriter> csv_writer;
         if (!options.csv_path.empty()) {
@@ -159,6 +167,21 @@ int main(int argc, char* argv[]) {
     for (auto& business : businesses) { business.runtime_goods = runtime_goods; business.stock = 0; }
     for (auto& person : people) { person.runtime_goods = runtime_goods; person.inventory.clear(); }
     market.bindGoods(runtime_goods);
+    if (!options.recovery_path.empty()) {
+        economy::JournalReader reader(options.recovery_path);
+        const auto recovery = runtime_goods->recoverJournal(reader, options.scenario);
+        std::cout << "last_committed_day=" << recovery.last_committed_day << '\n';
+        std::cout << "incomplete_day=";
+        if (recovery.incomplete_day) std::cout << *recovery.incomplete_day;
+        else std::cout << "none";
+        std::cout << "\npartial_tail=" << (recovery.partial_tail ? "yes" : "no")
+                  << "\nrecords=" << recovery.records << '\n';
+        return 0;
+    }
+    if (!options.journal_path.empty()) {
+        auto journal = std::make_shared<economy::SettlementJournal>(options.journal_path);
+        runtime_goods->startJournal(std::move(journal), options.scenario);
+    }
 
     std::cout << "=== 中世経済シミュレーション開始 ===\n";
     std::cout << "統合システム: 市場・政府・融資・貿易ルート\n\n";
@@ -180,6 +203,7 @@ int main(int argc, char* argv[]) {
 
     // シミュレーション実行
     for (int day = 1; day <= options.days; ++day) {
+        if (!options.journal_path.empty()) runtime_goods->journalDayStarted(static_cast<std::uint64_t>(day));
         const auto day_start = timeline ? timeline->beginDay(static_cast<std::uint64_t>(day))
             : economy::GameTime(static_cast<std::uint64_t>(day), 1, 0);
         std::cout << "\n=== Day " << day_start.day << " ===\n";
@@ -187,15 +211,27 @@ int main(int argc, char* argv[]) {
             std::cerr << "Day " << day << " の処理が完了しなかったため終了します。\n";
             return 1;
         }
-        if (!runtime_goods->audit()) throw std::logic_error("goods conservation audit failed");
         const auto observation = price_index.observe(market);
+        if (!options.journal_path.empty()) {
+            economy::CommittedDayData data;
+            for (const auto& [label, product] : product_ids) {
+                data.reference_prices.emplace(product, economy::Money(market.getPrice(label)));
+            }
+            for (const auto& person : people) {
+                data.next_labor_capacity.emplace(*person.id, economy::Quantity(person.labor_capacity));
+                data.satisfaction.emplace(*person.id, person.satisfaction);
+            }
+            runtime_goods->journalDayCommitted(static_cast<std::uint64_t>(day), std::move(data));
+        } else if (!runtime_goods->audit()) {
+            throw std::logic_error("goods conservation audit failed");
+        }
         if (csv_writer) csv_writer->writeDay(day, observation, total_money());
         if (timeline) timeline->completeDay(static_cast<std::uint64_t>(day));
         std::cout << "物価指数（基準日=100）: " << observation.value
                   << " | 前日比: " << observation.change_percent << "%\n";
     }
     
-    if (options.scenario == "demo") {
+    if (options.scenario == "demo" && options.journal_path.empty()) {
         // エージェント間の直接取引の実例
         std::cout << "\n=== エージェント間直接取引 ===\n";
         if (people.size() >= 2) {
@@ -266,6 +302,10 @@ int main(int argc, char* argv[]) {
     
     return 0;
     
+    } catch (const economy::JournalOutcomeUnknown& e) {
+        std::cerr << "ジャーナルの確定結果は未確認です。--recover-journal で照合してください: "
+                  << e.what() << '\n';
+        return 3;
     } catch (const std::exception& e) {
         std::cerr << "プログラム実行中に致命的なエラーが発生しました: " << e.what() << "\n";
         return 1;

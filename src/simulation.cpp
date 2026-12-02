@@ -243,6 +243,8 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     
     if (!runtime->audit()) throw std::logic_error("daily cash/goods audit failed");
     return true;
+    } catch (const economy::JournalOutcomeUnknown&) {
+        throw;
     } catch (const std::exception& e) {
         std::cerr << "シミュレーション中に重大なエラーが発生しました: " << e.what() << "\n";
         std::cerr << "シミュレーションを停止します。\n";
