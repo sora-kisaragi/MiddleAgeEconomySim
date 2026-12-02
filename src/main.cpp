@@ -117,11 +117,11 @@ int main(int argc, char* argv[]) {
         
         // 政府とローンプロバイダーの初期化
         Government government;
-        government.money = 1000;        // 初期資金
+        government.setOpeningCash(1000);        // 初期資金
         government.approval_rating = 75.0f;  // 初期支持率
         
         LoanProvider loan_provider;
-        loan_provider.money = 5000;  // 融資可能資金
+        loan_provider.setOpeningCash(5000);  // 融資可能資金
     
     // 貿易ルートの設定
     std::vector<TradeRoute> trade_routes;
@@ -155,14 +155,14 @@ int main(int argc, char* argv[]) {
     farm.price = options.scenario == "demo" ? 5 : 10;
     if (options.scenario == "balanced") farm.daily_production = 2;
     if (options.scenario == "shortage") farm.daily_production = 1;
-    farm.money = 1000;
+    farm.setOpeningCash(1000);
     businesses.push_back(farm);
     
     Business bakery;
     bakery.product = "パン";
     bakery.daily_production = 5;
     bakery.price = 10;
-    bakery.money = 1000;
+    bakery.setOpeningCash(1000);
     if (options.scenario == "demo") businesses.push_back(bakery);
 
     // Resolve sample actors through the registry so the runtime model keeps
@@ -238,7 +238,7 @@ int main(int argc, char* argv[]) {
     }
     std::map<economy::AccountId, economy::Money> opening_cash;
     const auto allocate = [&](const Agent& agent) {
-        if (!opening_cash.emplace(actor_registry.accountFor(agent.id.value()).id, economy::Money(agent.money)).second)
+        if (!opening_cash.emplace(actor_registry.accountFor(agent.id.value()).id, economy::Money(agent.cash())).second)
             throw std::invalid_argument("duplicate initial cash allocation");
     };
     for (const auto& person : people) allocate(person);
@@ -468,6 +468,6 @@ int main(int argc, char* argv[]) {
     } catch (...) {
         finishAfterFailure("unknown application error");
         std::cerr << "予期しない致命的エラーが発生しました。\n";
-        return 2;
+        return 1;
     }
 }

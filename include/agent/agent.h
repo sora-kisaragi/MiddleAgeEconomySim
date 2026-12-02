@@ -23,6 +23,10 @@ public:
     std::int64_t cash() const {
         return runtime_goods ? runtime_goods->cash(id.value()) : money;
     }
+    void setOpeningCash(std::int64_t amount) {
+        if (runtime_goods) throw std::logic_error("bound cash uses settlement commands");
+        money = economy::Money(amount).value();
+    }
     void addMoney(int64_t) {
         throw std::logic_error("cash changes require registered counterparties");
     }
