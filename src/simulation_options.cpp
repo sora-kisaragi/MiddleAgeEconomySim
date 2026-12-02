@@ -10,6 +10,8 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
         const auto& argument = arguments[index];
         if (argument == "--help") {
             options.help = true;
+        } else if (argument == "--stop-on-impairment") {
+            options.stop_on_impairment = true;
         } else if (argument == "--days" || argument == "--scenario" || argument == "--csv" ||
                    argument == "--timeline" || argument == "--journal" ||
                    argument == "--recover-journal" || argument == "--run-dir" ||
@@ -42,7 +44,7 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
                 options.csv_path = value;
             } else {
                 if (value != "demo" && value != "balanced" && value != "shortage" && value != "oversupply" &&
-                    value != "village-fixture") {
+                    value != "village-fixture" && value != "village-shortage") {
                     throw std::invalid_argument("Unknown economic scenario");
                 }
                 options.scenario = value;
@@ -53,7 +55,7 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
         }
     }
     if (!options.recovery_path.empty() && (!options.journal_path.empty() || !options.csv_path.empty() ||
-                                           !options.timeline_path.empty() || days_selected)) {
+                                           !options.timeline_path.empty() || days_selected || options.stop_on_impairment)) {
         throw std::invalid_argument("Journal recovery does not run days or open output files");
     }
     if (!options.run_directory.empty() && (!options.journal_path.empty() || !options.recovery_path.empty() ||
@@ -63,7 +65,7 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
     if (!options.report_output.empty() && options.report_directory.empty()) {
         throw std::invalid_argument("--report-out needs --regenerate-report");
     }
-    if (!options.report_directory.empty() && (days_selected || scenario_selected || !options.csv_path.empty() ||
+    if (!options.report_directory.empty() && (days_selected || scenario_selected || options.stop_on_impairment || !options.csv_path.empty() ||
         !options.timeline_path.empty() || !options.journal_path.empty() || !options.recovery_path.empty() ||
         !options.run_directory.empty())) {
         throw std::invalid_argument("Report regeneration accepts only an input run and an output path");

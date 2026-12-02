@@ -13,6 +13,7 @@ struct SimulationOptions {
     std::string report_output;
     int days = 5;
     bool help = false;
+    bool stop_on_impairment = false;
 };
 
 SimulationOptions parseSimulationOptions(const std::vector<std::string>& arguments);

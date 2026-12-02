@@ -57,6 +57,9 @@ if(TARGET ${PROJECT_NAME})
   add_test(NAME CliScenario.Village
     COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${PROJECT_NAME}>"
       "-DOUTPUT_DIR=${CMAKE_BINARY_DIR}/village-cli-test" -P "${CMAKE_SOURCE_DIR}/tests/cli_village.cmake")
+  add_test(NAME CliScenario.StopReasons
+    COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${PROJECT_NAME}>"
+      "-DOUTPUT_DIR=${CMAKE_BINARY_DIR}/stop-cli-test" -P "${CMAKE_SOURCE_DIR}/tests/cli_run_stop.cmake")
   add_test(NAME CliScenario.FailedDay
     COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:simulation_failure_cli>"
       -P "${CMAKE_SOURCE_DIR}/tests/cli_failure.cmake")

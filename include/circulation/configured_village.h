@@ -30,7 +30,7 @@ struct VillageDay {
 // separate from the planned population and long-run calibration.
 class ConfiguredVillage {
 public:
-    explicit ConfiguredVillage(Money household_opening_cash = Money(25));
+    explicit ConfiguredVillage(Money household_opening_cash = Money(25), Money enterprise_opening_cash = Money(100));
     const FourPersonFixture& fixture() const noexcept { return fixture_; }
     GoodsSetup goodsSetup() const;
     void initialize(std::vector<Person>& people, std::vector<Business>& businesses,

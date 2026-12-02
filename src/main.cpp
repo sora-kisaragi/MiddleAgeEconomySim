@@ -2,6 +2,7 @@
 #include <fstream>
 #include <memory>
 #include <filesystem>
+#include <csignal>
 #include "system/runtime_timeline.h"
 #include "system/daily_csv_writer.h"
 #include "system/run_output.h"
@@ -15,7 +16,13 @@
 #include "circulation/configured_village.h"
 #endif
 
+namespace {
+volatile std::sig_atomic_t stop_signal = 0;
+void requestStop(int signal) { stop_signal = signal; }
+}
+
 int main(int argc, char* argv[]) {
+    bool simulation_started = false;
     std::unique_ptr<economy::RunOutput> run_output;
     const auto finishAfterFailure = [&](const std::string& reason, bool uncertain = false) {
         if (!run_output) return;
@@ -31,7 +38,7 @@ int main(int argc, char* argv[]) {
         for (int index = 1; index < argc; ++index) arguments.emplace_back(argv[index]);
         const auto options = parseSimulationOptions(arguments);
         if (options.help) {
-            std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply|village-fixture] [--days 1..10000] [--csv PATH] [--timeline PATH] [--journal PATH | --recover-journal PATH | --run-dir DIR]\n";
+            std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply|village-fixture|village-shortage] [--days 1..10000] [--stop-on-impairment] [--csv PATH] [--timeline PATH] [--journal PATH | --recover-journal PATH | --run-dir DIR]\n";
             std::cout << "       MiddleAgeEconomySim --regenerate-report DIR [--report-out PATH]\n";
             return 0;
         }
@@ -65,11 +72,19 @@ int main(int argc, char* argv[]) {
                 return 4;
             }
         }
+        const bool village_scenario = options.scenario == "village-fixture" || options.scenario == "village-shortage";
+        if (options.stop_on_impairment && !village_scenario) {
+            throw std::invalid_argument("impairment stopping requires a configured village scenario");
+        }
 #ifndef ECONOMY_LEGACY_CLI_TEST_STUB
-        auto village = options.scenario == "village-fixture" ? std::make_unique<economy::circulation::ConfiguredVillage>()
-                                                            : nullptr;
+        using economy::Money;
+        const bool shortage_fixture = options.scenario == "village-shortage";
+        auto village = village_scenario
+            ? std::make_unique<economy::circulation::ConfiguredVillage>(Money(shortage_fixture ? 0 : 25),
+                                                                      Money(shortage_fixture ? 0 : 100))
+            : nullptr;
 #else
-        if (options.scenario == "village-fixture") throw std::invalid_argument("fixture unavailable in fault-test executable");
+        if (village_scenario) throw std::invalid_argument("fixture unavailable in fault-test executable");
 #endif
         std::ofstream csv_file;
         std::ofstream timeline_file;
@@ -83,7 +98,7 @@ int main(int argc, char* argv[]) {
                 const auto other = std::filesystem::weakly_canonical(outputs[j]);
                 if (first == other || (std::filesystem::exists(first) && std::filesystem::exists(other) &&
                                        std::filesystem::equivalent(first, other))) {
-                    throw std::invalid_argument("Observation, timeline and journal paths must differ");
+                    throw std::runtime_error("Observation, timeline and journal paths must differ");
                 }
             }
         }
@@ -179,7 +194,7 @@ int main(int argc, char* argv[]) {
     const auto actor_id = [&](const std::string& key) {
         return actor_registry.actorByKey(key).id;
     };
-    if (options.scenario != "village-fixture") {
+    if (!village_scenario) {
         government.id = actor_id("institution:government");
         loan_provider.id = actor_id("institution:lender");
         people[0].id = actor_id("person:farmer");
@@ -297,7 +312,17 @@ int main(int argc, char* argv[]) {
 #endif
         return simulateDay(people, businesses, market, government, loan_provider, trade_routes, timeline.get());
     };
+    std::string exit_reason = "finished";
+    int status = 0;
+    std::signal(SIGINT, requestStop);
+    std::signal(SIGTERM, requestStop);
+    simulation_started = true;
     for (int day = 1; day <= options.days; ++day) {
+        if (stop_signal) {
+            exit_reason = "manual stop";
+            status = 128 + stop_signal;
+            break;
+        }
         runtime_goods->beginDay(static_cast<std::uint64_t>(day));
         if (run_output) run_output->started(static_cast<std::uint64_t>(day));
         const auto day_start = timeline ? timeline->beginDay(static_cast<std::uint64_t>(day))
@@ -330,11 +355,26 @@ int main(int argc, char* argv[]) {
         if (timeline) timeline->completeDay(static_cast<std::uint64_t>(day));
         std::cout << "物価指数（基準日=100）: " << observation.value
                   << " | 前日比: " << observation.change_percent << "%\n";
+        if (stop_signal) {
+            exit_reason = "manual stop";
+            status = 128 + stop_signal;
+            break;
+        }
+        const auto& closing = runtime_goods->ledger().lastCommittedData();
+        if (options.stop_on_impairment && closing.economy && closing.economy->village_impaired) {
+            exit_reason = "economic impairment";
+            status = 5;
+            break;
+        }
     }
     
     if (run_output) {
-        run_output->finish();
+        run_output->finish(exit_reason);
         std::cout << "保存先: " << run_output->directory().string() << '\n';
+    }
+    if (status != 0) {
+        std::cerr << "exit_reason=" << exit_reason << '\n';
+        return status;
     }
     if (options.scenario == "demo" && !journal_enabled) {
         // エージェント間の直接取引の実例
@@ -412,6 +452,15 @@ int main(int argc, char* argv[]) {
         std::cerr << "ジャーナルの確定結果は未確認です。--recover-journal で照合してください: "
                   << e.what() << '\n';
         return 3;
+    } catch (const std::invalid_argument& e) {
+        if (!simulation_started) {
+            finishAfterFailure("invalid input");
+            std::cerr << "exit_reason=invalid input\n" << e.what() << '\n';
+            return 2;
+        }
+        finishAfterFailure(e.what());
+        std::cerr << "プログラム実行中に致命的なエラーが発生しました: " << e.what() << "\n";
+        return 1;
     } catch (const std::exception& e) {
         finishAfterFailure(e.what());
         std::cerr << "プログラム実行中に致命的なエラーが発生しました: " << e.what() << "\n";
