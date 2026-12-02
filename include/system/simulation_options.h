@@ -8,6 +8,7 @@ struct SimulationOptions {
     std::string timeline_path;
     std::string journal_path;
     std::string recovery_path;
+    std::string run_directory;
     int days = 5;
     bool help = false;
 };

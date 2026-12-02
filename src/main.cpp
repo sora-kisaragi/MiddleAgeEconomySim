@@ -4,6 +4,7 @@
 #include <filesystem>
 #include "system/runtime_timeline.h"
 #include "system/daily_csv_writer.h"
+#include "system/run_output.h"
 #include "system/simulation.h"
 #include "market/price_index.h"
 #include "system/simulation_options.h"
@@ -11,12 +12,22 @@
 #include "core/product_catalog.h"
 
 int main(int argc, char* argv[]) {
+    std::unique_ptr<economy::RunOutput> run_output;
+    const auto finishAfterFailure = [&](const std::string& reason, bool uncertain = false) {
+        if (!run_output) return;
+        try {
+            run_output->finish(reason, uncertain);
+        } catch (const std::exception& output_error) {
+            std::cerr << "output manifest error in " << run_output->directory().string()
+                      << ": " << output_error.what() << '\n';
+        }
+    };
     try {
         std::vector<std::string> arguments;
         for (int index = 1; index < argc; ++index) arguments.emplace_back(argv[index]);
         const auto options = parseSimulationOptions(arguments);
         if (options.help) {
-            std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply] [--days 1..10000] [--csv PATH] [--timeline PATH] [--journal PATH | --recover-journal PATH]\n";
+            std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply] [--days 1..10000] [--csv PATH] [--timeline PATH] [--journal PATH | --recover-journal PATH | --run-dir DIR]\n";
             return 0;
         }
         std::ofstream csv_file;
@@ -178,8 +189,15 @@ int main(int argc, char* argv[]) {
                   << "\nrecords=" << recovery.records << '\n';
         return 0;
     }
-    if (!options.journal_path.empty()) {
-        auto journal = std::make_shared<economy::SettlementJournal>(options.journal_path);
+    if (!options.run_directory.empty()) {
+        run_output = std::make_unique<economy::RunOutput>(options.run_directory, options.scenario, options.days);
+        run_output->writeOpening(actor_registry, product_ids, opening_cash, goods_setup, people, businesses,
+                                 static_cast<std::int64_t>(government.tax_rate) * 100);
+    }
+    const bool journal_enabled = !options.journal_path.empty() || run_output;
+    if (journal_enabled) {
+        const auto journal_path = run_output ? run_output->journalPath() : std::filesystem::path(options.journal_path);
+        auto journal = std::make_shared<economy::SettlementJournal>(journal_path);
         runtime_goods->startJournal(std::move(journal), options.scenario);
     }
 
@@ -203,16 +221,18 @@ int main(int argc, char* argv[]) {
 
     // シミュレーション実行
     for (int day = 1; day <= options.days; ++day) {
-        if (!options.journal_path.empty()) runtime_goods->journalDayStarted(static_cast<std::uint64_t>(day));
+        if (journal_enabled) runtime_goods->journalDayStarted(static_cast<std::uint64_t>(day));
+        if (run_output) run_output->started(static_cast<std::uint64_t>(day));
         const auto day_start = timeline ? timeline->beginDay(static_cast<std::uint64_t>(day))
             : economy::GameTime(static_cast<std::uint64_t>(day), 1, 0);
         std::cout << "\n=== Day " << day_start.day << " ===\n";
         if (!simulateDay(people, businesses, market, government, loan_provider, trade_routes, timeline.get())) {
             std::cerr << "Day " << day << " の処理が完了しなかったため終了します。\n";
+            finishAfterFailure("daily processing failed");
             return 1;
         }
         const auto observation = price_index.observe(market);
-        if (!options.journal_path.empty()) {
+        if (journal_enabled) {
             economy::CommittedDayData data;
             for (const auto& [label, product] : product_ids) {
                 data.reference_prices.emplace(product, economy::Money(market.getPrice(label)));
@@ -221,7 +241,10 @@ int main(int argc, char* argv[]) {
                 data.next_labor_capacity.emplace(*person.id, economy::Quantity(person.labor_capacity));
                 data.satisfaction.emplace(*person.id, person.satisfaction);
             }
-            runtime_goods->journalDayCommitted(static_cast<std::uint64_t>(day), std::move(data));
+            runtime_goods->journalDayCommitted(static_cast<std::uint64_t>(day), data);
+            if (run_output) {
+                run_output->writeCommitted(static_cast<std::uint64_t>(day), actor_registry, *runtime_goods, data);
+            }
         } else if (!runtime_goods->audit()) {
             throw std::logic_error("goods conservation audit failed");
         }
@@ -231,7 +254,11 @@ int main(int argc, char* argv[]) {
                   << " | 前日比: " << observation.change_percent << "%\n";
     }
     
-    if (options.scenario == "demo" && options.journal_path.empty()) {
+    if (run_output) {
+        run_output->finish();
+        std::cout << "保存先: " << run_output->directory().string() << '\n';
+    }
+    if (options.scenario == "demo" && !journal_enabled) {
         // エージェント間の直接取引の実例
         std::cout << "\n=== エージェント間直接取引 ===\n";
         if (people.size() >= 2) {
@@ -303,13 +330,16 @@ int main(int argc, char* argv[]) {
     return 0;
     
     } catch (const economy::JournalOutcomeUnknown& e) {
+        finishAfterFailure(e.what(), true);
         std::cerr << "ジャーナルの確定結果は未確認です。--recover-journal で照合してください: "
                   << e.what() << '\n';
         return 3;
     } catch (const std::exception& e) {
+        finishAfterFailure(e.what());
         std::cerr << "プログラム実行中に致命的なエラーが発生しました: " << e.what() << "\n";
         return 1;
     } catch (...) {
+        finishAfterFailure("unknown application error");
         std::cerr << "予期しない致命的エラーが発生しました。\n";
         return 2;
     }

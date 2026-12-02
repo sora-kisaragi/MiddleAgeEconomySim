@@ -217,6 +217,18 @@ CSVの列は `day,price_index,change_percent,total_money` です。ヘッダに�
 ジャーナルは新規パスにだけ作成でき、CSVおよびタイムラインと保存先を分けます。
 個別ファイルの実行管理と主体別出力は#57で追加します。
 
+## 確定日の実行データを保存（#57）
+
+```sh
+./build/MiddleAgeEconomySim --scenario balanced --days 3 --run-dir balanced-run
+```
+
+新しい実行フォルダには初期設定 `config.json`、正本 `journal.bin`、各確定日の
+主体別・在庫別・部門別CSVと `day.json`、各ファイルのSHA-256と実行状態を持つ
+`manifest.json` を保存します。フォルダ名をrun_idとして使い、既存フォルダは再利用しません。
+計算と書き出しが異なる結果になった場合、確定日と出力済み日を別に表示します。
+manifestが欠けていても、`--scenario balanced --recover-journal balanced-run/journal.bin` で日確定を確認できます。
+
 ## 生活と生産の設定 v1（#61）
 
 `circulation::validateSettings` で、ゲームを開始する前に食料換算・必要量・Day 0充足、

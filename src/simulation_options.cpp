@@ -10,7 +10,8 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
         if (argument == "--help") {
             options.help = true;
         } else if (argument == "--days" || argument == "--scenario" || argument == "--csv" ||
-                   argument == "--timeline" || argument == "--journal" || argument == "--recover-journal") {
+                   argument == "--timeline" || argument == "--journal" ||
+                   argument == "--recover-journal" || argument == "--run-dir") {
             if (++index == arguments.size()) throw std::invalid_argument("Option requires a value");
             const auto& value = arguments[index];
             if (argument == "--days") {
@@ -20,6 +21,9 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
                     options.days < 1 || options.days > 10000) {
                     throw std::invalid_argument("Days must be an integer from 1 to 10000");
                 }
+            } else if (argument == "--run-dir") {
+                if (value.empty()) throw std::invalid_argument("Run directory must not be empty");
+                options.run_directory = value;
             } else if (argument == "--journal" || argument == "--recover-journal") {
                 if (value.empty()) throw std::invalid_argument("Journal path must not be empty");
                 if (argument == "--journal") options.journal_path = value;
@@ -43,6 +47,10 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
     if (!options.recovery_path.empty() && (!options.journal_path.empty() || !options.csv_path.empty() ||
                                            !options.timeline_path.empty() || days_selected)) {
         throw std::invalid_argument("Journal recovery does not run days or open output files");
+    }
+    if (!options.run_directory.empty() && (!options.journal_path.empty() || !options.recovery_path.empty() ||
+                                            !options.timeline_path.empty() || !options.csv_path.empty())) {
+        throw std::invalid_argument("Run directory manages its own journal and CSV files");
     }
     return options;
 }

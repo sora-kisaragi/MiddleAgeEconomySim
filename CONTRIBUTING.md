@@ -51,7 +51,7 @@ GoogleTest を用意できず、`g++-14` が使える場合は、既存の CLI �
 ```bash
 mkdir -p build-cli-only
 g++-14 -std=c++17 -Iinclude src/main.cpp src/agent.cpp src/simulation.cpp \
-  src/simulation_options.cpp src/personality.cpp src/settlement_service.cpp src/settlement_journal.cpp \
+  src/simulation_options.cpp src/personality.cpp src/settlement_service.cpp src/settlement_journal.cpp src/run_output.cpp \
   -o build-cli-only/MiddleAgeEconomySim
 ```
 
