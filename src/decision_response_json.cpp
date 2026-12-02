@@ -9,12 +9,8 @@ namespace {
 [[noreturn]] void invalid() { throw std::invalid_argument("invalid decision.v1 JSON response"); }
 
 ReasonCode parseReason(const std::string& value) {
-    constexpr std::array<const char*, 11> names = {
-        "FOOD_PRIORITY", "PREFERENCE", "WORK_INCOME", "RESTOCK", "MARGIN",
-        "CASH_RESERVE", "FINANCE_GAP", "PRODUCTION_TARGET", "PRICE_TARGET",
-        "OPERATING_CONDITION", "NO_ACTION"};
-    for (std::size_t i = 0; i < names.size(); ++i) {
-        if (value == names[i]) return static_cast<ReasonCode>(i);
+    for (std::size_t i = 0; i < decision_reason_names.size(); ++i) {
+        if (value == decision_reason_names[i]) return static_cast<ReasonCode>(i);
     }
     invalid();
 }

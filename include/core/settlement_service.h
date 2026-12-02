@@ -342,6 +342,10 @@ public:
     // Attach before the first quote or command. A durable run has explicit day
     // boundaries and the same immutable opening configuration on replay.
     void startJournal(std::shared_ptr<SettlementJournal> journal, const std::string& scenario);
+    void beginDay(std::uint64_t day);
+    void commitDay(std::uint64_t day, CommittedDayData data = {});
+    std::uint64_t lastCommittedDay() const noexcept { return journal_last_day_; }
+    std::optional<std::uint64_t> openDay() const noexcept { return journal_open_day_; }
     void journalDayStarted(std::uint64_t day);
     void journalDayCommitted(std::uint64_t day, CommittedDayData data = {});
     JournalRecovery recoverJournal(JournalReader& reader, const std::string& scenario);
@@ -363,6 +367,12 @@ public:
                        std::uint64_t day, std::uint64_t price_version,
                        TradeChannel channel, std::optional<StoreId> store = {});
     Quote quote(QuoteId id) const;
+    std::vector<Quote> publicQuotes(std::uint64_t day) const;
+    bool usesRegistry(const ActorRegistry& registry) const noexcept { return &registry_ == &registry; }
+    const std::set<ProductId>& productCatalog() const noexcept { return goods_setup_.products; }
+    bool isFoodProduct(ProductId product) const noexcept { return goods_setup_.food_units.count(product) != 0; }
+    std::optional<Quantity> foodUnitValue(ProductId product) const;
+    Quantity saleableQuantity(ActorId seller, ProductId product) const;
     std::optional<Quote> findQuote(ActorId seller, ProductId product,
                                    std::uint64_t day, TradeChannel channel) const;
     std::vector<TradeRecord> trades() const;

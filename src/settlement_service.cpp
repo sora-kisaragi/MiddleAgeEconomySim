@@ -395,24 +395,33 @@ void SettlementService::requireJournalDay(std::uint64_t day) const {
 }
 
 void SettlementService::journalDayStarted(std::uint64_t day) {
+    if (!journal_ && !replay_record_) throw std::logic_error("journal is not enabled");
+    beginDay(day);
+}
+
+void SettlementService::beginDay(std::uint64_t day) {
     const ExecutionGuard guard(executing_);
     constexpr auto max_day = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
     if (journal_open_day_ || day > max_day || day != journal_last_day_ + 1) {
-        throw std::runtime_error("journal days must start in sequence");
+        throw std::runtime_error("days must start in sequence");
     }
     journal_wire::Writer wire;
     wire.fields(day, state_->version);
-    appendJournal(JournalKind::DayStarted, wire.bytes());
+    if (journal_ || replay_record_) appendJournal(JournalKind::DayStarted, wire.bytes());
     journal_open_day_ = day;
 }
 
 void SettlementService::journalDayCommitted(std::uint64_t day, CommittedDayData data) {
+    if (!journal_ && !replay_record_) throw std::logic_error("journal is not enabled");
+    commitDay(day, std::move(data));
+}
+
+void SettlementService::commitDay(std::uint64_t day, CommittedDayData data) {
     const ExecutionGuard guard(executing_);
-    requireJournalDay(day);
-    if (!auditConservation() || !state_->last_time ||
+    if (journal_open_day_ != day || !auditConservation() || !state_->last_time ||
         state_->last_time->day != day || state_->last_time->phase != 12 ||
         state_->labor_day != day || !state_->labor_closed) {
-        throw std::runtime_error("cannot commit journal day before settlement and day-end checks");
+        throw std::runtime_error("cannot commit day before settlement and day-end checks");
     }
     for (const auto& [product, price] : data.reference_prices) {
         if (!goods_setup_.products.count(product) || price.value() == 0) {
@@ -431,7 +440,7 @@ void SettlementService::journalDayCommitted(std::uint64_t day, CommittedDayData 
     }
     journal_wire::Writer wire;
     wire.fields(day, state_->version, state_->initial_total, data);
-    appendJournal(JournalKind::DayCommitted, wire.bytes());
+    if (journal_ || replay_record_) appendJournal(JournalKind::DayCommitted, wire.bytes());
     journal_open_day_.reset();
     journal_last_day_ = day;
     static_assert(std::is_nothrow_move_constructible_v<CommittedDayData>);
@@ -972,6 +981,22 @@ Quantity SettlementService::goodsBalance(ActorId actor, ProductId product) const
     return it == state_->goods.end() ? Quantity(0) : it->second;
 }
 
+std::optional<Quantity> SettlementService::foodUnitValue(ProductId product) const {
+    const auto found = goods_setup_.food_units.find(product);
+    return found == goods_setup_.food_units.end() ? std::nullopt : std::optional<Quantity>(found->second);
+}
+
+Quantity SettlementService::saleableQuantity(ActorId seller, ProductId product) const {
+    if (!goods_setup_.tool_products.count(product)) return goodsBalance(seller, product);
+    registry_.actor(seller);
+    std::int64_t count = 0;
+    for (const auto& [id, tool] : state_->tools) {
+        if (tool.owner == seller && tool.product == product && tool.state == ToolState::Stored &&
+            tool.remaining_durability == tool.initial_durability) count = checkedAdd(count, 1);
+    }
+    return Quantity(count);
+}
+
 IncomeTaxState SettlementService::incomeTax(ActorId person) const {
     if(registry_.actor(person).kind!=ActorKind::Person)throw std::invalid_argument("tax state belongs to person");
     const auto found=state_->income_tax.find(person);return found==state_->income_tax.end()?IncomeTaxState{}:found->second;
@@ -1016,6 +1041,18 @@ std::optional<Quote> SettlementService::findQuote(ActorId seller, ProductId prod
     const auto it=state_->quote_keys.find({day,seller,product,channel});
     return it==state_->quote_keys.end()?std::nullopt:std::optional<Quote>(state_->quotes.at(it->second));
 }
+std::vector<Quote> SettlementService::publicQuotes(std::uint64_t day) const {
+    std::vector<Quote> quotes;
+    for (const auto& [id, quote] : state_->quotes) {
+        (void)id;
+        if (quote.day == day && registry_.actor(quote.seller).active &&
+            (!quote.store || registry_.store(*quote.store).active)) {
+            quotes.push_back(quote);
+        }
+    }
+    return quotes;
+}
+
 std::vector<TradeRecord> SettlementService::trades() const { return state_->trades; }
 Quote SettlementService::publishQuote(ActorId seller, ProductId product, Money unit_price,
                                       std::uint64_t day, std::uint64_t price_version,
@@ -1399,14 +1436,8 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         const auto destination=registry_.accountFor(quote.seller).id;
         const auto affordable=std::min(candidate->balance(source).value(),payment_limit.value())/quote.unit_price.value();
         const auto owned=goodsBalance(quote.seller,quote.product);
-        std::int64_t available=owned.value();
+        const auto available=saleableQuantity(quote.seller,quote.product).value();
         const bool is_tool=goods_setup_.tool_products.count(quote.product);
-        if(is_tool) {
-            available=0;
-            for(const auto& row:candidate->tools) if(row.second.owner==quote.seller && row.second.product==quote.product &&
-                row.second.state==ToolState::Stored && row.second.remaining_durability==row.second.initial_durability)
-                available=checkedAdd(available,1);
-        }
         if (!command.allow_partial) {
             if(affordable<command.quantity.value()) return reject(SettlementReason::InsufficientFunds);
             if(available<command.quantity.value()) return reject(is_tool && owned.value()>=command.quantity.value()

@@ -1,8 +1,11 @@
 #pragma once
 
-#include "core/economy_types.h"
+#include "core/canonical_integer.h"
+#include "market/quote.h"
 
 #include <algorithm>
+#include <array>
+#include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -25,12 +28,61 @@ struct PlaceOrderAction {
     bool allow_partial;
 };
 
-using Action = std::variant<PassAction, PlaceOrderAction>;
+struct JobOfferTag {};
+struct LoanOfferTag {};
+using JobOfferId = Id<JobOfferTag>;
+using LoanOfferId = Id<LoanOfferTag>;
+
+struct CapitalContributionAction { ActorId owner; ActorId business; Money amount; };
+struct RequestLoanAction { LoanOfferId offer; ActorId borrower; Money principal; std::string purpose; };
+struct PostJobAction { ActorId business; Money gross_wage; Quantity labor_per_slot; Quantity slots; std::string role; };
+struct AcceptJobAction { JobOfferId offer; ActorId person; Quantity labor; };
+struct SetPurchaseIntentAction {
+    std::string purpose;
+    std::optional<IntentId> existing;
+    std::optional<ProductId> product; // no product denotes the shared food group
+    Quantity required;
+    Money budget;
+};
+struct ProduceAction {
+    std::string recipe;
+    Quantity batches;
+    Quantity labor;
+    std::vector<ToolId> tools;
+};
+struct ConsumeAction { std::map<ProductId, Quantity> quantities; };
+struct DistributeAction { ActorId owner; Money gross; Money reserve; };
+struct SetNextPriceAction { ProductId product; TradeChannel channel; Money unit_price; std::uint64_t effective_day; };
+
+enum class OperatingStatus { Active, Idle };
+enum class OperatingReason { Plan, Demand, Cash, Materials, Labor, Capacity };
+struct SetOperatingPlanAction {
+    std::string recipe;
+    Quantity target_batches;
+    OperatingStatus status;
+    OperatingReason reason;
+};
+
+using Action = std::variant<PassAction, CapitalContributionAction, RequestLoanAction, PostJobAction, AcceptJobAction,
+    SetPurchaseIntentAction, PlaceOrderAction, ProduceAction, ConsumeAction, DistributeAction, SetNextPriceAction,
+    SetOperatingPlanAction>;
+
+struct IntegerRatio {
+    SignedInteger numerator;
+    Quantity denominator;
+};
+using DecisionFeature = std::variant<SignedInteger, IntegerRatio, std::string>;
 
 struct Candidate {
     std::string id;
     Action action;
+    std::map<std::string, DecisionFeature> features{};
 };
+
+struct DecisionDetails;
+struct DecisionDraft;
+class ActorRegistry;
+class SettlementService;
 
 inline bool validDecisionId(const std::string& id) {
     std::size_t characters = 0;
@@ -68,18 +120,36 @@ inline bool validHash(const std::string& hash) {
 }
 
 // The policy sees this immutable request and can return only a candidate ID.
-// This is an in-process value contract, not a trust boundary: the caller still
-// supplies input_hash. The ObservationBuilder must compute and verify the
-// canonical request hash before this is exposed to an external policy.
-// The remaining action kinds and serialized JSON contract are subsequent #89 work.
+// The compatibility constructor is for trusted in-process order callers.
+// The observation-based factory computes the canonical hash for transport.
 class DecisionRequest {
 public:
     DecisionRequest(std::string run_id, std::string decision_id, std::string input_hash, ActorId actor_id,
                     std::optional<ActorId> controller_person_id, GameTime time,
                     std::uint64_t state_version, std::vector<Candidate> candidates)
+        : DecisionRequest(std::move(run_id), std::move(decision_id), std::move(input_hash), actor_id,
+                          controller_person_id, time, state_version, std::move(candidates), {}, nullptr) {}
+
+    const std::string& runId() const noexcept { return run_id_; }
+    const std::string& decisionId() const noexcept { return decision_id_; }
+    const std::string& inputHash() const noexcept { return input_hash_; }
+    ActorId actorId() const noexcept { return actor_id_; }
+    std::optional<ActorId> controllerPersonId() const noexcept { return controller_person_id_; }
+    const GameTime& time() const noexcept { return time_; }
+    std::uint64_t stateVersion() const noexcept { return state_version_; }
+    const std::vector<Candidate>& candidates() const noexcept { return candidates_; }
+    const DecisionDetails* details() const noexcept { return details_.get(); }
+
+private:
+    friend class DecisionInvocation;
+    friend DecisionRequest makeDecisionRequest(const ActorRegistry&, const SettlementService&, DecisionDraft);
+    DecisionRequest(std::string run_id, std::string decision_id, std::string input_hash, ActorId actor_id,
+                    std::optional<ActorId> controller_person_id, GameTime time,
+                    std::uint64_t state_version, std::vector<Candidate> candidates,
+                    std::shared_ptr<const DecisionDetails> details, const SettlementService* origin)
         : run_id_(std::move(run_id)), decision_id_(std::move(decision_id)), input_hash_(std::move(input_hash)),
           actor_id_(actor_id), controller_person_id_(controller_person_id), time_(time),
-          state_version_(state_version), candidates_(std::move(candidates)) {
+          state_version_(state_version), candidates_(std::move(candidates)), details_(std::move(details)), origin_(origin) {
         if (!validDecisionId(run_id_) || !validDecisionId(decision_id_) ||
             !validHash(input_hash_) || candidates_.empty()) {
             throw std::invalid_argument("invalid decision request identity or empty candidates");
@@ -93,9 +163,8 @@ public:
             if (const auto* pass = std::get_if<PassAction>(&candidate.action)) {
                 if (pass->reason.empty()) throw std::invalid_argument("PASS needs a reason");
                 has_pass = true;
-            } else {
-                const auto& order = std::get<PlaceOrderAction>(candidate.action);
-                if (order.quantity.value() == 0) {
+            } else if (const auto* order = std::get_if<PlaceOrderAction>(&candidate.action)) {
+                if (order->quantity.value() == 0) {
                     throw std::invalid_argument("order candidate must have positive quantity");
                 }
             }
@@ -103,16 +172,6 @@ public:
         if (!has_pass) throw std::invalid_argument("decision needs a PASS candidate");
     }
 
-    const std::string& runId() const noexcept { return run_id_; }
-    const std::string& decisionId() const noexcept { return decision_id_; }
-    const std::string& inputHash() const noexcept { return input_hash_; }
-    ActorId actorId() const noexcept { return actor_id_; }
-    std::optional<ActorId> controllerPersonId() const noexcept { return controller_person_id_; }
-    const GameTime& time() const noexcept { return time_; }
-    std::uint64_t stateVersion() const noexcept { return state_version_; }
-    const std::vector<Candidate>& candidates() const noexcept { return candidates_; }
-
-private:
     const std::string run_id_;
     const std::string decision_id_;
     const std::string input_hash_;
@@ -121,12 +180,25 @@ private:
     const GameTime time_;
     const std::uint64_t state_version_;
     const std::vector<Candidate> candidates_;
+    const std::shared_ptr<const DecisionDetails> details_;
+    // Process-local authority check. It is never visible to a policy or hashed.
+    const SettlementService* const origin_;
 };
 
 enum class ReasonCode {
     FoodPriority, Preference, WorkIncome, Restock, Margin, CashReserve,
     FinanceGap, ProductionTarget, PriceTarget, OperatingCondition, NoAction
 };
+
+inline constexpr std::array<const char*, 11> decision_reason_names{
+    "FOOD_PRIORITY", "PREFERENCE", "WORK_INCOME", "RESTOCK", "MARGIN", "CASH_RESERVE",
+    "FINANCE_GAP", "PRODUCTION_TARGET", "PRICE_TARGET", "OPERATING_CONDITION", "NO_ACTION"};
+
+inline const char* decisionReasonName(ReasonCode reason) {
+    const auto index = static_cast<std::size_t>(reason);
+    if (index >= decision_reason_names.size()) throw std::invalid_argument("unknown decision reason");
+    return decision_reason_names[index];
+}
 
 struct DecisionResponse {
     std::string schema_version;
