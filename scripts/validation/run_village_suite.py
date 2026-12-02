@@ -198,15 +198,26 @@ def run_suite(args, plan, baseline, runs):
     index = {"schema": "maes.village-run-index.v1", "suite": args.suite, "plan_sha256": digest(args.plan),
              "binary_sha256": digest(args.binary), "baseline_sha256": source_hash,
              "code_revision": plan["build_revision"], "runs": [row for row, _, _ in entries]}
+    if args.suite == "performance" and getattr(args, "performance_host", None) is not None:
+        index["performance_host"] = args.performance_host
     write_index(root, index)
     for run, (row, work, payload) in zip(runs, entries, strict=True):
         work.mkdir()
         row["state"] = "running"
         write_index(root, index)
         started = time.monotonic()
+        measurement = None
         try:
+            if args.suite == "performance":
+                from measure_village_runtime import RuntimeMeasurement
+                formal = (getattr(args, "performance_host", None) is not None and run.condition == "B0"
+                          and run.seed == plan["baseline_success_seed"] and run.label != "-warmup")
+                measurement = RuntimeMeasurement(payload, work, run.days, formal)
             with (work / "stdout.txt").open("x") as stdout, (work / "stderr.txt").open("x") as stderr:
-                process = subprocess.run(row["argv"], stdout=stdout, stderr=stderr, check=False)
+                if measurement:
+                    process = measurement.spawn("simulation_and_durable_output", row["argv"], stdout, stderr, True)
+                else:
+                    process = subprocess.run(row["argv"], stdout=stdout, stderr=stderr, check=False)
             row["exit_status"] = process.returncode
             row["simulation_seconds"] = time.monotonic() - started
             verified, complete = verify_run(payload, run, source_hash, plan["build_revision"])
@@ -215,9 +226,12 @@ def run_suite(args, plan, baseline, runs):
             if process.returncode == 0 and complete:
                 started_render = time.monotonic()
                 report = work / "report.html"
+                argv = [args.binary, "--regenerate-report", payload, "--report-out", report]
                 with (work / "report-stdout.txt").open("x") as stdout, (work / "report-stderr.txt").open("x") as stderr:
-                    rendered = subprocess.run([args.binary, "--regenerate-report", payload, "--report-out", report],
-                                              stdout=stdout, stderr=stderr, check=False)
+                    if measurement:
+                        rendered = measurement.spawn("html_generation", argv, stdout, stderr)
+                    else:
+                        rendered = subprocess.run(argv, stdout=stdout, stderr=stderr, check=False)
                 row["html_seconds"] = time.monotonic() - started_render
                 row["report_exit_status"] = rendered.returncode
                 if rendered.returncode == 0:
@@ -228,6 +242,17 @@ def run_suite(args, plan, baseline, runs):
             row["error"] = str(error)
         finally:
             row["elapsed_seconds"] = time.monotonic() - started
+            if measurement:
+                try:
+                    path = work / "resources.json"
+                    resources = measurement.result(plan["performance"], row["state"] == "complete")
+                    with path.open("x", encoding="utf-8") as stream:
+                        json.dump(resources, stream, indent=2)
+                        stream.write("\n")
+                    row["resource_observations_sha256"] = digest(path)
+                except (OSError, ValueError, KeyError, TypeError) as error:
+                    row["state"] = "abnormal"
+                    row["measurement_error"] = str(error)
             write_index(root, index)
     return 0 if all(row["state"] == "complete" for row in index["runs"]) else 3
 
@@ -260,6 +285,10 @@ def main():
         if args.suite == "faults":
             from run_village_faults import run_faults
             return run_faults(args, plan, baseline)
+        if args.suite == "performance":
+            from measure_village_runtime import host_record
+            host_path = repository_file(args.plan.parent, plan["performance"]["host_record"])
+            args.performance_host = host_record(args.out.parent, read_json(host_path))
         runs = matrix(args.suite)
         if len(runs) != len({run.identifier for run in runs}):
             raise ValueError("the suite contains repeated run IDs")
