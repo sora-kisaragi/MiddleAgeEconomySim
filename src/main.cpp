@@ -38,7 +38,7 @@ int main(int argc, char* argv[]) {
         for (int index = 1; index < argc; ++index) arguments.emplace_back(argv[index]);
         const auto options = parseSimulationOptions(arguments);
         if (options.help) {
-            std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply|village-fixture|village-shortage] [--days 1..10000] [--stop-on-impairment] [--csv PATH] [--timeline PATH] [--journal PATH | --recover-journal PATH | --run-dir DIR]\n";
+            std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply|village-fixture|village-shortage|village-control|village-wheat-shock] [--days 1..10000] [--stop-on-impairment] [--csv PATH] [--timeline PATH] [--journal PATH | --recover-journal PATH | --run-dir DIR]\n";
             std::cout << "       MiddleAgeEconomySim --regenerate-report DIR [--report-out PATH]\n";
             return 0;
         }
@@ -72,16 +72,20 @@ int main(int argc, char* argv[]) {
                 return 4;
             }
         }
-        const bool village_scenario = options.scenario == "village-fixture" || options.scenario == "village-shortage";
+        const bool controlled_fixture = options.scenario == "village-control" || options.scenario == "village-wheat-shock";
+        const bool village_scenario = controlled_fixture || options.scenario == "village-fixture" ||
+            options.scenario == "village-shortage";
         if (options.stop_on_impairment && !village_scenario) {
             throw std::invalid_argument("impairment stopping requires a configured village scenario");
         }
 #ifndef ECONOMY_LEGACY_CLI_TEST_STUB
         using economy::Money;
         const bool shortage_fixture = options.scenario == "village-shortage";
-        auto village = village_scenario
-            ? std::make_unique<economy::circulation::ConfiguredVillage>(Money(shortage_fixture ? 0 : 25),
-                                                                      Money(shortage_fixture ? 0 : 100))
+        using economy::circulation::VillageExercise;
+        const auto exercise = !controlled_fixture ? VillageExercise::FreeMarket :
+            options.scenario == "village-control" ? VillageExercise::Control : VillageExercise::WheatShock;
+        auto village = village_scenario ? std::make_unique<economy::circulation::ConfiguredVillage>(
+            Money(shortage_fixture ? 0 : 25), Money(controlled_fixture ? 1000 : shortage_fixture ? 0 : 100), exercise)
             : nullptr;
 #else
         if (village_scenario) throw std::invalid_argument("fixture unavailable in fault-test executable");

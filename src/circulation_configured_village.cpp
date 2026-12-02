@@ -75,8 +75,11 @@ DecisionExecution choosePlan(RuntimeGoods& goods, const DecisionRequest& request
 
 } // namespace
 
-ConfiguredVillage::ConfiguredVillage(Money household_opening_cash, Money enterprise_opening_cash)
-    : fixture_(fourPersonFixture()) {
+ConfiguredVillage::ConfiguredVillage(Money household_opening_cash, Money enterprise_opening_cash, VillageExercise exercise)
+    : fixture_(fourPersonFixture()), exercise_(exercise) {
+    if (exercise < VillageExercise::FreeMarket || exercise > VillageExercise::WheatShock) {
+        throw std::invalid_argument("unknown configured village exercise");
+    }
     for (const auto& [id, life] : fixture_.settings.values().life) {
         people_.emplace(id, LifeState::fromSettings(fixture_.settings, id));
         fixture_.opening_cash.insert_or_assign(fixture_.registry.accountFor(id).id, household_opening_cash);
@@ -87,7 +90,7 @@ ConfiguredVillage::ConfiguredVillage(Money household_opening_cash, Money enterpr
     fixture_.cash_total = Money(0);
     for (const auto& [account, cash] : fixture_.opening_cash) fixture_.cash_total = fixture_.cash_total.add(cash);
     for (const auto& [key, quote] : fixture_.quotes) prices_.emplace(key, quote.price);
-    const auto manifest = fixtureManifest(fixture_);
+    const auto manifest = fixtureManifest(fixture_) + "exercise " + std::to_string(static_cast<unsigned>(exercise_)) + "\n";
     const auto digest = sha256(std::vector<std::uint8_t>(manifest.begin(), manifest.end()));
     constexpr char digits[] = "0123456789abcdef";
     for (const auto byte : digest) {
@@ -150,6 +153,11 @@ void ConfiguredVillage::install(RuntimeGoods& goods) const {
     goods.enableDecisions(run_id, config_hash_);
 }
 
+Quantity ConfiguredVillage::wheatCapacity(std::uint64_t day) const {
+    const auto batches = fixture_.settings.values().producers.at(actor("farm")).max_daily_batches;
+    return Quantity(exercise_ == VillageExercise::WheatShock && day >= 31 && day <= 60 ? batches / 2 : batches);
+}
+
 std::map<ActorId, BusinessPlan> ConfiguredVillage::plan(std::uint64_t day, const RuntimeGoods& goods) const {
     const auto& config = fixture_.settings.values();
     std::vector<MaterialOffer> expected_inputs;
@@ -158,7 +166,8 @@ std::map<ActorId, BusinessPlan> ConfiguredVillage::plan(std::uint64_t day, const
         if (setup.channel != TradeChannel::ProducerInput) continue;
         const auto& seller = config.producers.at(setup.seller);
         const auto& recipe = config.recipes.at(seller.recipe);
-        const auto forecast = Quantity(checkedMultiply(seller.max_daily_batches, recipe.units_per_batch));
+        const auto batches = setup.seller == actor("farm") ? wheatCapacity(day) : Quantity(seller.max_daily_batches);
+        const auto forecast = batches.multiply(recipe.units_per_batch);
         expected_inputs.push_back({Quote{QuoteId(++quote_id), setup.seller, setup.product,
             prices_.at(key), day, day, setup.channel, setup.store}, forecast});
     }
@@ -177,6 +186,7 @@ std::map<ActorId, BusinessPlan> ConfiguredVillage::plan(std::uint64_t day, const
             facts.owned_unit_estimate.emplace(product, Money(held.value() ? book / held.value() : 0));
         }
         facts.initial_unit_estimate = Money(2);
+        if (actor_id == actor("farm")) facts.maximum_batches = wheatCapacity(day);
         facts.reserve_ceiling = Money(5);
         plans.emplace(actor_id, planProduction(fixture_.settings, facts));
     }
@@ -186,9 +196,10 @@ std::map<ActorId, BusinessPlan> ConfiguredVillage::plan(std::uint64_t day, const
 MerchantProductFacts ConfiguredVillage::merchantFacts(std::uint64_t day, const RuntimeGoods& goods) const {
     const auto merchant = actor("merchant");
     const auto bread = fixture_.settings.values().products.bread;
+    const auto fixed = exercise_ == VillageExercise::FreeMarket ? std::optional<Money>{} : std::optional<Money>{Money(8)};
     return {bread, Quantity(4), purchaseHistory(goods, merchant, bread, day - 1),
         goods.ledger().saleableQuantity(merchant, bread), goods.ledger().inventoryBookValue(merchant, bread),
-        {}, Money(5), {prices_.at("bread-retail"), Money(5), Money(20), {}, 500, 1000, 250, 700}};
+        {}, Money(5), {prices_.at("bread-retail"), Money(5), Money(20), fixed, 500, 1000, 250, 700}};
 }
 
 VillageDay ConfiguredVillage::prepare(std::uint64_t day, const RuntimeGoods& goods) const {
@@ -216,6 +227,11 @@ VillageDay ConfiguredVillage::prepare(std::uint64_t day, const RuntimeGoods& goo
         }
     }
     for (const auto& [actor_id, life] : people_) result.employment.plan.looking_for_work.insert(actor_id);
+    if (exercise_ != VillageExercise::FreeMarket) {
+        result.employment.plan.allowed_employers = {
+            {actor("p0"), {actor("forest")}}, {actor("p1"), {actor("farm")}},
+            {actor("p2"), {actor("merchant")}}, {actor("p3"), {actor("bakery")}}};
+    }
     const auto merchant = actor("merchant");
     const auto& seller = settings.values().merchants.at(merchant);
     const auto jobs = next_shop_ ? next_shop_->labor_slots : Quantity(2);

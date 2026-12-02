@@ -142,6 +142,7 @@ TEST(ConfiguredVillageTest, FourPersonAccountingFixtureMatchesEveryOpeningAndClo
     for (const auto& person : people) {
         EXPECT_EQ(runtime->incomeTax(*person.id).tax, Money(1));
         EXPECT_EQ(stages.households.meals.at(*person.id).record.fulfilled, Quantity(2));
+        EXPECT_EQ(stages.households.meals.at(*person.id).record.capacity_next_day, Quantity(8));
     }
     EXPECT_EQ(runtime->trades().size(), 7u);
 }

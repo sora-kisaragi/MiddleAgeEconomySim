@@ -44,7 +44,8 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
                 options.csv_path = value;
             } else {
                 if (value != "demo" && value != "balanced" && value != "shortage" && value != "oversupply" &&
-                    value != "village-fixture" && value != "village-shortage") {
+                    value != "village-fixture" && value != "village-shortage" &&
+                    value != "village-control" && value != "village-wheat-shock") {
                     throw std::invalid_argument("Unknown economic scenario");
                 }
                 options.scenario = value;
