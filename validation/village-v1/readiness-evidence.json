@@ -1,0 +1,71 @@
+{
+  "schema": "maes.village-readiness.v1",
+  "status": "foundations-verified",
+  "code_revision": "642179102440cce7bc92cc82355875de763ecefd",
+  "seed": "0",
+  "build_sha256": "616330d5bcc4f2a969a3cf1f2324ce8bfd67f5b35c3561c9b37f86806e9e2427",
+  "ctest_sha256": "98fc273ca5785872ccceaeb9cabdd7eeba036cf9921e5b0bfb55242d3a914157",
+  "tests": 512,
+  "junit_sha256": "200a27eeb5c4e365354951f4f13cbb950794f9e3663c4649dc5eb66d7eb261dc",
+  "independent_audit_sha256": "0c0a958045e97360605b531466ff2b188eaac71d374d0d27c7660c4032370469",
+  "config_sha256": "8751cfe8cf8a9b3f3f1682259ac0a2adad2b4d87ac3bd1e9470afe45b4253eb9",
+  "manifest_sha256": "9ba1afcc7f2fae8ac12a68e553652dcee87623f3ea1cb444cb32b7e683e59ffa",
+  "exit_reason": "finished",
+  "last_committed_day": "3",
+  "acceptance_groups": {
+    "V03": [
+      "RuntimeCashTest.ActualDailyEntryKeepsFixedTotalAcrossProductionTaxWagesAndPurchases",
+      "ConfiguredVillageTest.FourPersonAccountingFixtureMatchesEveryOpeningAndClosingAccount"
+    ],
+    "V04": [
+      "QuotedTradeTest.ExistingMaterialPurchaseProcessingWholesaleAndRetailShareOneLedger",
+      "ToolLifecycleTest.ProductionProcessingAndTransfersUseTheSameToolIdsAndGoodsHistory"
+    ],
+    "V05": [
+      "PrimaryProductionTest.SimulateDayUsesTheConfiguredPrimaryPlanAndPaidLaborBoundary",
+      "PrimaryProductionTest.OldToolBreaksAndNewlyAcquiredToolHelpsOnlyTomorrow",
+      "CirculationLifeTest.ActualFoodSelectsNextCapacityWithoutChangingToday"
+    ],
+    "V06": [
+      "MerchantHandlingTest.ConfiguredDayReservesRoomForSalesWhenRestocking",
+      "MerchantPolicyTest.UsesLatestIntentRevisionsInSevenDaysAndInventoryPreferenceChangesTarget",
+      "PersonalityTest.DesignVectorForSeed42AndPerson17"
+    ],
+    "V07": [
+      "LoanLedgerTest.EachDailyCumulativeDifferenceAddsToExactThirtyDayInterestWithNoCashCollection",
+      "LoanRepaymentTest.Day31DueDay32OverdueAndDay38FinalRecoveryThenForgiveness",
+      "LoanRepaymentRuntimeTest.ActualDailyPathRecoversAndWritesOffWithoutCreatingNewOverdueLoans"
+    ],
+    "V08": [
+      "FiscalLedgerTest.WageAndDistributionShareLifetimeRemainderAcrossDayBoundary",
+      "FiscalLedgerTest.BudgetPriorityPartialSupportAndUnmetAmountsAreRecorded",
+      "FiscalLedgerTest.PublicWageIsGrossBudgetExpenseAndTaxCannotReplenishSameDayBudget"
+    ],
+    "V09": [
+      "MerchantPolicyTest.CostsAndPriceRegulationProduceTheSpecifiedClosingBoundary",
+      "QuotedTradeTest.PublishedQuoteIsImmutableAndNewDayCanHaveDifferentPrice"
+    ],
+    "V10": [
+      "PurchaseIntentTest.BreadAndWheatShareNeedBudgetAndDoNotRepeatOnResendOrNewStoreAttempt",
+      "PurchaseIntentTest.ReplanningReplacesUnfilledAlternativeDemandAcrossStoresInsteadOfAddingBoth",
+      "DecisionDriverTest.RejectionThenPartialRetainOneIntentAndReplayTheCommittedChoices"
+    ],
+    "V11": [
+      "QuotedTradeTest.QuantityAndAmountOverflowNeverPublishOneSide",
+      "QuotedTradeTest.EveryFaultBoundaryPreservesTradeHistoryCashInventoryResultAndEventId",
+      "SettlementJournalTest.FailureAtEveryPublicationBoundaryReplaysOnlyCompleteRecords",
+      "MockModelPolicyTest.UnknownSettlementAfterModelAcceptanceNeverCallsFallback"
+    ]
+  },
+  "committed_days": 3,
+  "applied_decisions_by_phase": {
+    "3": 23,
+    "4": 6,
+    "5": 12,
+    "6": 3,
+    "7": 6,
+    "8": 24,
+    "9": 12
+  },
+  "journal_sha256": "e2fe4a035f7bbc8ccb93e94e148467a73dc6ab4447cce0d8531d7aef21832c5a"
+}
