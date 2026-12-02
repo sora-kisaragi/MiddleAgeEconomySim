@@ -289,23 +289,55 @@ struct Codec<T, std::void_t<decltype(shape(std::declval<const T&>()))>> {
     static T read(Reader& r) { return readFields(r, std::make_index_sequence<std::tuple_size_v<Fields>>{}); }
 };
 
+template<class Tag>
+bool sameWireValue(NonnegativeAmount<Tag> left, NonnegativeAmount<Tag> right) {
+    return left == right;
+}
+
+template<class V>
+bool sameWireValue(const V& left, const V& right) {
+    if constexpr (std::is_integral_v<V> || std::is_enum_v<V>) {
+        return left == right;
+    } else if constexpr (std::is_same_v<V, PurchaseIntent> || std::is_same_v<V, PurchaseOrder> ||
+                         std::is_same_v<V, ToolRecord> || std::is_same_v<V, ToolWearBasis> ||
+                         std::is_same_v<V, LoanRecord> || std::is_same_v<V, LaborSlot> ||
+                         std::is_same_v<V, AccountingTotals> || std::is_same_v<V, IncomeTaxState>) {
+        // Compare the same fields and order used by the writer, without
+        // allocating two encoded copies for every unchanged row.
+        return shape(left) == shape(right);
+    } else {
+        Writer before, after;
+        before.put(left);
+        after.put(right);
+        return before.bytes() == after.bytes();
+    }
+}
+
 template<class K, class V>
 void mapDelta(Writer& w, const std::map<K, V>& before, const std::map<K, V>& after) {
     // Delta rows hold the new value or no value when a key was removed.
     std::vector<std::pair<K, std::optional<V>>> changed;
+    std::vector<K> removed;
+    auto previous = before.begin();
+    const auto compare = before.key_comp();
     for (const auto& [key, value] : after) {
-        const auto previous = before.find(key);
-        if (previous != before.end()) {
-            Writer left, right;
-            left.put(previous->second);
-            right.put(value);
-            if (left.bytes() == right.bytes()) continue;
+        while (previous != before.end() && compare(previous->first, key)) {
+            removed.push_back(previous->first);
+            ++previous;
         }
-        changed.emplace_back(key, value);
+        if (previous == before.end() || compare(key, previous->first)) {
+            changed.emplace_back(key, value);
+        } else {
+            if (!sameWireValue(previous->second, value)) changed.emplace_back(key, value);
+            ++previous;
+        }
     }
-    for (const auto& [key, value] : before) {
-        (void)value;
-        if (!after.count(key)) changed.emplace_back(key, std::nullopt);
+    // Version 1 lists all new and updated rows before its removed rows.
+    for (const auto& key : removed) {
+        changed.emplace_back(key, std::nullopt);
+    }
+    for (; previous != before.end(); ++previous) {
+        changed.emplace_back(previous->first, std::nullopt);
     }
     w.put(changed);
 }
