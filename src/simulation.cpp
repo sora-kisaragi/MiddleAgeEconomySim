@@ -1,5 +1,6 @@
 #include "system/simulation.h"
 #include "circulation/employment.h"
+#include "circulation/households.h"
 #include "circulation/input_procurement.h"
 #include "circulation/merchant_handling.h"
 #include "circulation/primary_production.h"
@@ -31,6 +32,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     auto* procurement = circulation.procurement;
     auto* processing = circulation.processing;
     auto* restock = circulation.restock;
+    auto* households = circulation.households;
     std::cout << "=== 1日の経済活動をシミュレート ===\n";
     
     // 安全性チェック
@@ -61,7 +63,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         validateInstitution(government, economy::ActorKind::Government);
         validateInstitution(loan_provider, economy::ActorKind::Lender);
         for (const auto& person : people) {
-            if(person.labor_capacity<0)throw std::invalid_argument("negative previous-day labor capacity");
+            if(!households && person.labor_capacity<0)throw std::invalid_argument("negative previous-day labor capacity");
             if (person.satisfaction < 0 || person.satisfaction > 100) {
                 throw std::invalid_argument("NPC satisfaction must be between 0 and 100");
             }
@@ -82,7 +84,10 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         const auto day=runtime->currentDay()+1;
         std::map<economy::ActorId, economy::Quantity> capacities;
         for (const auto index : person_order) {
-            capacities.emplace(*people[index].id, economy::Quantity(people[index].labor_capacity));
+            const auto actor = *people[index].id;
+            const auto capacity = households ? households->people.at(actor).needs().labor_capacity :
+                economy::Quantity(people[index].labor_capacity);
+            capacities.emplace(actor, capacity);
         }
         std::set<economy::ActorId> participating_businesses;
         for (const auto index : business_order) participating_businesses.insert(*businesses[index].id);
@@ -97,6 +102,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         if (procurement) validateAuthority(procurement->run_id, procurement->config_hash);
         if (processing) validateAuthority(processing->run_id, processing->config_hash);
         if (restock) validateAuthority(restock->run_id, restock->config_hash);
+        if (households) validateAuthority(households->run_id, households->config_hash);
         std::map<economy::ActorId, economy::Quantity> configured_output;
         if (employment) {
             if (employment->finished) throw std::invalid_argument("employment plan has already been used");
@@ -170,6 +176,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
             total += stock + projected;
         }
         if (restock) runtime->validateMerchantCycle(*restock, day, participating_businesses);
+        if (households) runtime->validateHouseholdCycle(*households, day, capacities, participating_businesses);
         const auto enter=[&](DailyPhase phase) {
             if(timeline)timeline->enterPhase(day,static_cast<unsigned int>(phase));
         };
@@ -187,6 +194,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         for(const auto index:business_order)ordered_businesses.push_back(businesses[index]);
         if (procurement) runtime->openProcurementQuotes(*procurement);
         if (restock) runtime->openWholesaleQuotes(*restock);
+        if (households) runtime->openRetailQuotes(*households);
         if(!government.freezeBudget(ordered_businesses))
             throw std::runtime_error("government budget rejected");
 
@@ -298,26 +306,36 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
 
     // 8. Household purchases. Distributions occur later and cannot fund these.
     enter(DailyPhase::HouseholdPurchases);
-    for (const auto person_index:person_order) {
-        auto& person = people[person_index];
-        // One daily intent owns the household's food need and purchase budget.
-        // Held food is credited before any shop is searched.
-        const auto opened=person.runtime_goods->openFoodIntent(*person.id,1,person.cash(),1,8);
-        if(opened.status!=economy::SettlementStatus::Succeeded || !opened.intent_id)
-            throw std::runtime_error("food intent creation rejected");
-        // Phase1 keeps wheat preference; bread is an indivisible alternative.
-        // Both attempts use the same intent, so replacing an unfilled wheat
-        // plan with bread cannot add a second complete food demand.
-        for(const auto& food: {std::string("小麦"),std::string("パン")}) {
-            if(!person.runtime_goods->isFood(food)) continue;
-            if(person.runtime_goods->intent(*opened.intent_id).remainingNeed().value()==0) break;
-            if(market.getPrice(food)<=0 || person.cash()<market.getPrice(food)) continue;
-            Business* seller=nullptr;
-            for(const auto index:business_order)if(businesses[index].product==food && businesses[index].goodsStock()>0){seller=&businesses[index];break;}
-            if(!seller)for(const auto index:business_order)if(businesses[index].product==food){seller=&businesses[index];break;}
-            if(seller && market.transact(&person,seller,food,1,8)) {
-                const auto paid=person.runtime_goods->lastTradeResult()->amount.value();
-                std::cout << person.name << "が" << food << "を" << paid << "コインで購入しました。\n";
+    std::map<economy::ActorId, economy::circulation::FoodPurchases> purchased_food;
+    if (households) {
+        auto rotated = person_order;
+        std::rotate(rotated.begin(), rotated.begin() + (day - 1) % rotated.size(), rotated.end());
+        for (const auto index : rotated) {
+            const auto actor = *people[index].id;
+            purchased_food.emplace(actor, runtime->buyHouseholdFood(*households, actor));
+        }
+    } else {
+        for (const auto person_index:person_order) {
+            auto& person = people[person_index];
+            // One daily intent owns the household's food need and purchase budget.
+            // Held food is credited before any shop is searched.
+            const auto opened=person.runtime_goods->openFoodIntent(*person.id,1,person.cash(),1,8);
+            if(opened.status!=economy::SettlementStatus::Succeeded || !opened.intent_id)
+                throw std::runtime_error("food intent creation rejected");
+            // Phase1 keeps wheat preference; bread is an indivisible alternative.
+            // Both attempts use the same intent, so replacing an unfilled wheat
+            // plan with bread cannot add a second complete food demand.
+            for(const auto& food: {std::string("小麦"),std::string("パン")}) {
+                if(!person.runtime_goods->isFood(food)) continue;
+                if(person.runtime_goods->intent(*opened.intent_id).remainingNeed().value()==0) break;
+                if(market.getPrice(food)<=0 || person.cash()<market.getPrice(food)) continue;
+                Business* seller=nullptr;
+                for(const auto index:business_order)if(businesses[index].product==food && businesses[index].goodsStock()>0){seller=&businesses[index];break;}
+                if(!seller)for(const auto index:business_order)if(businesses[index].product==food){seller=&businesses[index];break;}
+                if(seller && market.transact(&person,seller,food,1,8)) {
+                    const auto paid=person.runtime_goods->lastTradeResult()->amount.value();
+                    std::cout << person.name << "が" << food << "を" << paid << "コインで購入しました。\n";
+                }
             }
         }
     }
@@ -325,23 +343,31 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     // 9. Meals: today's result determines the capacity offered at the start of
     // the next day; it cannot retroactively change today's labor.
     enter(DailyPhase::Meals);
-    for(const auto person_index:person_order) {
-        auto& person=people[person_index];
-        const bool ate_wheat=person.runtime_goods->isFood("小麦") && person.removeInventoryItem("小麦",9);
-        const bool ate_bread=!ate_wheat && person.runtime_goods->isFood("パン") && person.removeInventoryItem("パン",9);
-        // 満足度の更新（簡易版）
-        if (ate_wheat || ate_bread) {
-            int satisfaction_increase = 10;
-            person.setSatisfaction(std::min(100, person.satisfaction + satisfaction_increase));
-            std::cout << person.name << "の満足度が" << satisfaction_increase << "ポイント上昇し、" 
-                     << person.satisfaction << "になりました。\n";
-        } else {
-            int satisfaction_decrease = 5;
-            person.setSatisfaction(std::max(0, person.satisfaction - satisfaction_decrease));
-            std::cout << person.name << "の満足度が" << satisfaction_decrease << "ポイント低下し、" 
-                     << person.satisfaction << "になりました。\n";
+    std::map<economy::ActorId, economy::circulation::CompletedLifeDay> meals;
+    if (households) {
+        for (const auto index : person_order) {
+            const auto actor = *people[index].id;
+            meals.emplace(actor, runtime->eatHouseholdMeal(*households, actor));
         }
-        person.labor_capacity=(ate_wheat || ate_bread)?1:0;
+    } else {
+        for(const auto person_index:person_order) {
+            auto& person=people[person_index];
+            const bool ate_wheat=person.runtime_goods->isFood("小麦") && person.removeInventoryItem("小麦",9);
+            const bool ate_bread=!ate_wheat && person.runtime_goods->isFood("パン") && person.removeInventoryItem("パン",9);
+            // 満足度の更新（簡易版）
+            if (ate_wheat || ate_bread) {
+                int satisfaction_increase = 10;
+                person.setSatisfaction(std::min(100, person.satisfaction + satisfaction_increase));
+                std::cout << person.name << "の満足度が" << satisfaction_increase << "ポイント上昇し、"
+                         << person.satisfaction << "になりました。\n";
+            } else {
+                int satisfaction_decrease = 5;
+                person.setSatisfaction(std::max(0, person.satisfaction - satisfaction_decrease));
+                std::cout << person.name << "の満足度が" << satisfaction_decrease << "ポイント低下し、"
+                         << person.satisfaction << "になりました。\n";
+            }
+            person.labor_capacity=(ate_wheat || ate_bread)?1:0;
+        }
     }
 
     // 10. Repayment follows all living and operating expenditure.
@@ -388,6 +414,17 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     if (procurement) procurement->results = std::move(acquired);
     if (processing) processing->produced = std::move(produced_processing);
     if (restock) restock->results = std::move(restocked);
+    if (households) {
+        runtime->recordHouseholdDay(meals);
+        for (auto& person : people) {
+            const auto& result = meals.at(*person.id).record;
+            person.labor_capacity = result.capacity_next_day.value();
+            person.setSatisfaction(result.fulfilled.value() ? std::min(100, person.satisfaction + 10) :
+                                                             std::max(0, person.satisfaction - 5));
+        }
+        households->purchases = std::move(purchased_food);
+        households->meals = std::move(meals);
+    }
     return true;
     } catch (const economy::JournalOutcomeUnknown&) {
         throw;

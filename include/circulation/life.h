@@ -34,9 +34,19 @@ public:
 
     ActorId person() const noexcept { return person_; }
     std::uint64_t day() const noexcept { return day_; }
+    const Life& rules() const noexcept { return life_; }
 
     // Read-only input for decision observation and the daily labor allocation.
     LifeNeeds needs() const { return {Quantity(life_.need), capacity_}; }
+
+    bool matchesDay(const ValidatedSettings& settings, Quantity capacity, std::int64_t shortage_days,
+                    std::int64_t fasting_days) const {
+        const auto& rules = settings.values();
+        const auto& life = rules.life.at(person_);
+        return life_.need == life.need && life_.labor_base == life.labor_base && life_.labor_min == life.labor_min &&
+            known_products_ == rules.products.ids() && food_units_ == rules.food_units && capacity_ == capacity &&
+            shortage_days_ == shortage_days && fasting_days_ == fasting_days;
+    }
 
     // Pass actual settled consumption, with one total quantity per product.
     CompletedLifeDay completeDay(const std::map<ProductId, Quantity>& consumed) const;

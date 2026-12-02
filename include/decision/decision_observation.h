@@ -131,6 +131,7 @@ struct ObservationParameters {
     DecisionHistory history;
     DecisionForecast forecast;
     DecisionConstraints constraints;
+    std::set<QuoteId> excluded_quotes{};
 };
 
 struct DecisionDetails {

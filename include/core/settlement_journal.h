@@ -32,10 +32,24 @@ struct JournalRecord {
     std::string payload;
 };
 
+struct CommittedLifeData {
+    Quantity capacity_today;
+    Quantity need;
+    Quantity consumed;
+    Quantity fulfilled;
+    Quantity shortage;
+    std::int64_t shortage_days;
+    std::int64_t fasting_days;
+    Quantity next_capacity;
+    Quantity labor_base;
+    Quantity labor_min;
+};
+
 struct CommittedDayData {
     std::map<ProductId, Money> reference_prices;
     std::map<ActorId, Quantity> next_labor_capacity;
     std::map<ActorId, std::int64_t> satisfaction;
+    std::map<ActorId, CommittedLifeData> life{};
 };
 
 struct JournalRecovery {

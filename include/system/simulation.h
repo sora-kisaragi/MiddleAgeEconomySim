@@ -34,6 +34,7 @@ struct PrimaryProductionCycle;
 struct ProcurementCycle;
 struct ProcessingCycle;
 struct MerchantRestockCycle;
+struct HouseholdCycle;
 }
 
 struct CirculationDayStages {
@@ -42,6 +43,7 @@ struct CirculationDayStages {
     economy::circulation::ProcurementCycle* procurement = nullptr;
     economy::circulation::ProcessingCycle* processing = nullptr;
     economy::circulation::MerchantRestockCycle* restock = nullptr;
+    economy::circulation::HouseholdCycle* households = nullptr;
 };
 
 // Configured circulation stages share the same daily entry point and ledger.

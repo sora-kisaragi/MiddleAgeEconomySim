@@ -13,7 +13,7 @@ bool executable(const DecisionRequest& request, const Action& action, const Sett
         std::holds_alternative<RequestLoanAction>(action) ||
         std::holds_alternative<DistributeAction>(action)) return true;
     if (const auto* intent = std::get_if<SetPurchaseIntentAction>(&action)) return !intent->existing;
-    if (const auto* consume = std::get_if<ConsumeAction>(&action)) return consume->quantities.size() == 1;
+    if (std::holds_alternative<ConsumeAction>(action)) return true;
     return false;
 }
 
@@ -69,6 +69,9 @@ SettlementResult settle(const DecisionRequest& request, const Action& action,
                                                intent->required, intent->budget, limit});
     }
     if (const auto* consume = std::get_if<ConsumeAction>(&action)) {
+        if (consume->quantities.size() > 1) {
+            return ledger.execute(FoodConsumptionCommand{id, hash, expected, time, actor, controller, consume->quantities});
+        }
         const auto& [product, quantity] = *consume->quantities.begin();
         return ledger.execute(GoodsFlowCommand{id, hash, expected, time, actor, controller,
                                                GoodsFlowKind::Consumption, product, quantity, {}});
