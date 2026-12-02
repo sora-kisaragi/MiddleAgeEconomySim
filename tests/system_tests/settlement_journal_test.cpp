@@ -64,6 +64,25 @@ void writeBytes(const std::filesystem::path& path, const std::string& data) {
 
 } // namespace
 
+TEST(SettlementJournalTest, RegistryMetadataCacheStillChecksReplacementsAndChanges) {
+    const TempJournalPath temporary;
+    auto fixture = JournalFixture{};
+    const auto shop = fixture.registry.addBusiness("store", "store", fixture.a, true);
+    auto equal_registry = JournalFixture{}.registry;
+    EXPECT_EQ(equal_registry.addBusiness("store", "store", fixture.a, true), shop);
+
+    SettlementService service(fixture.registry, fixture.cash);
+    const auto path = temporary.path / "registry.journal";
+    service.startJournal(std::make_shared<SettlementJournal>(path), "registry");
+    fixture.registry = equal_registry;
+    EXPECT_NO_THROW(service.journalDayStarted(1));
+    const auto before_close = readBytes(path);
+    fixture.registry.closeBusiness(shop);
+    EXPECT_THROW(service.execute(fixture.transfer()), std::runtime_error);
+    EXPECT_EQ(readBytes(path), before_close);
+    EXPECT_EQ(service.balance(fixture.source), Money(100));
+}
+
 TEST(SettlementJournalTest, FailureAtEveryPublicationBoundaryReplaysOnlyCompleteRecords) {
     for (auto stage : {JournalStage::BeforeWrite, JournalStage::AfterFrameHeader, JournalStage::BeforeSync,
                        JournalStage::AfterSync, JournalStage::BeforeStatePublish, JournalStage::AfterStatePublish}) {

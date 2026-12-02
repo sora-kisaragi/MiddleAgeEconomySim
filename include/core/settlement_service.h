@@ -555,6 +555,7 @@ private:
     std::uint64_t journal_last_day_ = 0;
     std::optional<CommittedDayData> journal_last_data_;
     std::string journal_registry_;
+    std::shared_ptr<const ActorRegistry::MetadataVersion> journal_registry_version_;
     std::map<std::string, DecisionTrace> pending_decisions_;
     std::vector<DecisionTrace> decision_traces_;
 

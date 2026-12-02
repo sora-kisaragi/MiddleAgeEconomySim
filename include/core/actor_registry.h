@@ -4,6 +4,7 @@
 #include "agent/personality.h"
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -53,6 +54,24 @@ struct StoreRecord {
 // balances live in the separate settlement ledger (#44), not in this registry.
 class ActorRegistry {
 public:
+    struct MetadataVersion {};
+
+    ActorRegistry(const ActorRegistry&) = default;
+    ActorRegistry(ActorRegistry&&) noexcept = default;
+    ActorRegistry& operator=(ActorRegistry replacement) noexcept {
+        actors_.swap(replacement.actors_);
+        accounts_.swap(replacement.accounts_);
+        stores_.swap(replacement.stores_);
+        keys_.swap(replacement.keys_);
+        business_stores_.swap(replacement.business_stores_);
+        std::swap(population_, replacement.population_);
+        std::swap(next_actor_, replacement.next_actor_);
+        std::swap(next_account_, replacement.next_account_);
+        std::swap(next_store_, replacement.next_store_);
+        metadata_version_.swap(replacement.metadata_version_);
+        return *this;
+    }
+
     static ActorRegistry fromSpecs(const std::vector<ActorSpec>& specs, std::uint64_t master_seed = 0) {
         std::vector<std::string> keys;
         std::vector<std::string> store_keys;
@@ -134,6 +153,9 @@ public:
     }
     std::size_t population() const noexcept { return population_; }
     std::size_t actorCount() const noexcept { return actors_.size(); }
+    const std::shared_ptr<const MetadataVersion>& metadataVersion() const noexcept {
+        return metadata_version_;
+    }
 
     ActorId addBusiness(const std::string& key, const std::string& name, ActorId owner_id,
                         bool retail_store) {
@@ -147,6 +169,7 @@ public:
         const AccountId account_id(next_account_);
         const std::optional<StoreId> store_id = retail_store
             ? std::optional<StoreId>(StoreId(next_store_)) : std::nullopt;
+        auto updated_metadata = std::make_shared<const MetadataVersion>();
         try {
             actors_.emplace(actor_id, ActorRecord{actor_id, account_id, key, name,
                                                   ActorKind::Business, owner_id, std::nullopt, true});
@@ -167,6 +190,7 @@ public:
         if (store_id) ++next_store_;
         ++next_actor_;
         ++next_account_;
+        metadata_version_ = std::move(updated_metadata);
         return actor_id;
     }
 
@@ -175,9 +199,12 @@ public:
         if (business.kind != ActorKind::Business) {
             throw std::invalid_argument("only a business can close");
         }
+        if (!business.active) return;
+        auto updated_metadata = std::make_shared<const MetadataVersion>();
         business.active = false;
         auto store_it = business_stores_.find(business_id);
         if (store_it != business_stores_.end()) stores_.at(store_it->second).active = false;
+        metadata_version_ = std::move(updated_metadata);
     }
 
 private:
@@ -191,6 +218,7 @@ private:
     std::uint64_t next_actor_ = 1;
     std::uint64_t next_account_ = 1;
     std::uint64_t next_store_ = 1;
+    std::shared_ptr<const MetadataVersion> metadata_version_ = std::make_shared<const MetadataVersion>();
 };
 
 } // namespace economy
