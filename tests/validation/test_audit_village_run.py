@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from contextlib import closing
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,9 @@ import unittest
 REPOSITORY = Path(__file__).resolve().parents[2]
 AUDIT = REPOSITORY / "scripts/validation/audit_village_run.py"
 BINARY = Path(os.environ.get("MAES_SIMULATOR", REPOSITORY / "build/MiddleAgeEconomySim")).resolve()
+sys.path.insert(0, str(AUDIT.parent))
+from audit_village_run import Audit, rational
+from village_journal import Wire, frames, opening
 
 
 class SavedVillageAuditTest(unittest.TestCase):
@@ -39,6 +43,27 @@ class SavedVillageAuditTest(unittest.TestCase):
         self.assertEqual(report["last_committed_day"], "1")
         self.assertEqual(report["evidence_status"], "complete")
         self.assertEqual(report["days"][0]["cash"], "500")
+
+    def test_final_life_window_has_inclusive_boundaries(self):
+        with closing(frames(self.run_dir / "journal.bin")) as records:
+            initial = opening(Wire(next(records).payload))
+        config = json.loads((self.run_dir / "config.json").read_text(encoding="utf-8"))
+        ledger = Audit(initial, config, None)
+        actor = next(identifier for identifier, row in initial["actors"].items() if row["kind"] == 0)
+        for day, window_total in ((335, 0), (336, 2), (365, 4), (366, 4)):
+            with self.subTest(day=day):
+                ledger.open_day = day
+                ledger.capacities[(day, actor)] = 8
+                ledger.meals[actor] = 2
+                ledger.check_life({actor: (8, 2, 2, 2, 0, 0, 0, 8, 8, 4)}, None, {actor: 8})
+                self.assertEqual(ledger.final_life_total[actor], window_total)
+                self.assertEqual(ledger.final_life_need[actor], window_total)
+        self.assertEqual(ledger.life_summary()[str(actor)], {
+            "fulfilled": "8", "need": "8", "longest_fasting": "0",
+            "final_30_fulfilled": "4", "final_30_need": "4",
+        })
+        self.assertEqual(rational(1, 3), {"numerator": "1", "denominator": "3", "display": "0.333333333333"})
+        self.assertIsNone(rational(0, 0))
 
     def test_deltas_even_with_recomputed_manifest_hash(self):
         for name, file, field, expected in (

@@ -1,0 +1,102 @@
+{
+  "schema": "maes.village-smoke-audit-evidence.v1",
+  "code_revision": "642179102440cce7bc92cc82355875de763ecefd",
+  "independent_audit_revision": "c3c83a4f5d0720599a6bab3ce9f763bdef6ad166",
+  "evidence_archive": "village-verification-evidence-2026-12-02.zip",
+  "evidence_sha256": "aa39186f762867a386a5431c0421d9574db1349334c7ca0511a78ca72ce10d24",
+  "runs": [
+    {
+      "condition": "B0",
+      "seed": "42",
+      "run_id": "B0-42-30",
+      "code_revision": "642179102440cce7bc92cc82355875de763ecefd",
+      "source_config_sha256": "bd760b1d0a19253b4d3c97a7881df950d0d836a0b7a2ddfc69c54e8c62ec5237",
+      "evidence_status": "complete",
+      "exit_reason": "finished",
+      "last_committed_day": "30",
+      "days_audited": 30,
+      "daily_cash_total": "150000",
+      "food_need": "6000",
+      "food_fulfilled": "6000",
+      "source_journal_sha256": "959b54f84528e3ce04ed380541b76e1cbf5700345044d307c7b730557bd3473f",
+      "audit_sha256": "3a01f782426e3e2b13d204daf3a1de7ef18b7486a7c632ad6432472fb525300b",
+      "table_sha256": {
+        "actors.csv": "fe8ebd381f1fb17142e41157f3b6d2d98bcc551bccb8e0403e5f866102386615",
+        "daily.csv": "2745488ff50b7407f3d6f3bec559d89de5726abd277c796a82ba1cc742de1653",
+        "intents.csv": "515d2dc8e3380f8eb4235044f379096db33f88dd0a5c756b947d08fa33506e79",
+        "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+        "products.csv": "105da13170cba7a54a25337116de6389372d2924ce0c7742a45c4e61f3301cd1"
+      },
+      "basket_base": {
+        "run_id": "B0-42-30",
+        "seed": "42",
+        "day": "1",
+        "journal_sha256": "959b54f84528e3ce04ed380541b76e1cbf5700345044d307c7b730557bd3473f",
+        "source_config_sha256": "bd760b1d0a19253b4d3c97a7881df950d0d836a0b7a2ddfc69c54e8c62ec5237"
+      },
+      "basket_null_days": 30
+    },
+    {
+      "condition": "D150",
+      "seed": "42",
+      "run_id": "D150-42-30",
+      "code_revision": "642179102440cce7bc92cc82355875de763ecefd",
+      "source_config_sha256": "bd760b1d0a19253b4d3c97a7881df950d0d836a0b7a2ddfc69c54e8c62ec5237",
+      "evidence_status": "complete",
+      "exit_reason": "finished",
+      "last_committed_day": "30",
+      "days_audited": 30,
+      "daily_cash_total": "150000",
+      "food_need": "6000",
+      "food_fulfilled": "6000",
+      "source_journal_sha256": "cff44f9da63c93384c8eb7190337dfe300a76d8ff7db5731d7c0748318ee8cdd",
+      "audit_sha256": "d328a4e19542b80d11d02e29383c1c2c400fc855cd6e629b2f3fe9deb6ab5959",
+      "table_sha256": {
+        "actors.csv": "fe8ebd381f1fb17142e41157f3b6d2d98bcc551bccb8e0403e5f866102386615",
+        "daily.csv": "2745488ff50b7407f3d6f3bec559d89de5726abd277c796a82ba1cc742de1653",
+        "intents.csv": "515d2dc8e3380f8eb4235044f379096db33f88dd0a5c756b947d08fa33506e79",
+        "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+        "products.csv": "105da13170cba7a54a25337116de6389372d2924ce0c7742a45c4e61f3301cd1"
+      },
+      "basket_base": {
+        "run_id": "B0-42-30",
+        "seed": "42",
+        "day": "1",
+        "journal_sha256": "959b54f84528e3ce04ed380541b76e1cbf5700345044d307c7b730557bd3473f",
+        "source_config_sha256": "bd760b1d0a19253b4d3c97a7881df950d0d836a0b7a2ddfc69c54e8c62ec5237"
+      },
+      "basket_null_days": 30
+    },
+    {
+      "condition": "S50",
+      "seed": "42",
+      "run_id": "S50-42-30",
+      "code_revision": "642179102440cce7bc92cc82355875de763ecefd",
+      "source_config_sha256": "bd760b1d0a19253b4d3c97a7881df950d0d836a0b7a2ddfc69c54e8c62ec5237",
+      "evidence_status": "complete",
+      "exit_reason": "finished",
+      "last_committed_day": "30",
+      "days_audited": 30,
+      "daily_cash_total": "150000",
+      "food_need": "6000",
+      "food_fulfilled": "6000",
+      "source_journal_sha256": "213dab9ae8cc42589ea4b73e733da824edfa3b00db0a45f1aeab47796d4a2c83",
+      "audit_sha256": "216f25ebe8e41f64dfa7bd9b5c65cd839a91e30cb72428ca7253cd4aeee88b19",
+      "table_sha256": {
+        "actors.csv": "fe8ebd381f1fb17142e41157f3b6d2d98bcc551bccb8e0403e5f866102386615",
+        "daily.csv": "2745488ff50b7407f3d6f3bec559d89de5726abd277c796a82ba1cc742de1653",
+        "intents.csv": "515d2dc8e3380f8eb4235044f379096db33f88dd0a5c756b947d08fa33506e79",
+        "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+        "products.csv": "105da13170cba7a54a25337116de6389372d2924ce0c7742a45c4e61f3301cd1"
+      },
+      "basket_base": {
+        "run_id": "B0-42-30",
+        "seed": "42",
+        "day": "1",
+        "journal_sha256": "959b54f84528e3ce04ed380541b76e1cbf5700345044d307c7b730557bd3473f",
+        "source_config_sha256": "bd760b1d0a19253b4d3c97a7881df950d0d836a0b7a2ddfc69c54e8c62ec5237"
+      },
+      "basket_null_days": 30
+    }
+  ]
+}
