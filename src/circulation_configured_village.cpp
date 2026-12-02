@@ -75,13 +75,17 @@ DecisionExecution choosePlan(RuntimeGoods& goods, const DecisionRequest& request
 
 } // namespace
 
-ConfiguredVillage::ConfiguredVillage(Money household_opening_cash)
+ConfiguredVillage::ConfiguredVillage(Money household_opening_cash, Money enterprise_opening_cash)
     : fixture_(fourPersonFixture()) {
     for (const auto& [id, life] : fixture_.settings.values().life) {
         people_.emplace(id, LifeState::fromSettings(fixture_.settings, id));
         fixture_.opening_cash.insert_or_assign(fixture_.registry.accountFor(id).id, household_opening_cash);
-        fixture_.cash_total = fixture_.cash_total.add(household_opening_cash);
     }
+    for (const auto key : {"farm", "forest", "bakery", "merchant"}) {
+        fixture_.opening_cash.insert_or_assign(fixture_.registry.accountFor(actor(key)).id, enterprise_opening_cash);
+    }
+    fixture_.cash_total = Money(0);
+    for (const auto& [account, cash] : fixture_.opening_cash) fixture_.cash_total = fixture_.cash_total.add(cash);
     for (const auto& [key, quote] : fixture_.quotes) prices_.emplace(key, quote.price);
     const auto manifest = fixtureManifest(fixture_);
     const auto digest = sha256(std::vector<std::uint8_t>(manifest.begin(), manifest.end()));
