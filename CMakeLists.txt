@@ -20,6 +20,24 @@ endif()
 # インクルードディレクトリ
 include_directories(include)
 
+# Preserve the exact source revision in exported run metadata.
+find_package(Git QUIET)
+set(ECONOMY_BUILD_REVISION "unknown")
+if(Git_FOUND)
+  execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" OUTPUT_VARIABLE economy_git_head
+    RESULT_VARIABLE economy_git_result OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  if(economy_git_result EQUAL 0)
+    set(ECONOMY_BUILD_REVISION "${economy_git_head}")
+    execute_process(COMMAND "${GIT_EXECUTABLE}" status --porcelain
+      WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" OUTPUT_VARIABLE economy_git_changes ERROR_QUIET)
+    if(NOT economy_git_changes STREQUAL "")
+      string(APPEND ECONOMY_BUILD_REVISION "-dirty")
+    endif()
+  endif()
+endif()
+add_compile_definitions(ECONOMY_BUILD_REVISION="${ECONOMY_BUILD_REVISION}")
+
 # ソースファイルを収集
 file(GLOB_RECURSE SOURCES "src/*.cpp")
 
@@ -34,7 +52,7 @@ add_subdirectory(tests)
 
 if(TARGET ${PROJECT_NAME})
   add_executable(simulation_failure_cli tests/cli_failure_stub.cpp src/main.cpp src/agent.cpp
-    src/personality.cpp src/simulation_options.cpp src/settlement_service.cpp src/settlement_journal.cpp)
+    src/personality.cpp src/simulation_options.cpp src/settlement_service.cpp src/settlement_journal.cpp src/run_output.cpp)
   add_test(NAME CliScenario.FailedDay
     COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:simulation_failure_cli>"
       -P "${CMAKE_SOURCE_DIR}/tests/cli_failure.cmake")
@@ -50,6 +68,10 @@ if(TARGET ${PROJECT_NAME})
     COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${PROJECT_NAME}>"
       "-DFAILURE_PROGRAM=$<TARGET_FILE:simulation_failure_cli>"
       "-DOUTPUT_DIR=${CMAKE_BINARY_DIR}/journal-cli-test" -P "${CMAKE_SOURCE_DIR}/tests/cli_journal.cmake")
+  add_test(NAME CliScenario.RunOutput
+    COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${PROJECT_NAME}>"
+      "-DFAILURE_PROGRAM=$<TARGET_FILE:simulation_failure_cli>"
+      "-DOUTPUT_DIR=${CMAKE_BINARY_DIR}/run-output-cli-test" -P "${CMAKE_SOURCE_DIR}/tests/cli_run_output.cmake")
   foreach(scenario balanced shortage oversupply)
     add_test(NAME CliScenario.${scenario}
       COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${PROJECT_NAME}>"
