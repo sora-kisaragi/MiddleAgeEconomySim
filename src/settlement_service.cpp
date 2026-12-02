@@ -2,6 +2,7 @@
 #include "circulation/settings.h"
 #include "decision/decision_contract.h"
 #include "journal_wire.h"
+#include "settlement_record_pages.h"
 
 #include <algorithm>
 #include <iterator>
@@ -230,9 +231,9 @@ struct SettlementService::State {
     std::map<std::tuple<std::uint64_t,ActorId,ProductId,TradeChannel>,QuoteId> quote_keys;
     std::vector<TradeRecord> trades;
     std::uint64_t next_quote = 1, next_trade = 1;
-    std::map<IntentId,PurchaseIntent> intents;
+    SettlementRecordPages<IntentId, PurchaseIntent> intents;
     std::map<std::tuple<std::uint64_t,ActorId,std::optional<ProductId>>,IntentId> intent_keys;
-    std::map<OrderId,PurchaseOrder> orders;
+    SettlementRecordPages<OrderId, PurchaseOrder> orders;
     std::vector<PurchaseOrderHistoryEntry> order_history;
     std::uint64_t next_intent=1,next_order=1;
 
@@ -243,8 +244,9 @@ struct SettlementService::State {
     }
     Quantity demand(ProductId product,std::uint64_t day) const {
         Quantity result(0);
-        for(const auto& row:intents) {
-            const auto& intent=row.second;if(intent.day!=day)continue;
+        const auto first = intent_keys.lower_bound({day, ActorId(1), std::nullopt});
+        for (auto row = first; row != intent_keys.end() && std::get<0>(row->first) == day; ++row) {
+            const auto& intent = intents.at(row->second);
             const auto bought=intent.purchases.find(product);
             if(bought!=intent.purchases.end()) result=result.add(bought->second);
             if(intent.current_plan) {
@@ -256,9 +258,9 @@ struct SettlementService::State {
     }
     void recordOrder(const PurchaseOrderCommand& command,SettlementResult& result,
                      const ActorRegistry& registry,const GoodsSetup& setup) {
-        const auto found=intents.find(command.intent_id);
-        if(found==intents.end() || found->second.actor!=command.actor_id) return;
-        auto& intent=found->second;
+        const auto* found = intents.find(command.intent_id);
+        if (!found || found->actor != command.actor_id) return;
+        const auto& initial = *found;
         const auto quote=quotes.find(command.quote_id);
         if(next_order>static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
             throw std::overflow_error("order IDs exhausted");
@@ -267,12 +269,13 @@ struct SettlementService::State {
         const bool economic_rejection=result.reason==SettlementReason::InsufficientFunds ||
             result.reason==SettlementReason::InsufficientGoods || result.reason==SettlementReason::UsedTool;
         const bool plan=(successful || economic_rejection) && quote!=quotes.end() &&
-            intent.day==command.time.day && intent.revision==command.intent_version &&
-            unitValue(intent,quote->second.product,setup).has_value();
+            initial.day==command.time.day && initial.revision==command.intent_version &&
+            unitValue(initial,quote->second.product,setup).has_value();
         Quantity planned(0);
         if(plan) {
+            auto& intent = intents.edit(command.intent_id);
             if(intent.current_plan) {
-                auto& previous=orders.at(*intent.current_plan);
+                auto& previous = orders.edit(*intent.current_plan);
                 previous.state=PurchaseOrderState::Replaced;previous.planned_quantity=Quantity(0);
                 order_history.push_back({{command.command_id,command.time,intent.id,previous.id,
                     PurchaseOrderState::Replaced,intent.revision,previous.unfilled_quantity,Money(0)},SettlementReason::None});
@@ -296,6 +299,7 @@ struct SettlementService::State {
                 foodQuantityCeiling(intent.remainingNeed(),*unitValue(intent,quote->second.product,setup))}));
             intent.current_plan=planned.value()?std::optional<OrderId>(id):std::nullopt;
         }
+        const auto& intent = intents.at(command.intent_id);
         const auto status=successful?(result.status==SettlementStatus::PartiallySucceeded
             ?PurchaseOrderState::PartiallyFilled:PurchaseOrderState::Filled):PurchaseOrderState::Rejected;
         orders.emplace(id,PurchaseOrder{id,intent.id,command.quote_id,command.quantity,result.filled_quantity,
@@ -1723,10 +1727,11 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         if constexpr(std::is_same_v<Command,PurchaseOrderCommand>) {
             candidate->recordOrder(command,result,registry_,goods_setup_);
         } else if constexpr(std::is_same_v<Command,CancelPurchaseOrderCommand>) {
-            const auto found=candidate->orders.find(command.order_id);
-            if(found!=candidate->orders.end() && candidate->intents.at(found->second.intent_id).actor==command.actor_id) {
-                result.order_id=found->first;result.intent_id=found->second.intent_id;
-                result.intent_version=candidate->intents.at(found->second.intent_id).revision;
+            const auto* found = candidate->orders.find(command.order_id);
+            if (found && candidate->intents.at(found->intent_id).actor == command.actor_id) {
+                result.order_id = found->id;
+                result.intent_id = found->intent_id;
+                result.intent_version = candidate->intents.at(found->intent_id).revision;
             }
         }
         return publish(std::move(candidate),result);
@@ -1983,17 +1988,17 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         const auto& quote=found->second;
         auto payment_limit=command.max_payment;
         if constexpr(std::is_same_v<Command,PurchaseOrderCommand>) {
-            const auto intent=state_->intents.find(command.intent_id);
-            if(intent==state_->intents.end()) return reject(SettlementReason::InvalidReference);
-            if(intent->second.actor!=command.actor_id) return reject(SettlementReason::Unauthorized);
-            if(intent->second.day!=command.time.day) return reject(SettlementReason::ExpiredIntent);
-            if(intent->second.revision!=command.intent_version) return reject(SettlementReason::StaleIntent);
-            const auto conversion=State::unitValue(intent->second,quote.product,goods_setup_);
+            const auto* intent = state_->intents.find(command.intent_id);
+            if(!intent) return reject(SettlementReason::InvalidReference);
+            if(intent->actor!=command.actor_id) return reject(SettlementReason::Unauthorized);
+            if(intent->day!=command.time.day) return reject(SettlementReason::ExpiredIntent);
+            if(intent->revision!=command.intent_version) return reject(SettlementReason::StaleIntent);
+            const auto conversion=State::unitValue(*intent,quote.product,goods_setup_);
             if(!conversion) return reject(SettlementReason::InvalidRequest);
-            if(command.quantity.value()>intent->second.remainingUnits().value() ||
-                command.quantity.value()>foodQuantityCeiling(intent->second.remainingNeed(),*conversion))
+            if(command.quantity.value()>intent->remainingUnits().value() ||
+                command.quantity.value()>foodQuantityCeiling(intent->remainingNeed(),*conversion))
                 return reject(SettlementReason::IntentLimit);
-            payment_limit=Money(std::min(command.max_payment.value(),intent->second.remainingBudget().value()));
+            payment_limit=Money(std::min(command.max_payment.value(),intent->remainingBudget().value()));
         } else if((goods_setup_.food_units.count(quote.product) &&
                   state_->intent_keys.count({command.time.day,command.actor_id,{}})) ||
                   state_->intent_keys.count({command.time.day,command.actor_id,quote.product})) {
@@ -2309,13 +2314,16 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
             candidate->intent_keys.emplace(key,*intent_id);
         }
     } else if constexpr(std::is_same_v<Command,CancelPurchaseOrderCommand>) {
-        const auto found=candidate->orders.find(command.order_id);
-        if(found==candidate->orders.end()) return reject(SettlementReason::InvalidReference);
-        auto& order=found->second;auto& intent=candidate->intents.at(order.intent_id);
-        if(intent.actor!=command.actor_id) return reject(SettlementReason::Unauthorized);
-        if(intent.day!=command.time.day) return reject(SettlementReason::ExpiredIntent);
-        if(!order.unfilled_quantity.value() || order.state==PurchaseOrderState::Cancelled)
+        const auto* found = candidate->orders.find(command.order_id);
+        if(!found) return reject(SettlementReason::InvalidReference);
+        const auto entry = found->intent_id;
+        const auto& active = candidate->intents.at(entry);
+        if(active.actor!=command.actor_id) return reject(SettlementReason::Unauthorized);
+        if(active.day!=command.time.day) return reject(SettlementReason::ExpiredIntent);
+        if(!found->unfilled_quantity.value() || found->state==PurchaseOrderState::Cancelled)
             return reject(SettlementReason::OrderClosed);
+        auto& order = candidate->orders.edit(command.order_id);
+        auto& intent = candidate->intents.edit(entry);
         order.cancelled_quantity=order.unfilled_quantity;order.planned_quantity=Quantity(0);
         order.state=PurchaseOrderState::Cancelled;
         if(intent.current_plan && *intent.current_plan==order.id) intent.current_plan.reset();
