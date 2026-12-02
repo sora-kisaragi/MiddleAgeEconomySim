@@ -1,0 +1,1276 @@
+{
+  "schema": "maes.village-opening.v1",
+  "profile_sha256": "bd760b1d0a19253b4d3c97a7881df950d0d836a0b7a2ddfc69c54e8c62ec5237",
+  "opening_cash_total": "150000",
+  "actor_count": 114,
+  "population": 100,
+  "store_count": 2,
+  "products": [
+    {
+      "product_id": "1",
+      "label": "パン",
+      "food_units": "2"
+    },
+    {
+      "product_id": "3",
+      "label": "小麦",
+      "food_units": "1"
+    },
+    {
+      "product_id": "4",
+      "label": "木材",
+      "food_units": "0"
+    },
+    {
+      "product_id": "2",
+      "label": "道具",
+      "food_units": "0"
+    }
+  ],
+  "opening_inventory": [],
+  "tools": [
+    {
+      "tool_id": "1",
+      "owner": "103",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "15",
+      "state": "0",
+      "acquired_day": "0"
+    },
+    {
+      "tool_id": "2",
+      "owner": "104",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "15",
+      "state": "0",
+      "acquired_day": "0"
+    },
+    {
+      "tool_id": "3",
+      "owner": "105",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "15",
+      "state": "0",
+      "acquired_day": "0"
+    },
+    {
+      "tool_id": "4",
+      "owner": "106",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "15",
+      "state": "0",
+      "acquired_day": "0"
+    },
+    {
+      "tool_id": "5",
+      "owner": "107",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "15",
+      "state": "0",
+      "acquired_day": "0"
+    },
+    {
+      "tool_id": "6",
+      "owner": "108",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "15",
+      "state": "0",
+      "acquired_day": "0"
+    },
+    {
+      "tool_id": "7",
+      "owner": "101",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "15",
+      "state": "0",
+      "acquired_day": "0"
+    },
+    {
+      "tool_id": "8",
+      "owner": "102",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "15",
+      "state": "0",
+      "acquired_day": "0"
+    },
+    {
+      "tool_id": "9",
+      "owner": "111",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "15",
+      "state": "0",
+      "acquired_day": "0"
+    },
+    {
+      "tool_id": "10",
+      "owner": "112",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "15",
+      "state": "0",
+      "acquired_day": "0"
+    }
+  ],
+  "loans": [],
+  "actors": [
+    {
+      "actor_id": "1",
+      "account_id": "1",
+      "key": "a-person-001",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "103"
+    },
+    {
+      "actor_id": "2",
+      "account_id": "2",
+      "key": "a-person-002",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "103"
+    },
+    {
+      "actor_id": "3",
+      "account_id": "3",
+      "key": "a-person-003",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "103"
+    },
+    {
+      "actor_id": "4",
+      "account_id": "4",
+      "key": "a-person-004",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "103"
+    },
+    {
+      "actor_id": "5",
+      "account_id": "5",
+      "key": "a-person-005",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "103"
+    },
+    {
+      "actor_id": "6",
+      "account_id": "6",
+      "key": "a-person-006",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "103"
+    },
+    {
+      "actor_id": "7",
+      "account_id": "7",
+      "key": "a-person-007",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "103"
+    },
+    {
+      "actor_id": "8",
+      "account_id": "8",
+      "key": "a-person-008",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "103"
+    },
+    {
+      "actor_id": "9",
+      "account_id": "9",
+      "key": "a-person-009",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "103"
+    },
+    {
+      "actor_id": "10",
+      "account_id": "10",
+      "key": "a-person-010",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "103"
+    },
+    {
+      "actor_id": "11",
+      "account_id": "11",
+      "key": "a-person-011",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "104"
+    },
+    {
+      "actor_id": "12",
+      "account_id": "12",
+      "key": "a-person-012",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "104"
+    },
+    {
+      "actor_id": "13",
+      "account_id": "13",
+      "key": "a-person-013",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "104"
+    },
+    {
+      "actor_id": "14",
+      "account_id": "14",
+      "key": "a-person-014",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "104"
+    },
+    {
+      "actor_id": "15",
+      "account_id": "15",
+      "key": "a-person-015",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "104"
+    },
+    {
+      "actor_id": "16",
+      "account_id": "16",
+      "key": "a-person-016",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "104"
+    },
+    {
+      "actor_id": "17",
+      "account_id": "17",
+      "key": "a-person-017",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "104"
+    },
+    {
+      "actor_id": "18",
+      "account_id": "18",
+      "key": "a-person-018",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "104"
+    },
+    {
+      "actor_id": "19",
+      "account_id": "19",
+      "key": "a-person-019",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "104"
+    },
+    {
+      "actor_id": "20",
+      "account_id": "20",
+      "key": "a-person-020",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "104"
+    },
+    {
+      "actor_id": "21",
+      "account_id": "21",
+      "key": "a-person-021",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "105"
+    },
+    {
+      "actor_id": "22",
+      "account_id": "22",
+      "key": "a-person-022",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "105"
+    },
+    {
+      "actor_id": "23",
+      "account_id": "23",
+      "key": "a-person-023",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "105"
+    },
+    {
+      "actor_id": "24",
+      "account_id": "24",
+      "key": "a-person-024",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "105"
+    },
+    {
+      "actor_id": "25",
+      "account_id": "25",
+      "key": "a-person-025",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "105"
+    },
+    {
+      "actor_id": "26",
+      "account_id": "26",
+      "key": "a-person-026",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "105"
+    },
+    {
+      "actor_id": "27",
+      "account_id": "27",
+      "key": "a-person-027",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "105"
+    },
+    {
+      "actor_id": "28",
+      "account_id": "28",
+      "key": "a-person-028",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "105"
+    },
+    {
+      "actor_id": "29",
+      "account_id": "29",
+      "key": "a-person-029",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "105"
+    },
+    {
+      "actor_id": "30",
+      "account_id": "30",
+      "key": "a-person-030",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "105"
+    },
+    {
+      "actor_id": "31",
+      "account_id": "31",
+      "key": "a-person-031",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "106"
+    },
+    {
+      "actor_id": "32",
+      "account_id": "32",
+      "key": "a-person-032",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "106"
+    },
+    {
+      "actor_id": "33",
+      "account_id": "33",
+      "key": "a-person-033",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "106"
+    },
+    {
+      "actor_id": "34",
+      "account_id": "34",
+      "key": "a-person-034",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "106"
+    },
+    {
+      "actor_id": "35",
+      "account_id": "35",
+      "key": "a-person-035",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "106"
+    },
+    {
+      "actor_id": "36",
+      "account_id": "36",
+      "key": "a-person-036",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "106"
+    },
+    {
+      "actor_id": "37",
+      "account_id": "37",
+      "key": "a-person-037",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "106"
+    },
+    {
+      "actor_id": "38",
+      "account_id": "38",
+      "key": "a-person-038",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "106"
+    },
+    {
+      "actor_id": "39",
+      "account_id": "39",
+      "key": "a-person-039",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "106"
+    },
+    {
+      "actor_id": "40",
+      "account_id": "40",
+      "key": "a-person-040",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "106"
+    },
+    {
+      "actor_id": "41",
+      "account_id": "41",
+      "key": "a-person-041",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "107"
+    },
+    {
+      "actor_id": "42",
+      "account_id": "42",
+      "key": "a-person-042",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "107"
+    },
+    {
+      "actor_id": "43",
+      "account_id": "43",
+      "key": "a-person-043",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "107"
+    },
+    {
+      "actor_id": "44",
+      "account_id": "44",
+      "key": "a-person-044",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "107"
+    },
+    {
+      "actor_id": "45",
+      "account_id": "45",
+      "key": "a-person-045",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "107"
+    },
+    {
+      "actor_id": "46",
+      "account_id": "46",
+      "key": "a-person-046",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "107"
+    },
+    {
+      "actor_id": "47",
+      "account_id": "47",
+      "key": "a-person-047",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "107"
+    },
+    {
+      "actor_id": "48",
+      "account_id": "48",
+      "key": "a-person-048",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "107"
+    },
+    {
+      "actor_id": "49",
+      "account_id": "49",
+      "key": "a-person-049",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "108"
+    },
+    {
+      "actor_id": "50",
+      "account_id": "50",
+      "key": "a-person-050",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "108"
+    },
+    {
+      "actor_id": "51",
+      "account_id": "51",
+      "key": "a-person-051",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "108"
+    },
+    {
+      "actor_id": "52",
+      "account_id": "52",
+      "key": "a-person-052",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "108"
+    },
+    {
+      "actor_id": "53",
+      "account_id": "53",
+      "key": "a-person-053",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "108"
+    },
+    {
+      "actor_id": "54",
+      "account_id": "54",
+      "key": "a-person-054",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "108"
+    },
+    {
+      "actor_id": "55",
+      "account_id": "55",
+      "key": "a-person-055",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "108"
+    },
+    {
+      "actor_id": "56",
+      "account_id": "56",
+      "key": "a-person-056",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "108"
+    },
+    {
+      "actor_id": "57",
+      "account_id": "57",
+      "key": "a-person-057",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "101"
+    },
+    {
+      "actor_id": "58",
+      "account_id": "58",
+      "key": "a-person-058",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "101"
+    },
+    {
+      "actor_id": "59",
+      "account_id": "59",
+      "key": "a-person-059",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "101"
+    },
+    {
+      "actor_id": "60",
+      "account_id": "60",
+      "key": "a-person-060",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "101"
+    },
+    {
+      "actor_id": "61",
+      "account_id": "61",
+      "key": "a-person-061",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "101"
+    },
+    {
+      "actor_id": "62",
+      "account_id": "62",
+      "key": "a-person-062",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "101"
+    },
+    {
+      "actor_id": "63",
+      "account_id": "63",
+      "key": "a-person-063",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "101"
+    },
+    {
+      "actor_id": "64",
+      "account_id": "64",
+      "key": "a-person-064",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "101"
+    },
+    {
+      "actor_id": "65",
+      "account_id": "65",
+      "key": "a-person-065",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "101"
+    },
+    {
+      "actor_id": "66",
+      "account_id": "66",
+      "key": "a-person-066",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "101"
+    },
+    {
+      "actor_id": "67",
+      "account_id": "67",
+      "key": "a-person-067",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "102"
+    },
+    {
+      "actor_id": "68",
+      "account_id": "68",
+      "key": "a-person-068",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "102"
+    },
+    {
+      "actor_id": "69",
+      "account_id": "69",
+      "key": "a-person-069",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "102"
+    },
+    {
+      "actor_id": "70",
+      "account_id": "70",
+      "key": "a-person-070",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "102"
+    },
+    {
+      "actor_id": "71",
+      "account_id": "71",
+      "key": "a-person-071",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "102"
+    },
+    {
+      "actor_id": "72",
+      "account_id": "72",
+      "key": "a-person-072",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "102"
+    },
+    {
+      "actor_id": "73",
+      "account_id": "73",
+      "key": "a-person-073",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "102"
+    },
+    {
+      "actor_id": "74",
+      "account_id": "74",
+      "key": "a-person-074",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "102"
+    },
+    {
+      "actor_id": "75",
+      "account_id": "75",
+      "key": "a-person-075",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "102"
+    },
+    {
+      "actor_id": "76",
+      "account_id": "76",
+      "key": "a-person-076",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "102"
+    },
+    {
+      "actor_id": "77",
+      "account_id": "77",
+      "key": "a-person-077",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "111"
+    },
+    {
+      "actor_id": "78",
+      "account_id": "78",
+      "key": "a-person-078",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "111"
+    },
+    {
+      "actor_id": "79",
+      "account_id": "79",
+      "key": "a-person-079",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "111"
+    },
+    {
+      "actor_id": "80",
+      "account_id": "80",
+      "key": "a-person-080",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "111"
+    },
+    {
+      "actor_id": "81",
+      "account_id": "81",
+      "key": "a-person-081",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "112"
+    },
+    {
+      "actor_id": "82",
+      "account_id": "82",
+      "key": "a-person-082",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "112"
+    },
+    {
+      "actor_id": "83",
+      "account_id": "83",
+      "key": "a-person-083",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "112"
+    },
+    {
+      "actor_id": "84",
+      "account_id": "84",
+      "key": "a-person-084",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "112"
+    },
+    {
+      "actor_id": "85",
+      "account_id": "85",
+      "key": "a-person-085",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "109"
+    },
+    {
+      "actor_id": "86",
+      "account_id": "86",
+      "key": "a-person-086",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "109"
+    },
+    {
+      "actor_id": "87",
+      "account_id": "87",
+      "key": "a-person-087",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "109"
+    },
+    {
+      "actor_id": "88",
+      "account_id": "88",
+      "key": "a-person-088",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "109"
+    },
+    {
+      "actor_id": "89",
+      "account_id": "89",
+      "key": "a-person-089",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "109"
+    },
+    {
+      "actor_id": "90",
+      "account_id": "90",
+      "key": "a-person-090",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "109"
+    },
+    {
+      "actor_id": "91",
+      "account_id": "91",
+      "key": "a-person-091",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "109"
+    },
+    {
+      "actor_id": "92",
+      "account_id": "92",
+      "key": "a-person-092",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "109"
+    },
+    {
+      "actor_id": "93",
+      "account_id": "93",
+      "key": "a-person-093",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "110"
+    },
+    {
+      "actor_id": "94",
+      "account_id": "94",
+      "key": "a-person-094",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "110"
+    },
+    {
+      "actor_id": "95",
+      "account_id": "95",
+      "key": "a-person-095",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "110"
+    },
+    {
+      "actor_id": "96",
+      "account_id": "96",
+      "key": "a-person-096",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "110"
+    },
+    {
+      "actor_id": "97",
+      "account_id": "97",
+      "key": "a-person-097",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "110"
+    },
+    {
+      "actor_id": "98",
+      "account_id": "98",
+      "key": "a-person-098",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "110"
+    },
+    {
+      "actor_id": "99",
+      "account_id": "99",
+      "key": "a-person-099",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "110"
+    },
+    {
+      "actor_id": "100",
+      "account_id": "100",
+      "key": "a-person-100",
+      "kind": "person",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "350",
+      "assigned_opening_employer": "110"
+    },
+    {
+      "actor_id": "101",
+      "account_id": "101",
+      "key": "b-bakery-1",
+      "kind": "business",
+      "owner": "7",
+      "store_id": null,
+      "opening_cash": "5000",
+      "assigned_opening_employer": null
+    },
+    {
+      "actor_id": "102",
+      "account_id": "102",
+      "key": "b-bakery-2",
+      "kind": "business",
+      "owner": "8",
+      "store_id": null,
+      "opening_cash": "5000",
+      "assigned_opening_employer": null
+    },
+    {
+      "actor_id": "103",
+      "account_id": "103",
+      "key": "b-farm-1",
+      "kind": "business",
+      "owner": "1",
+      "store_id": null,
+      "opening_cash": "5000",
+      "assigned_opening_employer": null
+    },
+    {
+      "actor_id": "104",
+      "account_id": "104",
+      "key": "b-farm-2",
+      "kind": "business",
+      "owner": "2",
+      "store_id": null,
+      "opening_cash": "5000",
+      "assigned_opening_employer": null
+    },
+    {
+      "actor_id": "105",
+      "account_id": "105",
+      "key": "b-farm-3",
+      "kind": "business",
+      "owner": "3",
+      "store_id": null,
+      "opening_cash": "5000",
+      "assigned_opening_employer": null
+    },
+    {
+      "actor_id": "106",
+      "account_id": "106",
+      "key": "b-farm-4",
+      "kind": "business",
+      "owner": "4",
+      "store_id": null,
+      "opening_cash": "5000",
+      "assigned_opening_employer": null
+    },
+    {
+      "actor_id": "107",
+      "account_id": "107",
+      "key": "b-forest-1",
+      "kind": "business",
+      "owner": "5",
+      "store_id": null,
+      "opening_cash": "5000",
+      "assigned_opening_employer": null
+    },
+    {
+      "actor_id": "108",
+      "account_id": "108",
+      "key": "b-forest-2",
+      "kind": "business",
+      "owner": "6",
+      "store_id": null,
+      "opening_cash": "5000",
+      "assigned_opening_employer": null
+    },
+    {
+      "actor_id": "109",
+      "account_id": "109",
+      "key": "b-shop-1",
+      "kind": "business",
+      "owner": "11",
+      "store_id": "1",
+      "opening_cash": "5000",
+      "assigned_opening_employer": null
+    },
+    {
+      "actor_id": "110",
+      "account_id": "110",
+      "key": "b-shop-2",
+      "kind": "business",
+      "owner": "12",
+      "store_id": "2",
+      "opening_cash": "5000",
+      "assigned_opening_employer": null
+    },
+    {
+      "actor_id": "111",
+      "account_id": "111",
+      "key": "b-tools-1",
+      "kind": "business",
+      "owner": "9",
+      "store_id": null,
+      "opening_cash": "5000",
+      "assigned_opening_employer": null
+    },
+    {
+      "actor_id": "112",
+      "account_id": "112",
+      "key": "b-tools-2",
+      "kind": "business",
+      "owner": "10",
+      "store_id": null,
+      "opening_cash": "5000",
+      "assigned_opening_employer": null
+    },
+    {
+      "actor_id": "113",
+      "account_id": "113",
+      "key": "government",
+      "kind": "government",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "50000",
+      "assigned_opening_employer": null
+    },
+    {
+      "actor_id": "114",
+      "account_id": "114",
+      "key": "lender",
+      "kind": "lender",
+      "owner": null,
+      "store_id": null,
+      "opening_cash": "5000",
+      "assigned_opening_employer": null
+    }
+  ]
+}
