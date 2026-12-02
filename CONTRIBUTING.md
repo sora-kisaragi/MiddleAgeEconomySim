@@ -193,3 +193,14 @@ RuntimeGoods.openFoodIntent/openProductIntent、Market.placeOrder/transactOrder/
 給与、売買、融資/返済、政府予算はそれぞれの専用入口を使ってください。
 出資返還・汎用持出し・家計の自動立替は無効です。家計/事業間や制度主体を経由する
 無償のGoodsFlow Transferも拒否します。原価付きの事業間物流と家計間移転だけを残します。
+
+## 日次12段階への接続（#55）
+
+日次driverは `DailyPhase` の1〜12を順に通し、人物・事業をActorId昇順で処理してください。
+RuntimeGoodsの生産・購入意思/注文・消費・融資には該当phaseを渡します。家計購入は8、
+食事は9、返済は10、分配は11、翌日価格と労働枠失効は12です。phase 9の食事結果は
+次の日のphase 1へ渡し、当日の能力を書き換えません。
+
+`--timeline` はDAY_STARTED、12件のPHASE_ENTERED、DAY_COMPLETEDを日ごとに出力します。
+同じ設定の再実行ではtimelineと日次CSVを両方比較してください。これは診断出力であり、
+永続ジャーナル、DayCommitted、途中再開は#56の入口を使います。

@@ -160,5 +160,7 @@ TEST(LoanRuntimeTest, ActualDailyLoanOriginationAndNextDayInterestUseOneContract
     EXPECT_EQ(lender.activeLoans()[0].total_interest_accrued,Money(5));
     EXPECT_EQ(lender.activeLoans()[0].interest_repaid,Money(5));
     EXPECT_EQ(lender.activeLoans()[0].accrued_interest,Money(0));
-    EXPECT_EQ(lender.cash(),969);
+    // Daily phase 11 returns each realized sale profit to the owner. At phase 10
+    // on day 31 the borrower therefore repays 96 (interest 5 + principal 91).
+    EXPECT_EQ(lender.cash(),996);
 }

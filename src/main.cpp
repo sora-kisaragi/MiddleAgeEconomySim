@@ -181,7 +181,7 @@ int main(int argc, char* argv[]) {
         const auto day_start = timeline ? timeline->beginDay(static_cast<std::uint64_t>(day))
             : economy::GameTime(static_cast<std::uint64_t>(day), 1, 0);
         std::cout << "\n=== Day " << day_start.day << " ===\n";
-        if (!simulateDay(people, businesses, market, government, loan_provider, trade_routes)) {
+        if (!simulateDay(people, businesses, market, government, loan_provider, trade_routes, timeline.get())) {
             std::cerr << "Day " << day << " の処理が完了しなかったため終了します。\n";
             return 1;
         }

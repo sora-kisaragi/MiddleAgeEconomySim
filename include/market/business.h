@@ -48,11 +48,11 @@ public:
     std::int64_t goodsStock() const {
         return runtime_goods ? runtime_goods->balance(id.value(), product) : stock;
     }
-    void produceGoods(int quantity) {
+    void produceGoods(int quantity, unsigned int phase = 6) {
         if (!runtime_goods) throw std::logic_error("production requires goods ledger");
         if (quantity < 0) throw std::invalid_argument("negative production");
         if (!quantity) return;
-        if (!runtime_goods->move(id.value(), product, quantity, economy::GoodsFlowKind::Production))
+        if (!runtime_goods->move(id.value(), product, quantity, economy::GoodsFlowKind::Production, {}, phase))
             throw std::runtime_error("production rejected");
     }
 

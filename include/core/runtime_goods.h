@@ -103,12 +103,13 @@ public:
         return publishOffer(seller,product,reference_price,channelFor(buyer,seller),day_);
     }
     economy::SettlementResult trade(economy::ActorId buyer, const economy::Quote& quote,
-                                     std::int64_t quantity, std::int64_t max_payment, bool allow_partial=false) {
+                                     std::int64_t quantity, std::int64_t max_payment, bool allow_partial=false,
+                                     unsigned int phase=6) {
         const auto& actor=registry_.actor(buyer);
         const auto controller=actor.kind==economy::ActorKind::Person
             ? std::optional<economy::ActorId>(buyer):actor.owner_person_id;
         const economy::TradeCommand command{economy::CommandId(++command_),std::string(64,'a'),
-            service_.stateVersion(),economy::GameTime(day_,6,++sequence_),buyer,controller,
+            service_.stateVersion(),economy::GameTime(day_,phase,++sequence_),buyer,controller,
             quote.id,quote.price_version,economy::Quantity(quantity),economy::Money(max_payment),allow_partial};
         const auto result=service_.execute(command);
         last_trade_result_=result;
@@ -130,9 +131,10 @@ public:
         return it!=products_.end() && food_units_.count(it->second);
     }
     economy::SettlementResult openFoodIntent(economy::ActorId actor,std::int64_t need,
-                                              std::int64_t budget,std::int64_t max_units) {
+                                              std::int64_t budget,std::int64_t max_units,
+                                              unsigned int phase=6) {
         const economy::FoodIntentCommand command{economy::CommandId(++command_),std::string(64,'a'),
-            service_.stateVersion(),economy::GameTime(day_,6,++sequence_),actor,actor,
+            service_.stateVersion(),economy::GameTime(day_,phase,++sequence_),actor,actor,
             economy::Quantity(need),economy::Money(budget),economy::Quantity(max_units)};
         return service_.execute(command);
     }
@@ -158,12 +160,13 @@ public:
         return found==products_.end()?0:service_.productDemand(found->second,day_).value();
     }
     economy::SettlementResult placeOrder(economy::ActorId actor,economy::IntentId intent_id,
-            const economy::Quote& quote,std::int64_t quantity,std::int64_t cap,bool partial=false) {
+            const economy::Quote& quote,std::int64_t quantity,std::int64_t cap,bool partial=false,
+            unsigned int phase=6) {
         const auto intent=service_.intent(intent_id);
         const auto& record=registry_.actor(actor);
         const auto controller=record.kind==economy::ActorKind::Person?std::optional<economy::ActorId>(actor):record.owner_person_id;
         const economy::PurchaseOrderCommand command{economy::CommandId(++command_),std::string(64,'a'),
-            service_.stateVersion(),economy::GameTime(day_,6,++sequence_),actor,controller,quote.id,quote.price_version,
+            service_.stateVersion(),economy::GameTime(day_,phase,++sequence_),actor,controller,quote.id,quote.price_version,
             economy::Quantity(quantity),economy::Money(cap),partial,intent_id,intent.revision};
         const auto result=service_.execute(command);last_trade_result_=result;return result;
     }
@@ -259,10 +262,11 @@ public:
         return kind==economy::ActorKind::Business || kind==economy::ActorKind::Government;
     }
     bool originateLoan(economy::ActorId lender, economy::ActorId borrower, std::int64_t amount,
-                       std::int64_t rate_basis_points, std::int64_t grace_days = 7) {
+                       std::int64_t rate_basis_points, std::int64_t grace_days = 7,
+                       unsigned int phase = 6) {
         if (amount <= 0 || rate_basis_points < 0 || grace_days < 0) return false;
         const economy::LoanOriginationCommand command{economy::CommandId(++command_),std::string(64,'a'),
-            service_.stateVersion(),economy::GameTime(day_,6,++sequence_),lender,{},borrower,
+            service_.stateVersion(),economy::GameTime(day_,phase,++sequence_),lender,{},borrower,
             economy::Money(amount),rate_basis_points,grace_days};
         return service_.execute(command).status == economy::SettlementStatus::Succeeded;
     }
@@ -286,13 +290,14 @@ public:
         return service_.goodsBalance(actor, products_.at(product)).value();
     }
     bool move(economy::ActorId actor, const std::string& product, std::int64_t amount,
-              economy::GoodsFlowKind kind, std::optional<economy::ActorId> to = {}) {
+              economy::GoodsFlowKind kind, std::optional<economy::ActorId> to = {},
+              unsigned int phase = 6) {
         const auto& record = registry_.actor(actor);
         const auto controller = record.kind == economy::ActorKind::Person
             ? std::optional<economy::ActorId>(actor) : record.owner_person_id;
         const auto sequence = ++sequence_;
         const economy::GoodsFlowCommand command{economy::CommandId(++command_),
-            std::string(64, 'a'), service_.stateVersion(), economy::GameTime(day_, 6, sequence),
+            std::string(64, 'a'), service_.stateVersion(), economy::GameTime(day_, phase, sequence),
             actor, controller, kind, products_.at(product), economy::Quantity(amount), to};
         return service_.execute(command).status == economy::SettlementStatus::Succeeded;
     }

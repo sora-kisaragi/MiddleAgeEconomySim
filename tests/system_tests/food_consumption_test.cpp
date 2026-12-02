@@ -43,8 +43,9 @@ TEST_F(FoodConsumptionTest, PurchasedFood_IsConsumedWithoutRemovingTools) {
     runDay();
     EXPECT_EQ(people[0].runtime_goods->balance(*people[0].id, "道具"), 1);
     EXPECT_EQ(people[0].satisfaction, 60);
-    EXPECT_EQ(people[0].cash(), 90);
-    EXPECT_EQ(businesses[0].cash(), 10);
+    EXPECT_EQ(people[0].cash(), 99);
+    EXPECT_EQ(businesses[0].cash(), 0);
+    EXPECT_EQ(government.cash(),1);
     EXPECT_EQ(businesses[0].goodsStock(), 0);
 }
 TEST_F(FoodConsumptionTest, FoodReserve_LastTwoDaysThenHunger) {
@@ -73,7 +74,8 @@ TEST_F(FoodConsumptionTest, BreadReplacesUnfilledWheatOrderWithinTheSameActualDa
     people[0].money=100;businesses[0].stock=0;
     Business bakery;bakery.product="パン";bakery.price=10;bakery.stock=1;businesses.push_back(bakery);
     runDay();
-    EXPECT_EQ(people[0].cash(),90);EXPECT_EQ(businesses[0].cash(),0);EXPECT_EQ(businesses[1].cash(),10);
+    EXPECT_EQ(people[0].cash(),99);EXPECT_EQ(businesses[0].cash(),0);EXPECT_EQ(businesses[1].cash(),0);
+    EXPECT_EQ(government.cash(),1);
     EXPECT_EQ(people[0].satisfaction,60);
     const auto runtime=people[0].runtime_goods;const auto intent=runtime->foodIntent(*people[0].id);ASSERT_TRUE(intent);
     EXPECT_EQ(intent->fulfilled,economy::Quantity(1));EXPECT_EQ(intent->spent,economy::Money(10));
