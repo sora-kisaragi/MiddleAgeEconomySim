@@ -29,12 +29,10 @@ DecisionDraft employmentDraft(const EmploymentPlan& plan, ActorId actor, GameTim
         {plan.config_hash, "traits.v1", "employment.v1", "work-finance.v1"}, std::move(parameters), {}};
 }
 
-DecisionExecution select(const DecisionRequest& request, const ActorRegistry& registry, SettlementService& service,
-                         ReasonCode reason) {
+DecisionResponse select(const DecisionRequest& request, ReasonCode reason) {
     const auto& choice = request.candidates().back();
-    return DecisionInvocation(request, request.runId()).receive(registry, service, request.runId(),
-        {"decision.v1", request.decisionId(), request.inputHash(), choice.id,
-         std::holds_alternative<PassAction>(choice.action) ? ReasonCode::NoAction : reason}, {});
+    return {"decision.v1", request.decisionId(), request.inputHash(), choice.id,
+        std::holds_alternative<PassAction>(choice.action) ? ReasonCode::NoAction : reason};
 }
 
 } // namespace
@@ -61,6 +59,12 @@ void RuntimeGoods::validateEmploymentPlan(const EmploymentPlan& plan, std::uint6
     for (auto worker : plan.looking_for_work) {
         if (!capacities.count(worker)) throw std::invalid_argument("work seeker lacks today's labor capacity");
     }
+    for (const auto& [worker, employers] : plan.allowed_employers) {
+        if (!capacities.count(worker) || !plan.looking_for_work.count(worker) || employers.empty() ||
+            std::any_of(employers.begin(), employers.end(), [&](ActorId employer) { return !plan.businesses.count(employer); })) {
+            throw std::invalid_argument("employment restriction does not match today's people and companies");
+        }
+    }
 }
 
 std::map<ActorId, OpenJobs> RuntimeGoods::runEmploymentPhase(const EmploymentPlan& plan,
@@ -75,7 +79,10 @@ std::map<ActorId, OpenJobs> RuntimeGoods::runEmploymentPhase(const EmploymentPla
     std::map<JobOfferId, ObservedJobOffer> open;
     const auto nextTime = [&] { return GameTime(day_, 3, ++sequence_); };
     const auto already_allocated = service_.laborSlots();
-    for (const auto& [business, target] : plan.businesses) {
+    std::vector<ActorId> employers;
+    for (const auto& [business, target] : plan.businesses) employers.push_back(business);
+    for (const auto business : decisionOrder(3, std::move(employers))) {
+        const auto& target = plan.businesses.at(business);
         const auto& actor = registry_.actor(business);
         Quantity allocated(0), owner_allocated(0), paid_slots(0);
         Money paid_wages(0);
@@ -105,7 +112,7 @@ std::map<ActorId, OpenJobs> RuntimeGoods::runEmploymentPhase(const EmploymentPla
         auto draft = employmentDraft(plan, business, nextTime(), "job-posting", std::move(parameters));
         draft.candidates = {{"pass", PassAction{"skip-posting"}}, {"post-job", *posting}};
         const auto request = makeDecisionRequest(registry_, service_, std::move(draft));
-        const auto chosen = select(request, registry_, service_, ReasonCode::ProductionTarget);
+        const auto chosen = choose(request, select(request, ReasonCode::ProductionTarget));
         if (chosen.receipt.status != ReceiptStatus::Prepared) throw std::logic_error("job posting was not prepared");
         const auto& a = std::get<PostJobAction>(chosen.selected.action);
         postings.emplace(business, OpenJobs{a.slots, Quantity(0), needed.subtract(a.slots)});
@@ -114,29 +121,33 @@ std::map<ActorId, OpenJobs> RuntimeGoods::runEmploymentPhase(const EmploymentPla
     }
     std::vector<ActorId> workers;
     for (const auto& [worker, capacity] : capacities) workers.push_back(worker);
-    if (!workers.empty()) std::rotate(workers.begin(), workers.begin() + (day_ - 1) % workers.size(), workers.end());
+    if (drivesDecisions()) workers = decisionOrder(3, std::move(workers));
+    else if (!workers.empty()) std::rotate(workers.begin(), workers.begin() + (day_ - 1) % workers.size(), workers.end());
     for (auto worker : workers) {
         if (!plan.looking_for_work.count(worker)) continue;
         std::set<JobOfferId> unavailable;
         while (service_.remainingCapacity(worker).value() && !open.empty()) {
             ObservationParameters parameters;
             parameters.purpose = "job-application";
+            const auto acceptable = plan.allowed_employers.find(worker);
             for (const auto& [id, job] : open) {
-                if (!unavailable.count(id) && registry_.actor(job.employer).owner_person_id != worker) {
+                if (!unavailable.count(id) && registry_.actor(job.employer).owner_person_id != worker &&
+                    (acceptable == plan.allowed_employers.end() || acceptable->second.count(job.employer))) {
                     parameters.public_jobs.push_back(job);
                 }
             }
             const auto request = makeEmploymentRequest(registry_, service_,
                 employmentDraft(plan, worker, nextTime(), "job-application", std::move(parameters)),
                 plan.loyalty_bps, plan.search_limit);
-            const auto chosen = select(request, registry_, service_, ReasonCode::WorkIncome);
+            const auto chosen = choose(request, select(request, ReasonCode::WorkIncome));
             if (chosen.receipt.status == ReceiptStatus::Passed) break;
             const auto& a = std::get<AcceptJobAction>(chosen.selected.action);
             auto& offer = open.at(a.offer);
             const auto& business = registry_.actor(offer.employer);
-            const auto hired = service_.execute(EmploymentCommand{CommandId(++command_), request.inputHash(),
-                request.stateVersion(), request.time(), business.id, business.owner_person_id, worker,
-                a.labor, offer.gross_wage.multiply(a.labor.value())});
+            const auto hired = chosen.settlement ? *chosen.settlement :
+                service_.execute(EmploymentCommand{CommandId(++command_), request.inputHash(), request.stateVersion(),
+                    request.time(), business.id, business.owner_person_id, worker,
+                    a.labor, offer.gross_wage.multiply(a.labor.value())});
             if (hired.status == SettlementStatus::Rejected) {
                 if (hired.reason != SettlementReason::InsufficientFunds && hired.reason != SettlementReason::LaborCapacityExceeded) {
                     throw std::logic_error("prepared employment command was rejected");

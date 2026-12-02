@@ -116,6 +116,14 @@ MerchantRestockResult RuntimeGoods::restockMerchant(const MerchantRestockCycle& 
         const auto capacity = service_.merchantHandling(merchant, day_)->remaining.value();
         const auto spare = std::max<std::int64_t>(0, capacity - result.capacity_reserved_for_sales.value());
         const auto stock = holdings.at(plan.product);
+        if (const auto frozen = input.confirmed_target.find(plan.product); frozen != input.confirmed_target.end()) {
+            plan.target = frozen->second;
+            plan.shortage = Quantity(std::max<std::int64_t>(0, plan.target.value() - stock.value()));
+        }
+        if (input.confirmed_stock_budget) {
+            const auto left = std::max<std::int64_t>(0, input.confirmed_stock_budget->value() - result.spending.value());
+            plan.restock_budget = Money(std::min(left, plan.restock_budget.value()));
+        }
         const auto wanted_for_today = std::max<std::int64_t>(0, today_sales.at(plan.product).value() - stock.value());
         const auto today = std::min({spare / 2, wanted_for_today, plan.shortage.value()});
         const auto future = std::min(spare - today * 2,
@@ -143,8 +151,7 @@ MerchantRestockResult RuntimeGoods::restockMerchant(const MerchantRestockCycle& 
                 {cycle.run_id, "d" + std::to_string(day_) + ".p7.a" + std::to_string(merchant.value()) +
                     ".stock.s" + std::to_string(time.sequence_in_day), merchant, time, "restock",
                  {cycle.config_hash, "traits.v1", "merchant-orders.v1", "merchant.v1"}, params, candidates});
-            const auto action = DecisionInvocation(request, cycle.run_id).invokeLocal(MerchantRestockPolicy(), registry_, service_,
-                [&] { return CommandId(++command_); });
+            const auto action = choose(request, MerchantRestockPolicy());
             if (action.receipt.status == ReceiptStatus::Passed) break;
             if (std::holds_alternative<SetPurchaseIntentAction>(action.selected.action)) {
                 if (action.receipt.status != ReceiptStatus::Applied || !action.receipt.intent) {

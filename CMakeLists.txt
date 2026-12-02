@@ -53,6 +53,10 @@ add_subdirectory(tests)
 if(TARGET ${PROJECT_NAME})
   add_executable(simulation_failure_cli tests/cli_failure_stub.cpp src/main.cpp src/agent.cpp
     src/personality.cpp src/simulation_options.cpp src/settlement_service.cpp src/settlement_journal.cpp src/run_output.cpp src/run_report.cpp)
+  target_compile_definitions(simulation_failure_cli PRIVATE ECONOMY_LEGACY_CLI_TEST_STUB=1)
+  add_test(NAME CliScenario.Village
+    COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${PROJECT_NAME}>"
+      "-DOUTPUT_DIR=${CMAKE_BINARY_DIR}/village-cli-test" -P "${CMAKE_SOURCE_DIR}/tests/cli_village.cmake")
   add_test(NAME CliScenario.FailedDay
     COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:simulation_failure_cli>"
       -P "${CMAKE_SOURCE_DIR}/tests/cli_failure.cmake")

@@ -381,6 +381,7 @@ std::string SettlementService::openingJournalPayload(const std::string& scenario
     if (!goods_setup_.merchant_units_per_labor.empty()) {
         wire.fields(std::string("merchant-handling.v1"), goods_setup_.merchant_units_per_labor);
     }
+    if (goods_setup_.require_village_checkpoints) wire.put(std::string("village-checkpoints.v1"));
     return wire.bytes();
 }
 
@@ -559,10 +560,55 @@ void SettlementService::commitDay(std::uint64_t day, CommittedDayData data) {
             }
         }
     }
+    if (goods_setup_.require_village_checkpoints && !data.village) {
+        throw std::invalid_argument("configured village requires a complete next-day checkpoint");
+    }
+    if (data.village) {
+        const auto& village = *data.village;
+        if (!data.economy || village.effective_day != day + 1 ||
+            village.effective_day > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+            throw std::invalid_argument("invalid next-day village date");
+        }
+        std::set<std::tuple<ActorId, ProductId, TradeChannel>> keys;
+        for (const auto& row : village.prices) {
+            if (!row.price.value() || !findQuote(row.seller, row.product, day, row.channel) ||
+                !keys.emplace(row.seller, row.product, row.channel).second) {
+                throw std::invalid_argument("next-day price needs a unique today listing");
+            }
+        }
+        if (keys.size() != publicQuotes(day).size()) throw std::invalid_argument("incomplete next-day quote book");
+        if (village.plans.size() != goods_setup_.primary_production.size() + goods_setup_.processing_production.size()) {
+            throw std::invalid_argument("incomplete next-day operating plan set");
+        }
+        for (const auto& [actor, plan] : village.plans) {
+            const auto& business = registry_.actor(actor);
+            const auto* rule = hasPrimaryProduction(actor) ? &primaryProductionRule(actor) :
+                hasProcessingProduction(actor) ? &processingProductionRule(actor) : nullptr;
+            if (!business.active || business.kind != ActorKind::Business || !rule || plan.recipe != rule->recipe ||
+                plan.version != village.effective_day || plan.target_batches.value() > rule->daily_batches.value() ||
+                plan.planned_batches.value() > plan.target_batches.value() ||
+                plan.wages.add(plan.materials).add(plan.tools).add(plan.purchases).add(plan.reserve).value() >
+                    balance(business.account_id).value()) {
+                throw std::invalid_argument("invalid next-day business plan");
+            }
+        }
+        if (village.shops.size() != goods_setup_.merchant_units_per_labor.size()) {
+            throw std::invalid_argument("incomplete next-day merchant plan set");
+        }
+        for (const auto& [actor, shop] : village.shops) {
+            if (!goods_setup_.merchant_units_per_labor.count(actor) ||
+                !keys.count({actor, shop.product, TradeChannel::Retail}) ||
+                shop.wage_budget.add(shop.stock_budget).add(shop.reserve).value() >
+                    balance(registry_.accountFor(actor).id).value()) {
+                throw std::invalid_argument("invalid next-day merchant plan");
+            }
+        }
+    }
     journal_wire::Writer wire;
     wire.fields(day, state_->version, state_->initial_total, data);
     if (!data.life.empty()) wire.fields(std::string("life-day.v1"), data.life);
     if (data.economy) wire.fields(std::string("economy-day.v1"), *data.economy);
+    if (data.village) wire.fields(std::string("village-day.v1"), *data.village);
     if (journal_ || replay_record_) appendJournal(JournalKind::DayCommitted, wire.bytes());
     journal_open_day_.reset();
     journal_last_day_ = day;
@@ -576,6 +622,15 @@ std::vector<DecisionTrace> SettlementService::decisionTraces(bool committed_only
         if (!committed_only || trace.time.day <= lastCommittedDay()) traces.push_back(trace);
     }
     return traces;
+}
+
+std::vector<DecisionTrace> SettlementService::committedDecisionDay(std::uint64_t day) const {
+    if (!day || day > lastCommittedDay()) return {};
+    const auto begin = std::lower_bound(decision_traces_.begin(), decision_traces_.end(), day,
+        [](const DecisionTrace& trace, std::uint64_t value) { return trace.time.day < value; });
+    const auto end = std::upper_bound(begin, decision_traces_.end(), day,
+        [](std::uint64_t value, const DecisionTrace& trace) { return value < trace.time.day; });
+    return {begin, end};
 }
 
 void SettlementService::recordDecisionTrace(DecisionTrace trace) {
@@ -613,6 +668,8 @@ void SettlementService::recordDecisionTrace(DecisionTrace trace) {
                     const auto deciding_actor = [&] {
                         if constexpr (std::is_same_v<std::decay_t<decltype(row)>, LoanOriginationCommand>) {
                             return row.borrower;
+                        } else if constexpr (std::is_same_v<std::decay_t<decltype(row)>, EmploymentCommand>) {
+                            return row.worker;
                         } else {
                             return row.actor_id;
                         }
@@ -743,6 +800,10 @@ JournalRecovery SettlementService::recoverJournal(JournalReader& reader, const s
                     if (!wire.empty()) {
                         if (wire.get<std::string>() != "economy-day.v1") throw std::runtime_error("unknown economic day extension");
                         data.economy = wire.get<CommittedEconomyData>();
+                    }
+                    if (!wire.empty()) {
+                        if (wire.get<std::string>() != "village-day.v1") throw std::runtime_error("unknown village day extension");
+                        data.village = wire.get<CommittedVillageData>();
                     }
                     wire.end();
                     journalDayCommitted(day, std::move(data));
@@ -1364,6 +1425,10 @@ DatedProductionPlan SettlementService::planDatedProduction(ActorId actor, std::u
     if (day == 0 || day != state_->labor_day) throw std::invalid_argument("production needs today's labor");
     PrimaryProductionPlan plan{rule.recipe, Quantity(0), Quantity(0), Quantity(0), {}};
     auto remaining_batches = rule.daily_batches;
+    if (journal_last_data_ && journal_last_data_->village && journal_last_data_->village->effective_day == day) {
+        const auto confirmed = journal_last_data_->village->plans.at(actor).planned_batches;
+        remaining_batches = Quantity(std::min(remaining_batches.value(), confirmed.value()));
+    }
     for (auto row = state_->goods_history.rbegin(); row != state_->goods_history.rend() && row->time.day == day; ++row) {
         if (row->time.phase == phase && row->actor_id == actor && row->product_id == rule.product &&
             row->kind == GoodsEntryKind::Production) {
@@ -1468,6 +1533,15 @@ Quote SettlementService::publishQuote(ActorId seller, ProductId product, Money u
     case TradeChannel::Wholesale: if(store) throw std::invalid_argument("wholesale quote needs producer"); break;
     case TradeChannel::ProducerInput: break;
     default: throw std::invalid_argument("unknown trade channel");
+    }
+    if (journal_last_data_ && journal_last_data_->village && journal_last_data_->village->effective_day == day) {
+        const auto& book = journal_last_data_->village->prices;
+        const auto published = std::find_if(book.begin(), book.end(), [&](const NextQuoteData& row) {
+            return row.seller == seller && row.product == product && row.channel == channel;
+        });
+        if (published == book.end() || !(published->price == unit_price) || price_version != day) {
+            throw std::invalid_argument("intraday quote differs from the committed previous-day book");
+        }
     }
     if (const auto previous=findQuote(seller,product,day,channel)) {
         if (!(previous->unit_price==unit_price) || previous->price_version!=price_version || previous->store!=store)
@@ -1971,8 +2045,16 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
         } catch(const std::overflow_error&) {return reject(SettlementReason::AmountOverflow);}
         total=command.amount;
     } else if constexpr(std::is_same_v<Command,BusinessFinanceCommand>) {
-        if(command.time.phase!=1)return reject(SettlementReason::InvalidRequest);
-        const auto key=std::make_pair(command.time.day,command.actor_id);
+        const auto key = std::make_pair(command.time.day, command.actor_id);
+        const bool before_distribution = command.time.phase == 11 && journal_open_day_ == command.time.day &&
+            !candidate->distributed_days.count(key) &&
+            (hasPrimaryProduction(command.actor_id) || hasProcessingProduction(command.actor_id) ||
+             goods_setup_.merchant_units_per_labor.count(command.actor_id));
+        if (command.time.phase != 1 && !before_distribution) return reject(SettlementReason::InvalidRequest);
+        if (before_distribution && command.working_reserve.value() >
+            candidate->balance(registry_.accountFor(command.actor_id).id).value()) {
+            return reject(SettlementReason::InsufficientFunds);
+        }
         const auto existing=candidate->finance_days.find(key);
         if(existing!=candidate->finance_days.end() && !(existing->second==command.working_reserve))return reject(SettlementReason::InvalidRequest);
         candidate->finance_days.emplace(key,command.working_reserve);

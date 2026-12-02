@@ -11,6 +11,9 @@
 #include "system/simulation_options.h"
 #include "core/actor_registry.h"
 #include "core/product_catalog.h"
+#ifndef ECONOMY_LEGACY_CLI_TEST_STUB
+#include "circulation/configured_village.h"
+#endif
 
 int main(int argc, char* argv[]) {
     std::unique_ptr<economy::RunOutput> run_output;
@@ -28,7 +31,7 @@ int main(int argc, char* argv[]) {
         for (int index = 1; index < argc; ++index) arguments.emplace_back(argv[index]);
         const auto options = parseSimulationOptions(arguments);
         if (options.help) {
-            std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply] [--days 1..10000] [--csv PATH] [--timeline PATH] [--journal PATH | --recover-journal PATH | --run-dir DIR]\n";
+            std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply|village-fixture] [--days 1..10000] [--csv PATH] [--timeline PATH] [--journal PATH | --recover-journal PATH | --run-dir DIR]\n";
             std::cout << "       MiddleAgeEconomySim --regenerate-report DIR [--report-out PATH]\n";
             return 0;
         }
@@ -62,6 +65,12 @@ int main(int argc, char* argv[]) {
                 return 4;
             }
         }
+#ifndef ECONOMY_LEGACY_CLI_TEST_STUB
+        auto village = options.scenario == "village-fixture" ? std::make_unique<economy::circulation::ConfiguredVillage>()
+                                                            : nullptr;
+#else
+        if (options.scenario == "village-fixture") throw std::invalid_argument("fixture unavailable in fault-test executable");
+#endif
         std::ofstream csv_file;
         std::ofstream timeline_file;
         std::unique_ptr<RuntimeTimeline> timeline;
@@ -153,48 +162,64 @@ int main(int argc, char* argv[]) {
         actor_specs.emplace_back("business:bakery", "パン工房", economy::ActorKind::Business,
                                  "person:merchant", true);
     }
-    const auto actor_registry = economy::ActorRegistry::fromSpecs(actor_specs);
+    const auto legacy_registry = economy::ActorRegistry::fromSpecs(actor_specs);
+#ifndef ECONOMY_LEGACY_CLI_TEST_STUB
+    if (village) village->initialize(people, businesses, government, loan_provider, market);
+    const auto& actor_registry = village ? village->fixture().registry : legacy_registry;
+#else
+    const auto& actor_registry = legacy_registry;
+#endif
     if (!options.timeline_path.empty()) {
         timeline_file.open(options.timeline_path);
         if (!timeline_file) throw std::runtime_error("Cannot open runtime timeline CSV: " + options.timeline_path);
         std::vector<economy::ActorId> ids;
-        for (const auto& spec : actor_specs) ids.push_back(actor_registry.actorByKey(spec.key).id);
+        for (std::size_t id = 1; id <= actor_registry.actorCount(); ++id) ids.emplace_back(id);
         timeline = std::make_unique<RuntimeTimeline>(timeline_file, std::move(ids));
     }
     const auto actor_id = [&](const std::string& key) {
         return actor_registry.actorByKey(key).id;
     };
-    government.id = actor_id("institution:government");
-    loan_provider.id = actor_id("institution:lender");
-    people[0].id = actor_id("person:farmer");
-    people[1].id = actor_id("person:merchant");
-    businesses[0].id = actor_id("business:farm");
-    if (options.scenario == "demo") {
-        businesses[1].id = actor_id("business:bakery");
+    if (options.scenario != "village-fixture") {
+        government.id = actor_id("institution:government");
+        loan_provider.id = actor_id("institution:lender");
+        people[0].id = actor_id("person:farmer");
+        people[1].id = actor_id("person:merchant");
+        businesses[0].id = actor_id("business:farm");
+        if (options.scenario == "demo") {
+            businesses[1].id = actor_id("business:bakery");
+        }
     }
-    
+
     // Import once. Legacy stock/inventory remain initialization-only fields.
     const auto catalog = economy::bindProductIds({{"wheat", "小麦"}, {"bread", "パン"}});
     std::map<std::string, economy::ProductId> product_ids;
-    for (const auto& business : businesses) {
-        product_ids.emplace(business.product, catalog.at(business.product));
-    }
-    for (const auto& person : people) for (const auto& item : person.inventory) {
-        product_ids.emplace(item, catalog.at(item));
-    }
     economy::GoodsSetup goods_setup;
-    for (const auto& row : product_ids) goods_setup.products.insert(row.second);
-    if(product_ids.count("小麦")) goods_setup.food_units.emplace(product_ids.at("小麦"),economy::Quantity(1));
-    if(product_ids.count("パン")) goods_setup.food_units.emplace(product_ids.at("パン"),economy::Quantity(2));
-    for (const auto& business : businesses) {
-        goods_setup.balances.emplace(std::make_pair(business.id.value(), product_ids.at(business.product)),
-                                     economy::Quantity(business.stock));
-    }
-    for (const auto& person : people) for (const auto& item : person.inventory) {
-        const auto key = std::make_pair(person.id.value(), product_ids.at(item));
-        auto it = goods_setup.balances.find(key);
-        const auto before = it == goods_setup.balances.end() ? economy::Quantity(0) : it->second;
-        goods_setup.balances.insert_or_assign(key, before.add(economy::Quantity(1)));
+#ifndef ECONOMY_LEGACY_CLI_TEST_STUB
+    if (village) {
+        product_ids = village->fixture().product_labels;
+        goods_setup = village->goodsSetup();
+    } else
+#endif
+    {
+        for (const auto& business : businesses) {
+            product_ids.emplace(business.product, catalog.at(business.product));
+        }
+        for (const auto& person : people) for (const auto& item : person.inventory) {
+            product_ids.emplace(item, catalog.at(item));
+        }
+        for (const auto& row : product_ids) goods_setup.products.insert(row.second);
+        if(product_ids.count("小麦")) goods_setup.food_units.emplace(product_ids.at("小麦"),economy::Quantity(1));
+        if(product_ids.count("パン")) goods_setup.food_units.emplace(product_ids.at("パン"),economy::Quantity(2));
+        for (const auto& business : businesses) {
+            goods_setup.balances.emplace(std::make_pair(business.id.value(), product_ids.at(business.product)),
+                                         economy::Quantity(business.stock));
+        }
+        for (const auto& person : people) for (const auto& item : person.inventory) {
+            const auto key = std::make_pair(person.id.value(), product_ids.at(item));
+            auto it = goods_setup.balances.find(key);
+            const auto before = it == goods_setup.balances.end() ? economy::Quantity(0) : it->second;
+            goods_setup.balances.insert_or_assign(key, before.add(economy::Quantity(1)));
+        }
     }
     std::map<economy::AccountId, economy::Money> opening_cash;
     const auto allocate = [&](const Agent& agent) {
@@ -206,6 +231,9 @@ int main(int argc, char* argv[]) {
     allocate(government); allocate(loan_provider);
     auto runtime_goods = std::make_shared<RuntimeGoods>(actor_registry, goods_setup, product_ids, opening_cash,
         economy::FiscalSetup{static_cast<std::int64_t>(government.tax_rate)*100});
+#ifndef ECONOMY_LEGACY_CLI_TEST_STUB
+    if (village) village->install(*runtime_goods);
+#endif
     government.runtime_goods = runtime_goods; loan_provider.runtime_goods = runtime_goods;
     for (auto& business : businesses) { business.runtime_goods = runtime_goods; business.stock = 0; }
     for (auto& person : people) { person.runtime_goods = runtime_goods; person.inventory.clear(); }
@@ -252,13 +280,30 @@ int main(int argc, char* argv[]) {
     std::cout << "開始時の総資金: " << total_money() << "コイン\n";
 
     // シミュレーション実行
+    const auto runDay = [&](std::uint64_t day) {
+#ifndef ECONOMY_LEGACY_CLI_TEST_STUB
+        if (village) {
+            auto stages = village->prepare(day, *runtime_goods);
+            auto pipeline = stages.stages();
+            pipeline.funding = [&] { village->fund(day, *runtime_goods, loan_provider); };
+            pipeline.distribution = [&] { village->distribute(day, *runtime_goods); };
+            const auto completed = simulateDay(people, businesses, market, government, loan_provider, trade_routes,
+                                               timeline.get(), std::move(pipeline));
+            if (completed) village->close(stages, *runtime_goods, market);
+            return completed;
+        }
+#else
+        (void)day;
+#endif
+        return simulateDay(people, businesses, market, government, loan_provider, trade_routes, timeline.get());
+    };
     for (int day = 1; day <= options.days; ++day) {
         runtime_goods->beginDay(static_cast<std::uint64_t>(day));
         if (run_output) run_output->started(static_cast<std::uint64_t>(day));
         const auto day_start = timeline ? timeline->beginDay(static_cast<std::uint64_t>(day))
             : economy::GameTime(static_cast<std::uint64_t>(day), 1, 0);
         std::cout << "\n=== Day " << day_start.day << " ===\n";
-        if (!simulateDay(people, businesses, market, government, loan_provider, trade_routes, timeline.get())) {
+        if (!runDay(static_cast<std::uint64_t>(day))) {
             std::cerr << "Day " << day << " の処理が完了しなかったため終了します。\n";
             finishAfterFailure("daily processing failed");
             return 1;
@@ -275,7 +320,8 @@ int main(int argc, char* argv[]) {
             }
             runtime_goods->commitDay(static_cast<std::uint64_t>(day), data);
             if (run_output) {
-                run_output->writeCommitted(static_cast<std::uint64_t>(day), actor_registry, *runtime_goods, data);
+                run_output->writeCommitted(static_cast<std::uint64_t>(day), actor_registry, *runtime_goods,
+                    runtime_goods->ledger().lastCommittedData());
             }
         } else {
             runtime_goods->commitDay(static_cast<std::uint64_t>(day));

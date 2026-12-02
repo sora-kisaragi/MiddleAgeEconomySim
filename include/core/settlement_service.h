@@ -298,6 +298,7 @@ struct GoodsSetup {
     std::map<ActorId, PrimaryProductionRule> primary_production{};
     std::map<ActorId, DatedProductionRule> processing_production{};
     std::map<ActorId, Quantity> merchant_units_per_labor{};
+    bool require_village_checkpoints = false;
 };
 
 struct GoodsProcessingCommand {
@@ -405,6 +406,7 @@ public:
     void startJournal(std::shared_ptr<SettlementJournal> journal, const std::string& scenario);
     void beginDay(std::uint64_t day);
     void commitDay(std::uint64_t day, CommittedDayData data = {});
+    const CommittedDayData& lastCommittedData() const { return journal_last_data_.value(); }
     std::uint64_t lastCommittedDay() const noexcept { return journal_last_day_; }
     std::optional<std::uint64_t> openDay() const noexcept { return journal_open_day_; }
     std::optional<CommittedLifeData> lastCommittedLife(ActorId person) const {
@@ -421,6 +423,7 @@ public:
     JournalRecovery recoverJournal(JournalReader& reader, const std::string& scenario);
     bool hasUnresolvedDecision() const noexcept { return !pending_decisions_.empty(); }
     void recordDecisionTrace(DecisionTrace trace);
+    std::vector<DecisionTrace> committedDecisionDay(std::uint64_t day) const;
     std::vector<DecisionTrace> decisionTraces(bool committed_only = true) const;
 
     // Economic rejections are saved once. Calculation/allocation exceptions

@@ -184,6 +184,9 @@ struct DaySummary {
     std::int64_t food_total;
     std::int64_t food_required;
     std::size_t shortage_persons;
+    std::optional<bool> impaired;
+    std::int64_t shortage_units = 0;
+    std::size_t decisions = 0;
 };
 
 DaySummary collectDay(const std::filesystem::path& root, const FileIndex& index,
@@ -198,7 +201,7 @@ DaySummary collectDay(const std::filesystem::path& root, const FileIndex& index,
     for (const auto* field : {"cash_residual", "inventory_residual", "debt_residual"}) {
         require(count(metadata, field) == 0, "nonzero conservation residual");
     }
-    DaySummary summary{day, cash, 0, 0, 0};
+    DaySummary summary{day, cash, 0, 0, 0, {}};
     std::int64_t csv_cash = 0;
     std::set<ActorId> seen;
     const auto actor_rows = visitCsv(root, index, folder + "actors.csv", run, day, 21, [&](const auto& row) {
@@ -215,6 +218,21 @@ DaySummary collectDay(const std::filesystem::path& root, const FileIndex& index,
         }
     });
     require(actor_rows == actors && csv_cash == cash, "actor count or cash differs from saved daily data");
+    const auto& fields = metadata.as<Value::Object>();
+    const auto economy = fields.find("economy");
+    if (economy != fields.end()) {
+        const auto& detail = economy->second;
+        summary.impaired = detail.get("impaired").as<bool>();
+        require(*summary.impaired == (count(detail, "below_half_streak") >= 14), "invalid village condition summary");
+        for (const auto& shortfall : detail.get("shortfalls").as<Value::List>()) {
+            summary.shortage_units = checkedAdd(summary.shortage_units,
+                parseCanonicalPositive(shortfall.get("food").text()));
+        }
+        require(summary.shortage_units == summary.food_required - summary.food_total, "food causes do not reconcile");
+    }
+    const auto decisions = fields.find("decisions");
+    if (decisions != fields.end()) summary.decisions = decisions->second.as<Value::List>().size();
+
     const auto inventory = visitCsv(root, index, folder + "inventory.csv", run, day, 6,
                                     [](const auto&) {});
     require(inventory == actors * products, "inventory row count differs from configuration");
@@ -255,7 +273,18 @@ std::string render(const std::string& run, const Value& config, const std::strin
         out << "<tr><th scope=\"row\">" << row.day << "</th><td>" << row.cash << "</td><td>"
             << row.food_total << " / " << row.food_required << "</td><td>" << row.shortage_persons << "</td></tr>\n";
     }
-    out << "</tbody></table></main></html>\n";
+    out << "</tbody></table>";
+    if (std::any_of(summaries.begin(), summaries.end(), [](const DaySummary& row) { return row.impaired.has_value(); })) {
+        out << "\n<h2>村の機能と判断の記録</h2>\n"
+               "<table><thead><tr><th>日</th><th>機能不全</th><th>不足換算量</th><th>確定した判断結果</th></tr></thead><tbody>\n";
+        for (const auto& row : summaries) {
+            if (!row.impaired) continue;
+            out << "<tr><th scope=\"row\">" << row.day << "</th><td>" << (*row.impaired ? "発生" : "なし")
+                << "</td><td>" << row.shortage_units << "</td><td>" << row.decisions << "</td></tr>\n";
+        }
+        out << "</tbody></table>\n";
+    }
+    out << "</main></html>\n";
     return out.str();
 }
 
