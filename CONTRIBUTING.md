@@ -2,6 +2,8 @@
 
 ## 参照する文書
 
+- [長期目標と研究開発ロードマップ](wiki/Project_Vision.md) は研究品質と開発の優先順位を定義します。現行の受入試験とモデル妥当性検証を区別し、将来構想を現行仕様として扱わないでください。
+
 - [要件定義書](wiki/Requirement.md)・[基本設計書（HLD）](wiki/High_Level_Design.md)・[詳細設計書（LLD）](wiki/Low_Level_Design.md) で設計意図と予定を確認します。参照する `wiki/` は対象コミットに含まれる文書です。GitHub Wiki 本体への反映状況は [#27](https://github.com/sora-kisaragi/MiddleAgeEconomySim/issues/27) と同期結果で確認してください。
 - [コーディング規約](wiki/Coding%E2%80%90Standards.md)・[テスト規約](wiki/Testing%E2%80%90Guidelines.md)・[ブランチ戦略](wiki/Branch%E2%80%90Strategy.md) を参照してください。現在のビルド、テスト、PR の実務手順は本ガイドに従います。Wiki 規約の旧記述と対応案は [棚卸し](docs/development-audit-2026-11-11.md#wiki-規約と設計書の更新案) に記録しています。
 - 実装済みの挙動は、対象 SHA のコード・テストと取得できた実行結果で確認してください。設計と実装に差があれば Issue／PR に根拠と判断を残します。[Checklist](Checklist.md) と過去の検証レポートは、当時の計画や確認結果を参照するために使います。
