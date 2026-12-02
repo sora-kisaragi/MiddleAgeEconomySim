@@ -251,6 +251,8 @@ JOURNAL_SHAPE(CommittedOperationData, v.active, v.reason, v.activity, v.below_ta
               v.days_for_reason, v.resumed)
 JOURNAL_SHAPE(CommittedEconomyData, v.shortfalls, v.operations, v.below_half_streak,
               v.village_impaired, v.changed_impairment)
+JOURNAL_SHAPE(DecisionTrace, v.kind, v.time, v.actor, v.run_id, v.decision_id, v.input_hash,
+              v.candidate_id, v.reason, v.outcome, v.command)
 JOURNAL_SHAPE(CommittedDayData, v.reference_prices, v.next_labor_capacity, v.satisfaction)
 JOURNAL_SHAPE(GoodsEntry, v.command_id, v.time, v.actor_id, v.product_id, v.kind, v.quantity)
 JOURNAL_SHAPE(ToolEntry, v.command_id, v.time, v.tool_id, v.kind, v.owner_before, v.owner_after,

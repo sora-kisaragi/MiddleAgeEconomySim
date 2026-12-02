@@ -419,6 +419,9 @@ public:
     void journalDayStarted(std::uint64_t day);
     void journalDayCommitted(std::uint64_t day, CommittedDayData data = {});
     JournalRecovery recoverJournal(JournalReader& reader, const std::string& scenario);
+    bool hasUnresolvedDecision() const noexcept { return !pending_decisions_.empty(); }
+    void recordDecisionTrace(DecisionTrace trace);
+    std::vector<DecisionTrace> decisionTraces(bool committed_only = true) const;
 
     // Economic rejections are saved once. Calculation/allocation exceptions
     // propagate without publishing assets or the command result.
@@ -530,6 +533,8 @@ private:
     std::uint64_t journal_last_day_ = 0;
     std::optional<CommittedDayData> journal_last_data_;
     std::string journal_registry_;
+    std::map<std::string, DecisionTrace> pending_decisions_;
+    std::vector<DecisionTrace> decision_traces_;
 
     std::string journalRegistryMetadata() const;
     std::string openingJournalPayload(const std::string& scenario) const;

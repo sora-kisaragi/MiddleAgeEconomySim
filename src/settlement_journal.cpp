@@ -110,7 +110,7 @@ std::uint64_t readLittle(std::string_view bytes) {
 
 bool knownKind(std::uint64_t value) noexcept {
     return value >= static_cast<unsigned>(JournalKind::Opening) &&
-           value <= static_cast<unsigned>(JournalKind::DayCommitted);
+           value <= static_cast<unsigned>(JournalKind::Decision);
 }
 
 } // namespace

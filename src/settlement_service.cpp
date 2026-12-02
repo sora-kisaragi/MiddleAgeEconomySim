@@ -1,5 +1,6 @@
 #include "core/settlement_service.h"
 #include "circulation/settings.h"
+#include "decision/decision_contract.h"
 #include "journal_wire.h"
 
 #include <algorithm>
@@ -441,7 +442,7 @@ void SettlementService::journalDayCommitted(std::uint64_t day, CommittedDayData 
 
 void SettlementService::commitDay(std::uint64_t day, CommittedDayData data) {
     const ExecutionGuard guard(executing_);
-    if (journal_open_day_ != day || !auditConservation() || !state_->last_time ||
+    if (journal_open_day_ != day || !pending_decisions_.empty() || !auditConservation() || !state_->last_time ||
         state_->last_time->day != day || state_->last_time->phase != 12 ||
         state_->labor_day != day || !state_->labor_closed) {
         throw std::runtime_error("cannot commit day before settlement and day-end checks");
@@ -569,6 +570,87 @@ void SettlementService::commitDay(std::uint64_t day, CommittedDayData data) {
     journal_last_data_.emplace(std::move(data));
 }
 
+std::vector<DecisionTrace> SettlementService::decisionTraces(bool committed_only) const {
+    std::vector<DecisionTrace> traces;
+    for (const auto& trace : decision_traces_) {
+        if (!committed_only || trace.time.day <= lastCommittedDay()) traces.push_back(trace);
+    }
+    return traces;
+}
+
+void SettlementService::recordDecisionTrace(DecisionTrace trace) {
+    const ExecutionGuard guard(executing_);
+    const auto& actor = registry_.actor(trace.actor);
+    if (journal_open_day_ != trace.time.day || trace.time.phase <= 1 || trace.time.phase == 10 ||
+        !trace.time.sequence_in_day || !validDecisionId(trace.run_id) || !validDecisionId(trace.decision_id) ||
+        !actor.active || (actor.kind != ActorKind::Person && actor.kind != ActorKind::Business) ||
+        (trace.kind != DecisionTraceKind::Result &&
+         (!pending_decisions_.empty() || (!decision_traces_.empty() && !follows(trace.time, decision_traces_.back().time)) ||
+          (state_->last_time && !follows(trace.time, *state_->last_time))))) {
+        throw std::invalid_argument("invalid or unordered decision trace");
+    }
+    auto pending = pending_decisions_;
+    switch (trace.kind) {
+        case DecisionTraceKind::Choice:
+            if (trace.command || !validDecisionId(trace.candidate_id) || !validRequestHash(trace.input_hash) ||
+                std::none_of(decision_reason_names.begin(), decision_reason_names.end(),
+                    [&](const char* reason) { return trace.reason == reason; }) || trace.outcome != "SELECTED" ||
+                !pending.emplace(trace.decision_id, trace).second) {
+                throw std::invalid_argument("invalid or duplicate selected decision");
+            }
+            break;
+        case DecisionTraceKind::Result: {
+            const auto choice = pending.find(trace.decision_id);
+            if (choice == pending.end() || !(choice->second.time == trace.time) || choice->second.actor != trace.actor ||
+                choice->second.run_id != trace.run_id || choice->second.input_hash != trace.input_hash ||
+                choice->second.candidate_id != trace.candidate_id || choice->second.reason != trace.reason) {
+                throw std::invalid_argument("result does not identify its selected decision");
+            }
+            if (trace.command) {
+                const auto command = state_->processed.find(*trace.command);
+                if (command == state_->processed.end()) throw std::invalid_argument("decision result references an unknown command");
+                const auto tied = std::visit([&](const auto& row) {
+                    const auto deciding_actor = [&] {
+                        if constexpr (std::is_same_v<std::decay_t<decltype(row)>, LoanOriginationCommand>) {
+                            return row.borrower;
+                        } else {
+                            return row.actor_id;
+                        }
+                    }();
+                    return deciding_actor == trace.actor && row.request_hash == trace.input_hash && row.time == trace.time;
+                }, command->second.command);
+                const auto status = command->second.result.status;
+                const auto expected = status == SettlementStatus::Succeeded ? "APPLIED" :
+                    status == SettlementStatus::PartiallySucceeded ? "PARTIAL" : "REJECTED";
+                if (!tied || trace.outcome != expected) throw std::invalid_argument("decision result does not match settlement");
+            } else if (trace.outcome != "PASSED" && trace.outcome != "PREPARED" && trace.outcome != "STALE") {
+                throw std::invalid_argument("decision result without a command");
+            }
+            pending.erase(choice);
+            break;
+        }
+        case DecisionTraceKind::SearchEnd:
+            if (trace.command || !trace.input_hash.empty() || !trace.candidate_id.empty() || trace.outcome != trace.reason ||
+                (trace.outcome != "SEARCH_LIMIT" && trace.outcome != "FILLED" && trace.outcome != "BUDGET_EXHAUSTED" &&
+                 trace.outcome != "OFFERS_EXHAUSTED" && trace.outcome != "POLICY_PASS" && trace.outcome != "STALE_STATE" && trace.outcome != "UNIT_LIMIT")) {
+                throw std::invalid_argument("invalid end of decision search");
+            }
+            break;
+        default:
+            throw std::invalid_argument("unknown decision trace type");
+    }
+    journal_wire::Writer wire;
+    if (journal_ || replay_record_) wire.put(trace);
+    decision_traces_.push_back(std::move(trace));
+    try {
+        if (journal_ || replay_record_) appendJournal(JournalKind::Decision, wire.bytes());
+    } catch (...) {
+        decision_traces_.pop_back();
+        throw;
+    }
+    pending_decisions_.swap(pending);
+}
+
 void SettlementService::beforeStatePublish() {
     if (journal_) journal_->publicationBoundary(JournalStage::BeforeStatePublish);
 }
@@ -673,6 +755,12 @@ JournalRecovery SettlementService::recoverJournal(JournalReader& reader, const s
                                  quote.channel, quote.store);
                     break;
                 }
+                case JournalKind::Decision: {
+                    auto trace = wire.get<DecisionTrace>();
+                    wire.end();
+                    recordDecisionTrace(std::move(trace));
+                    break;
+                }
                 case JournalKind::Command: {
                     const auto tag = wire.get<std::uint64_t>();
                     const auto command = decodeJournalCommand<State::Command>(wire, tag);
@@ -693,6 +781,8 @@ JournalRecovery SettlementService::recoverJournal(JournalReader& reader, const s
         journal_open_day_.reset();
         journal_last_day_ = 0;
         journal_last_data_.reset();
+        pending_decisions_.clear();
+        decision_traces_.clear();
         throw;
     }
 }

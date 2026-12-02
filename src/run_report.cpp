@@ -94,6 +94,7 @@ Days scanJournal(const std::filesystem::path& file, const std::string& scenario,
             }
             case JournalKind::Command:
             case JournalKind::Quote:
+            case JournalKind::Decision:
                 require(result.open.has_value(), "journal event outside an open day");
                 break;
         }
