@@ -33,6 +33,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     auto* processing = circulation.processing;
     auto* restock = circulation.restock;
     auto* households = circulation.households;
+    auto* economic = circulation.economic;
     std::cout << "=== 1日の経済活動をシミュレート ===\n";
     
     // 安全性チェック
@@ -177,6 +178,10 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         }
         if (restock) runtime->validateMerchantCycle(*restock, day, participating_businesses);
         if (households) runtime->validateHouseholdCycle(*households, day, capacities, participating_businesses);
+        if (economic) {
+            if (!households) throw std::invalid_argument("economic observations require configured household meals");
+            runtime->validateEconomicCycle(*economic, day, participating_businesses);
+        }
         const auto enter=[&](DailyPhase phase) {
             if(timeline)timeline->enterPhase(day,static_cast<unsigned int>(phase));
         };
@@ -308,11 +313,18 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     enter(DailyPhase::HouseholdPurchases);
     std::map<economy::ActorId, economy::circulation::FoodPurchases> purchased_food;
     if (households) {
+        std::optional<std::set<economy::ActorId>> idle_sellers;
+        if (economic) {
+            idle_sellers.emplace();
+            for (const auto& [actor, input] : economic->businesses) {
+                if (input.previous.status == economy::OperatingStatus::Idle) idle_sellers->insert(actor);
+            }
+        }
         auto rotated = person_order;
         std::rotate(rotated.begin(), rotated.begin() + (day - 1) % rotated.size(), rotated.end());
         for (const auto index : rotated) {
             const auto actor = *people[index].id;
-            purchased_food.emplace(actor, runtime->buyHouseholdFood(*households, actor));
+            purchased_food.emplace(actor, runtime->buyHouseholdFood(*households, actor, idle_sellers));
         }
     } else {
         for (const auto person_index:person_order) {
@@ -414,6 +426,12 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     if (procurement) procurement->results = std::move(acquired);
     if (processing) processing->produced = std::move(produced_processing);
     if (restock) restock->results = std::move(restocked);
+    if (economic) {
+        auto result = runtime->observeEconomyDay(*economic, purchased_food, meals, *households,
+            procurement ? &procurement->results : nullptr);
+        runtime->recordEconomicDay(result);
+        economic->result = std::move(result);
+    }
     if (households) {
         runtime->recordHouseholdDay(meals);
         for (auto& person : people) {

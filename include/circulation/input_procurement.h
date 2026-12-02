@@ -26,6 +26,7 @@ struct ProcurementResult {
     std::map<ProductId, IntentId> intents{};
     std::size_t orders = 0;
     bool search_limit_reached = false;
+    std::optional<OperatingReason> blocked_operation;
 };
 
 struct ProcurementCycle {

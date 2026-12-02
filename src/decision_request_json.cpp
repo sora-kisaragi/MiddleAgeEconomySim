@@ -89,6 +89,7 @@ const char* operatingReason(OperatingReason value) {
         case OperatingReason::Materials: return "MATERIALS";
         case OperatingReason::Labor: return "LABOR";
         case OperatingReason::Capacity: return "CAPACITY";
+        case OperatingReason::Stock: return "STOCK";
     }
     throw std::invalid_argument("unknown operating reason");
 }

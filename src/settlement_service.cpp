@@ -502,9 +502,66 @@ void SettlementService::commitDay(std::uint64_t day, CommittedDayData data) {
             }
         }
     }
+    if (data.economy) {
+        const auto& economy = *data.economy;
+        if (data.life.empty() || data.life.size() != economy.shortfalls.size() ||
+            economy.below_half_streak < 0 || economy.village_impaired != (economy.below_half_streak >= 14)) {
+            throw std::invalid_argument("economic record requires a valid daily life summary");
+        }
+        Quantity need(0), covered(0);
+        for (const auto& [actor, portions] : economy.shortfalls) {
+            Quantity quantity(0);
+            for (const auto& [reason, amount] : portions) {
+                if (reason < FoodShortfallReason::ConsumptionChoice || reason > FoodShortfallReason::StockShortage ||
+                    !amount.value()) throw std::invalid_argument("invalid committed food shortfall cause");
+                quantity = quantity.add(amount);
+            }
+            const auto& life = data.life.at(actor);
+            if (!(quantity == life.shortage)) throw std::invalid_argument("food shortfall causes do not reconcile");
+            need = need.add(life.need);
+            covered = covered.add(life.fulfilled);
+        }
+        const auto below_half = covered.value() < need.value() - need.value() / 2;
+        if (below_half != (economy.below_half_streak > 0)) throw std::invalid_argument("invalid village impairment streak");
+        const auto prior = lastCommittedEconomy();
+        if (prior) {
+            const auto& previous = *prior;
+            if (previous.operations.size() != economy.operations.size() ||
+                economy.below_half_streak != (below_half ? checkedAdd(previous.below_half_streak, 1) : 0) ||
+                (previous.village_impaired != economy.village_impaired) != economy.changed_impairment.has_value()) {
+                throw std::invalid_argument("village impairment does not continue from the previous day");
+            }
+        }
+        if (!prior && (economy.below_half_streak != (below_half ? 1 : 0) || economy.changed_impairment)) {
+            throw std::invalid_argument("nonzero initial village impairment history");
+        }
+        if (economy.changed_impairment && *economy.changed_impairment != economy.village_impaired) {
+            throw std::invalid_argument("village impairment transition does not match daily condition");
+        }
+        for (const auto& [actor, business] : economy.operations) {
+            if (registry_.actor(actor).kind != ActorKind::Business || business.active != (business.activity.value() > 0) ||
+                business.reason < OperatingReason::Plan || business.reason > OperatingReason::Stock ||
+                (business.active && business.reason != OperatingReason::Plan) ||
+                business.days_in_state <= 0 || business.days_for_reason <= 0 ||
+                business.days_for_reason > business.days_in_state ||
+                (business.resumed && (*business.resumed != business.active || business.days_in_state != 1))) {
+                throw std::invalid_argument("invalid committed business operation");
+            }
+            const auto previous = prior ? &prior->operations.at(actor) : nullptr;
+            const bool was_active = previous ? previous->active : true;
+            const auto in_state = was_active == business.active && previous ? checkedAdd(previous->days_in_state, 1) : 1;
+            const auto for_reason = was_active == business.active && previous && business.reason == previous->reason
+                ? checkedAdd(previous->days_for_reason, 1) : 1;
+            if (business.days_in_state != in_state || business.days_for_reason != for_reason ||
+                (was_active != business.active) != business.resumed.has_value()) {
+                throw std::invalid_argument("business operation does not continue from the previous day");
+            }
+        }
+    }
     journal_wire::Writer wire;
     wire.fields(day, state_->version, state_->initial_total, data);
     if (!data.life.empty()) wire.fields(std::string("life-day.v1"), data.life);
+    if (data.economy) wire.fields(std::string("economy-day.v1"), *data.economy);
     if (journal_ || replay_record_) appendJournal(JournalKind::DayCommitted, wire.bytes());
     journal_open_day_.reset();
     journal_last_day_ = day;
@@ -600,6 +657,10 @@ JournalRecovery SettlementService::recoverJournal(JournalReader& reader, const s
                     if (!wire.empty()) {
                         if (wire.get<std::string>() != "life-day.v1") throw std::runtime_error("unknown committed day extension");
                         data.life = wire.get<std::map<ActorId, CommittedLifeData>>();
+                    }
+                    if (!wire.empty()) {
+                        if (wire.get<std::string>() != "economy-day.v1") throw std::runtime_error("unknown economic day extension");
+                        data.economy = wire.get<CommittedEconomyData>();
                     }
                     wire.end();
                     journalDayCommitted(day, std::move(data));

@@ -413,6 +413,9 @@ public:
         if (found == journal_last_data_->life.end()) return std::nullopt;
         return found->second;
     }
+    const CommittedEconomyData* lastCommittedEconomy() const noexcept {
+        return journal_last_data_ && journal_last_data_->economy ? &*journal_last_data_->economy : nullptr;
+    }
     void journalDayStarted(std::uint64_t day);
     void journalDayCommitted(std::uint64_t day, CommittedDayData data = {});
     JournalRecovery recoverJournal(JournalReader& reader, const std::string& scenario);
