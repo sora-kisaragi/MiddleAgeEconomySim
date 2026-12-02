@@ -2,7 +2,7 @@
 #include "core/economy_types.h"
 
 namespace economy {
-enum class LaborDayAction { Advance, SetCapacity, Close };
+enum class LaborDayAction { Advance, SetCapacity, Close, CompletePublicWork };
 struct LaborSlot {
     ActorId worker;
     ActorId employer;

@@ -1,4 +1,5 @@
 #include "system/simulation.h"
+#include "circulation/employment.h"
 #include <algorithm>
 #include <iostream>
 #include <numeric>
@@ -8,6 +9,12 @@
 bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses, Market& market,
                 Government& government, LoanProvider& loan_provider, std::vector<TradeRoute>& trade_routes,
                 RuntimeTimeline* timeline) {
+    return simulateDay(people, businesses, market, government, loan_provider, trade_routes, timeline, nullptr);
+}
+
+bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses, Market& market,
+                Government& government, LoanProvider& loan_provider, std::vector<TradeRoute>& trade_routes,
+                RuntimeTimeline* timeline, economy::circulation::EmploymentCycle* employment) {
     std::cout << "=== 1日の経済活動をシミュレート ===\n";
     
     // 安全性チェック
@@ -67,6 +74,21 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         std::sort(person_order.begin(),person_order.end(),[&](std::size_t a,std::size_t b){return *people[a].id<*people[b].id;});
         std::sort(business_order.begin(),business_order.end(),[&](std::size_t a,std::size_t b){return *businesses[a].id<*businesses[b].id;});
         const auto day=runtime->currentDay()+1;
+        std::map<economy::ActorId, economy::Quantity> capacities;
+        for (const auto index : person_order) {
+            capacities.emplace(*people[index].id, economy::Quantity(people[index].labor_capacity));
+        }
+        if (employment) {
+            if (employment->finished) throw std::invalid_argument("employment plan has already been used");
+            std::set<economy::ActorId> participating_businesses;
+            for (const auto index : business_order) participating_businesses.insert(*businesses[index].id);
+            for (const auto& [employer, target] : employment->plan.businesses) {
+                if (!participating_businesses.count(employer)) {
+                    throw std::invalid_argument("employment target is outside the active simulation fleet");
+                }
+            }
+            runtime->validateEmploymentPlan(employment->plan, day, capacities);
+        }
         const auto enter=[&](DailyPhase phase) {
             if(timeline)timeline->enterPhase(day,static_cast<unsigned int>(phase));
         };
@@ -75,8 +97,6 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         // labor capacities, government plans and business reserves.
         enter(DailyPhase::DayStart);
         market.beginGoodsDay();
-        std::map<economy::ActorId,economy::Quantity> capacities;
-        for(const auto index:person_order)capacities.emplace(*people[index].id,economy::Quantity(people[index].labor_capacity));
         if(!runtime->startLaborDay(capacities))throw std::runtime_error("previous-day labor capacity rejected");
         for(const auto index:business_order)if(businesses[index].working_capital_reserve &&
             !runtime->freezeBusinessFinance(*businesses[index].id,*businesses[index].working_capital_reserve))
@@ -91,6 +111,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         // settle before employment and all purchases.
         enter(DailyPhase::Funding);
         if(!government.spendBudget())throw std::runtime_error("government budget spending rejected");
+        if (employment) runtime->completePublicWork();
         for(const auto index:person_order) {
             auto& person=people[index];
             if(person.cash()<50 && loan_provider.provideLoan(&person,100,2))
@@ -99,15 +120,20 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
 
         // 3. Employment: wages and the matching labor slots commit together.
         enter(DailyPhase::Employment);
-        // Pay before production. The same person's total commitments are bounded
-        // across all employers, including the business they own.
-        for(std::size_t position=0;position<person_order.size();++position) {
-            auto& person=people[person_order[position]];
-            auto& employer=businesses[business_order[position%business_order.size()]];
-            if(person.daily_income>0)runtime->grantLabor(*employer.id,*person.id,1,person.daily_income,3);
-        }
-        for(const auto index:business_order) {auto& business=businesses[index];if(business.daily_production>0 && !runtime->availableLabor(*business.id))
-            runtime->ownerWork(*business.id,1,3);
+        std::map<economy::ActorId, economy::circulation::OpenJobs> postings;
+        if (employment) {
+            postings = runtime->runEmploymentPhase(employment->plan, capacities);
+        } else {
+            // Pay before production. The same person's total commitments are bounded
+            // across all employers, including the business they own.
+            for(std::size_t position=0;position<person_order.size();++position) {
+                auto& person=people[person_order[position]];
+                auto& employer=businesses[business_order[position%business_order.size()]];
+                if(person.daily_income>0)runtime->grantLabor(*employer.id,*person.id,1,person.daily_income,3);
+            }
+            for(const auto index:business_order) {auto& business=businesses[index];if(business.daily_production>0 && !runtime->availableLabor(*business.id))
+                runtime->ownerWork(*business.id,1,3);
+            }
         }
 
         // 4. Primary production.
@@ -242,6 +268,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     
     
     if (!runtime->audit()) throw std::logic_error("daily cash/goods audit failed");
+    if (employment) employment->finished = runtime->summarizeEmployment(employment->plan, capacities, postings);
     return true;
     } catch (const economy::JournalOutcomeUnknown&) {
         throw;

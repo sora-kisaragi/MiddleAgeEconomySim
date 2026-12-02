@@ -1,6 +1,12 @@
 #pragma once
 #include "core/settlement_service.h"
 
+namespace economy::circulation {
+struct EmploymentPlan;
+struct OpenJobs;
+struct EmploymentDay;
+}
+
 // Runtime ownership adapter. Initial legacy fields are imported once; after
 // binding they are not read as balances or synchronized as a second ledger.
 class RuntimeGoods {
@@ -263,6 +269,16 @@ public:
             service_.stateVersion(),economy::GameTime(day_,phase,++sequence_),employer,record.owner_person_id,
             worker,economy::Quantity(units),economy::Money(wage)}).status==economy::SettlementStatus::Succeeded;
     }
+    void completePublicWork();
+    void validateEmploymentPlan(const economy::circulation::EmploymentPlan& plan, std::uint64_t day,
+        const std::map<economy::ActorId, economy::Quantity>& capacities) const;
+    std::map<economy::ActorId, economy::circulation::OpenJobs> runEmploymentPhase(
+        const economy::circulation::EmploymentPlan& plan,
+        const std::map<economy::ActorId, economy::Quantity>& capacities);
+    economy::circulation::EmploymentDay summarizeEmployment(
+        const economy::circulation::EmploymentPlan& plan,
+        const std::map<economy::ActorId, economy::Quantity>& capacities,
+        const std::map<economy::ActorId, economy::circulation::OpenJobs>& postings) const;
     bool ownerWork(economy::ActorId employer,std::int64_t units=1,unsigned int phase=6) {
         const auto& record=registry_.actor(employer);
         return record.owner_person_id && grantLabor(employer,*record.owner_person_id,units,0,phase);

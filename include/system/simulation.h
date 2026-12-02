@@ -27,3 +27,10 @@ enum class DailyPhase : unsigned int {
 bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses, Market& market,
                  Government& government, LoanProvider& loan_provider, std::vector<TradeRoute>& trade_routes,
                  RuntimeTimeline* timeline = nullptr);
+
+namespace economy::circulation { struct EmploymentCycle; }
+
+// Configured circulation stages share the same daily entry point and ledger.
+bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses, Market& market,
+                 Government& government, LoanProvider& loan_provider, std::vector<TradeRoute>& trade_routes,
+                 RuntimeTimeline* timeline, economy::circulation::EmploymentCycle* employment);
