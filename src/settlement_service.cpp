@@ -1625,6 +1625,18 @@ SettlementResult SettlementService::executeCommand(const Command& command) {
                 candidate->labor_initialized=true;
             }
             break;
+        case LaborDayAction::CompletePublicWork: {
+            if (command.time.phase != 2 || !command.capacities.empty()) return reject(SettlementReason::InvalidRequest);
+            if (command.time.day != candidate->labor_day || !candidate->labor_initialized || candidate->labor_closed) {
+                return reject(SettlementReason::LaborDayClosed);
+            }
+            const auto units = candidate->laborFor(command.actor_id);
+            if (units.value()) {
+                const auto reason = consumeLabor(command.actor_id, units);
+                if (reason != SettlementReason::None) return reject(reason);
+            }
+            break;
+        }
         case LaborDayAction::Close:
             if(!command.capacities.empty() || command.time.day!=candidate->labor_day)return reject(SettlementReason::InvalidRequest);
             expire();candidate->labor_closed=true;break;
