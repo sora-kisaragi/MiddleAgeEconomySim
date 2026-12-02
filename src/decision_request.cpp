@@ -112,7 +112,8 @@ public:
 
     void operator()(const DistributeAction& a) const {
         require(time_.phase == 11 && business() && actor_.owner_person_id == a.owner && a.gross.value() > 0 &&
-                a.reserve == ledger_.workingReserve(actor_.id) &&
+                a.reserve.value() >= ledger_.workingReserve(actor_.id).value() &&
+                a.gross.value() <= std::max<std::int64_t>(0, o_.self.cash.value() - a.reserve.value()) &&
                 a.gross.value() <= ledger_.distributionLimit(actor_.id, time_.day).value(),
                 "distribution candidate exceeds owner, reserve or realized profit limits");
     }

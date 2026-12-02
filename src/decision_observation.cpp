@@ -49,7 +49,7 @@ void validateConstraints(const SettlementService& service, DecisionConstraints& 
     for (const auto& recipe : constraints.allowed_recipes) require(validDecisionId(recipe), "invalid recipe reference");
 }
 
-DecisionHistory buildHistory(const SettlementService& service, const ActorRecord& actor,
+DecisionHistory buildHistory(const ActorRegistry& registry, const SettlementService& service, const ActorRecord& actor,
                              GameTime time, DecisionHistory input) {
     const bool end_of_day_plan = time.phase == 12 && service.openDay() == time.day;
     const auto last = end_of_day_plan ? time.day : std::min(time.day - 1, service.lastCommittedDay());
@@ -79,7 +79,9 @@ DecisionHistory buildHistory(const SettlementService& service, const ActorRecord
         if (income.payer == actor.id) input.spending = input.spending.add(income.gross);
     }
     for (const auto& entry : service.laborHistory()) {
-        if (inWindow(entry.time) && entry.worker == actor.id && entry.kind == LaborEntryKind::Allocated) {
+        if (inWindow(entry.time) && entry.time.day == time.day - 1 && entry.worker == actor.id &&
+            entry.kind == LaborEntryKind::Allocated && entry.wage.value() &&
+            registry.actor(entry.employer).kind == ActorKind::Business) {
             input.last_employer = entry.employer;
         }
     }
@@ -168,7 +170,13 @@ Observation buildObservation(const ActorRegistry& registry, const SettlementServ
         require(lender.kind == ActorKind::Lender && lender.active && loan.maximum.value() > 0 &&
                 loan.bps >= 0 && loan.grace_days >= 0 && loan.day == time.day && legalCounter(loan.version), "invalid public loan offer");
     });
-    result.history = buildHistory(service, actor, time, parameters.history);
+    for (auto& offer : result.loan_offers) {
+        const auto available = service.balance(registry.accountFor(offer.lender).id);
+        offer.maximum = Money(std::min(offer.maximum.value(), available.value()));
+    }
+    result.loan_offers.erase(std::remove_if(result.loan_offers.begin(), result.loan_offers.end(),
+        [](const ObservedLoanOffer& offer) { return offer.maximum.value() == 0; }), result.loan_offers.end());
+    result.history = buildHistory(registry, service, actor, time, parameters.history);
     const auto& projection = parameters.forecast;
     require((projection.source == ForecastSource::InitialConfig && projection.observations == 0) ||
             (projection.source == ForecastSource::CommittedHistory && projection.observations > 0 &&

@@ -1013,6 +1013,11 @@ Quantity SettlementService::availableLabor(ActorId actor) const {
 Quantity SettlementService::remainingCapacity(ActorId worker) const {
     registry_.actor(worker);return state_->capacityLeft(worker);
 }
+std::optional<Quantity> SettlementService::laborCapacity(ActorId worker, std::uint64_t day) const {
+    if (registry_.actor(worker).kind != ActorKind::Person) throw std::invalid_argument("labor capacity needs a person");
+    const auto found = state_->capacities.find({day, worker});
+    return found == state_->capacities.end() ? std::nullopt : std::optional<Quantity>(found->second);
+}
 std::vector<LaborSlot> SettlementService::laborSlots() const {
     std::vector<LaborSlot> result;for(const auto& row:state_->labor_slots)result.push_back(row.second);return result;
 }

@@ -406,6 +406,7 @@ public:
     std::vector<LaborSlot> laborSlots() const;
     std::vector<LaborEntry> laborHistory() const;
     Quantity remainingCapacity(ActorId worker) const;
+    std::optional<Quantity> laborCapacity(ActorId worker, std::uint64_t day) const;
     LoanRecord loan(LoanId id) const;
     std::vector<LoanRecord> loans() const;
     std::vector<LoanEntry> loanHistory() const;
