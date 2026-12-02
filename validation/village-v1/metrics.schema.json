@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Independent village audit",
+  "type": "object",
+  "required": [
+    "schema", "run_id", "scenario", "condition", "seed", "code_revision", "source_config_sha256",
+    "last_committed_day", "last_exported_day", "incomplete_day", "evidence_status", "journal_sha256",
+    "days", "households", "recovery_day"
+  ],
+  "properties": {
+    "schema": {"const": "maes.village-audit.v1"},
+    "run_id": {"type": "string"},
+    "scenario": {"type": "string"},
+    "condition": {"type": "string"},
+    "seed": {"$ref": "#/$defs/count"},
+    "code_revision": {"type": "string"},
+    "source_config_sha256": {"anyOf": [{"$ref": "#/$defs/hash"}, {"type": "null"}]},
+    "journal_sha256": {"$ref": "#/$defs/hash"},
+    "last_committed_day": {"$ref": "#/$defs/count"},
+    "last_exported_day": {"$ref": "#/$defs/count"},
+    "incomplete_day": {"anyOf": [{"$ref": "#/$defs/count"}, {"type": "null"}]},
+    "evidence_status": {"enum": ["complete", "partial"]},
+    "output_status": {"type": "string"},
+    "simulation_status": {"type": "string"},
+    "exit_reason": {"type": "string"},
+    "recovery_day": {"anyOf": [{"$ref": "#/$defs/count"}, {"type": "null"}]},
+    "days": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["day", "need", "fulfilled", "cash", "impaired", "food_purchase_per_fulfilled", "products"],
+        "properties": {
+          "day": {"type": "integer", "minimum": 1},
+          "need": {"$ref": "#/$defs/count"},
+          "fulfilled": {"$ref": "#/$defs/count"},
+          "cash": {"$ref": "#/$defs/count"},
+          "impaired": {"type": "boolean"},
+          "food_purchase_per_fulfilled": {"$ref": "#/$defs/nullable_ratio"},
+          "products": {
+            "type": "object",
+            "required": ["rows", "basket"],
+            "properties": {
+              "basket": {"$ref": "#/$defs/nullable_ratio"},
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["product_id", "today_quotes", "today_reference", "next_reference_from_simulator", "production", "consumption", "trades"],
+                  "properties": {
+                    "product_id": {"$ref": "#/$defs/count"},
+                    "today_quotes": {"type": "array", "items": {"type": "object"}},
+                    "today_reference": {"$ref": "#/$defs/nullable_ratio"},
+                    "next_reference_from_simulator": {"$ref": "#/$defs/count"},
+                    "production": {"$ref": "#/$defs/count"},
+                    "consumption": {"$ref": "#/$defs/count"},
+                    "trades": {"type": "object", "required": ["retail", "wholesale", "producer"]}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "households": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["fulfilled", "need", "longest_fasting", "final_30_fulfilled", "final_30_need"],
+        "additionalProperties": {"$ref": "#/$defs/count"}
+      }
+    }
+  },
+  "$defs": {
+    "count": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,19})$"},
+    "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "nullable_ratio": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "required": ["numerator", "denominator", "display"],
+          "properties": {
+            "numerator": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"},
+            "denominator": {"type": "string", "pattern": "^[1-9][0-9]*$"},
+            "display": {"type": "string", "pattern": "^[0-9]+[.][0-9]{12}$"}
+          }
+        }
+      ]
+    }
+  }
+}
