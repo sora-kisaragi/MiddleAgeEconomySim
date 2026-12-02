@@ -281,6 +281,15 @@ struct PlannedProductionCommand {
 
 using PrimaryProductionCommand = PlannedProductionCommand;
 
+struct DatedQuantityLimit {
+    std::uint64_t first_day, last_day;
+    Quantity normal, during;
+
+    Quantity at(std::uint64_t day) const noexcept {
+        return day >= first_day && day <= last_day ? during : normal;
+    }
+};
+
 // Trusted, immutable configuration and opening inventory/labor for this
 // development path. It is not a mirror of legacy Business.stock.
 struct GoodsSetup {
@@ -300,6 +309,8 @@ struct GoodsSetup {
     std::map<ActorId, Quantity> merchant_units_per_labor{};
     bool require_village_checkpoints = false;
     std::string configuration_fingerprint{};
+    std::optional<DatedQuantityLimit> food_need_window{};
+    std::map<ActorId, DatedQuantityLimit> production_windows{};
 };
 
 struct GoodsProcessingCommand {
@@ -438,6 +449,10 @@ public:
     bool hasProcessingProduction(ActorId actor) const noexcept { return goods_setup_.processing_production.count(actor) != 0; }
     const DatedProductionRule& processingProductionRule(ActorId actor) const { return goods_setup_.processing_production.at(actor); }
     DatedProductionPlan planProcessingProduction(ActorId actor, std::uint64_t day, Quantity desired) const;
+    std::optional<Quantity> scheduledFoodNeed(std::uint64_t day) const noexcept {
+        const auto& window = goods_setup_.food_need_window;
+        return window ? std::optional<Quantity>(window->at(day)) : std::nullopt;
+    }
     std::vector<ToolRecord> productionTools(ActorId actor, ProductId tool_product, std::uint64_t day,
                                             std::uint64_t initial_usable_day, std::uint64_t acquisition_delay) const;
 
@@ -521,6 +536,7 @@ public:
     std::optional<SettlementResult> result(CommandId id) const;
 
 private:
+    Quantity availableProductionCapacity(ActorId actor, std::uint64_t day, const DatedProductionRule& rule) const;
     DatedProductionPlan planDatedProduction(ActorId actor, std::uint64_t day, unsigned phase,
         Quantity desired, const DatedProductionRule& rule) const;
     struct State;

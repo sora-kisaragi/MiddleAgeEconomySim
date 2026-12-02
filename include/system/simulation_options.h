@@ -6,6 +6,7 @@
 
 struct SimulationOptions {
     std::string scenario = "demo";
+    std::string village_condition;
     std::string csv_path;
     std::string timeline_path;
     std::string journal_path;

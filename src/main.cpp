@@ -38,8 +38,9 @@ int main(int argc, char* argv[]) {
         for (int index = 1; index < argc; ++index) arguments.emplace_back(argv[index]);
         const auto options = parseSimulationOptions(arguments);
         if (options.help) {
-            std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply|village-fixture|village-shortage|village-control|village-wheat-shock|village-standard] [--days 1..10000] [--stop-on-impairment] [--village-config PATH --seed N] [--csv PATH] [--timeline PATH] [--journal PATH | --recover-journal PATH | --run-dir DIR]\n";
+            std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply|village-fixture|village-shortage|village-control|village-wheat-shock|village-standard] [--days 1..10000] [--stop-on-impairment] [--village-config PATH --seed N --village-condition B0|S50|D150|O150|SD|L20|PMIN|PFIX] [--csv PATH] [--timeline PATH] [--journal PATH | --recover-journal PATH | --run-dir DIR]\n";
             std::cout << "       MiddleAgeEconomySim --regenerate-report DIR [--report-out PATH]\n";
+            std::cout << "build_revision=" << ECONOMY_BUILD_REVISION << '\n';
             return 0;
         }
         if (!options.report_directory.empty()) {
@@ -88,7 +89,8 @@ int main(int argc, char* argv[]) {
         std::unique_ptr<economy::circulation::ConfiguredVillage> village;
         if (standard_scenario) {
             village = std::make_unique<economy::circulation::ConfiguredVillage>(
-                economy::circulation::loadStandardVillage(options.village_config, *options.seed));
+                economy::circulation::loadStandardVillage(options.village_config, *options.seed),
+                economy::circulation::villageCondition(options.village_condition.empty() ? "B0" : options.village_condition));
         } else if (village_scenario) {
             village = std::make_unique<economy::circulation::ConfiguredVillage>(
                 Money(shortage_fixture ? 0 : 25), Money(controlled_fixture ? 1000 : shortage_fixture ? 0 : 100), exercise);
@@ -285,7 +287,8 @@ int main(int argc, char* argv[]) {
         if (village) source_hash = village->sourceConfigurationHash();
 #endif
         run_output->writeOpening(actor_registry, product_ids, opening_cash, goods_setup, people, businesses,
-            tax_basis_points, options.seed.value_or(0), source_hash);
+            tax_basis_points, options.seed.value_or(0), source_hash,
+            standard_scenario && options.village_condition.empty() ? "B0" : options.village_condition);
     }
     const bool journal_enabled = !options.journal_path.empty() || run_output;
     if (journal_enabled) {

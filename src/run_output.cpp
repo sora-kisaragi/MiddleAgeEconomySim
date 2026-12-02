@@ -85,7 +85,8 @@ RunOutput::RunOutput(std::filesystem::path directory, std::string scenario, int 
 void RunOutput::writeOpening(const ActorRegistry& registry, const std::map<std::string, ProductId>& products,
                              const std::map<AccountId, Money>& cash, const GoodsSetup& goods,
                              const std::vector<Person>& people, const std::vector<Business>& businesses,
-                             std::int64_t tax_bps, std::uint64_t seed, const std::string& config_hash) {
+                             std::int64_t tax_bps, std::uint64_t seed, const std::string& config_hash,
+                             const std::string& condition) {
     try {
         labels_ = products;
         food_units_ = goods.food_units;
@@ -97,6 +98,7 @@ void RunOutput::writeOpening(const ActorRegistry& registry, const std::map<std::
              << ",\"tax_bps\":" << decimal(tax_bps)
              << ",\"units\":{\"money\":\"coin\",\"food\":\"food_unit\",\"quantity\":\"item\",\"labor\":\"slot\"}";
         if (!config_hash.empty()) json << ",\"source_config_sha256\":" << jsonString(config_hash);
+        if (!condition.empty()) json << ",\"condition\":" << jsonString(condition);
         json << ",\"actors\":[";
         bool first = true;
         for (std::uint64_t n = 1; n <= registry.actorCount(); ++n) {

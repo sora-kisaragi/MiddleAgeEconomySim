@@ -9,6 +9,7 @@
 #include "circulation/primary_production.h"
 #include "circulation/processing.h"
 #include "circulation/standard_fixture.h"
+#include "circulation/standard_experiment.h"
 #include "system/simulation.h"
 
 namespace economy::circulation {
@@ -35,7 +36,7 @@ class ConfiguredVillage {
 public:
     explicit ConfiguredVillage(Money household_opening_cash = Money(25), Money enterprise_opening_cash = Money(100),
                                VillageExercise exercise = VillageExercise::FreeMarket);
-    explicit ConfiguredVillage(StandardVillageInput input);
+    explicit ConfiguredVillage(StandardVillageInput input, VillageConditionId condition = VillageConditionId::Baseline);
     const FourPersonFixture& fixture() const noexcept { return fixture_; }
     GoodsSetup goodsSetup() const;
     std::string sourceConfigurationHash() const { return standard_ ? standard_->input_hash : std::string{}; }
@@ -60,6 +61,10 @@ private:
     FourPersonFixture fixture_;
     VillageExercise exercise_;
     std::optional<StandardVillagePolicy> standard_;
+    VillageConditionId condition_ = VillageConditionId::Baseline;
+    std::map<ActorId, DatedQuantityLimit> production_windows_;
+    std::optional<DatedQuantityLimit> food_need_window_;
+    std::optional<Money> intervention_retail_floor_;
     std::string config_hash_;
     std::map<ActorId, LifeState> people_;
     VillageCondition village_;
