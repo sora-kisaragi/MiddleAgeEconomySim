@@ -52,7 +52,7 @@ add_subdirectory(tests)
 
 if(TARGET ${PROJECT_NAME})
   add_executable(simulation_failure_cli tests/cli_failure_stub.cpp src/main.cpp src/agent.cpp
-    src/personality.cpp src/simulation_options.cpp src/settlement_service.cpp src/settlement_journal.cpp src/run_output.cpp)
+    src/personality.cpp src/simulation_options.cpp src/settlement_service.cpp src/settlement_journal.cpp src/run_output.cpp src/run_report.cpp)
   add_test(NAME CliScenario.FailedDay
     COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:simulation_failure_cli>"
       -P "${CMAKE_SOURCE_DIR}/tests/cli_failure.cmake")
@@ -72,6 +72,10 @@ if(TARGET ${PROJECT_NAME})
     COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${PROJECT_NAME}>"
       "-DFAILURE_PROGRAM=$<TARGET_FILE:simulation_failure_cli>"
       "-DOUTPUT_DIR=${CMAKE_BINARY_DIR}/run-output-cli-test" -P "${CMAKE_SOURCE_DIR}/tests/cli_run_output.cmake")
+  add_test(NAME CliScenario.RunReport
+    COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${PROJECT_NAME}>"
+      "-DFAILURE_PROGRAM=$<TARGET_FILE:simulation_failure_cli>"
+      "-DOUTPUT_DIR=${CMAKE_BINARY_DIR}/run-report-cli-test" -P "${CMAKE_SOURCE_DIR}/tests/cli_run_report.cmake")
   foreach(scenario balanced shortage oversupply)
     add_test(NAME CliScenario.${scenario}
       COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${PROJECT_NAME}>"

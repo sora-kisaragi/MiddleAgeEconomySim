@@ -229,6 +229,18 @@ CSVの列は `day,price_index,change_percent,total_money` です。ヘッダに�
 計算と書き出しが異なる結果になった場合、確定日と出力済み日を別に表示します。
 manifestが欠けていても、`--scenario balanced --recover-journal balanced-run/journal.bin` で日確定を確認できます。
 
+## 保存済みの実行からHTMLを再生成（#58）
+
+```sh
+./build/MiddleAgeEconomySim --regenerate-report balanced-run
+./build/MiddleAgeEconomySim --regenerate-report balanced-run --report-out balanced-summary.html
+```
+
+保存済みの設定、確定日、実行ID、ファイルのSHA-256を照合して、単独で開けるHTMLを生成します。
+初回の出力先は実行フォルダの `report.html` です。再試行は未使用の出力先を指定できます。
+計算状態、レポート状態、参照した確定日と収録日、保存先がCLIに表示されます。
+途中終了の実行からは公開済みの確定日だけをHTMLに載せます。
+
 ## 生活と生産の設定 v1（#61）
 
 `circulation::validateSettings` で、ゲームを開始する前に食料換算・必要量・Day 0充足、
