@@ -28,16 +28,28 @@ public:
         const auto time = clock_.next(day, 1);
         write("DAY_STARTED", std::nullopt, time);
         open_day_ = day;
+        next_phase_ = 1;
+        return time;
+    }
+
+    economy::GameTime enterPhase(std::uint64_t day, unsigned int phase) {
+        if (!open_day_ || *open_day_ != day || phase != next_phase_ || phase < 1 || phase > 12) {
+            throw std::invalid_argument("timeline phase does not match open day order");
+        }
+        const auto time = clock_.next(day, phase);
+        write("PHASE_ENTERED", std::nullopt, time);
+        ++next_phase_;
         return time;
     }
 
     void completeDay(std::uint64_t day) {
-        if (!open_day_ || *open_day_ != day) {
+        if (!open_day_ || *open_day_ != day || next_phase_ != 13) {
             throw std::invalid_argument("timeline completion does not match open day");
         }
         write("DAY_COMPLETED", std::nullopt, clock_.next(day, 12));
         completed_day_ = day;
         open_day_.reset();
+        next_phase_ = 0;
     }
 
 private:
@@ -46,6 +58,7 @@ private:
     std::uint64_t next_event_ = 1;
     std::uint64_t completed_day_ = 0;
     std::optional<std::uint64_t> open_day_;
+    unsigned int next_phase_ = 0;
 
     void check() {
         out_.flush();

@@ -93,10 +93,10 @@ struct Person : public Agent {
     }
     
     // アイテムの安全な削除
-    bool removeInventoryItem(const std::string& item) {
+    bool removeInventoryItem(const std::string& item, unsigned int phase = 6) {
         if (runtime_goods) {
             if (runtime_goods->balance(id.value(), item) == 0) return false;
-            return runtime_goods->move(id.value(), item, 1, economy::GoodsFlowKind::Consumption);
+            return runtime_goods->move(id.value(), item, 1, economy::GoodsFlowKind::Consumption, {}, phase);
         }
         auto it = std::find(inventory.begin(), inventory.end(), item);
         if (it != inventory.end()) {

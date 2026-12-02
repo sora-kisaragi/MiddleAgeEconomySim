@@ -111,7 +111,8 @@ public:
     }
     std::optional<economy::SettlementResult> transactOrder(Agent* buyer, Business* seller,
             const std::string& product, std::int64_t quantity,
-            std::optional<std::int64_t> max_payment={}, bool allow_partial=false) {
+            std::optional<std::int64_t> max_payment={}, bool allow_partial=false,
+            unsigned int phase=6) {
         if(!buyer || !seller || !runtime_goods || product.empty() || seller->product!=product || quantity<=0 ||
             (max_payment && *max_payment<0) || buyer->runtime_goods!=runtime_goods || seller->runtime_goods!=runtime_goods ||
             !buyer->id || !seller->id) return {};
@@ -123,13 +124,13 @@ public:
             const auto quote=runtime_goods->ensureOffer(*buyer->id,*seller->id,product,getPrice(product));
             const auto budget=max_payment.value_or(std::numeric_limits<std::int64_t>::max());
             if(const auto intent=runtime_goods->purchaseIntent(*buyer->id,product)) {
-                const auto result=runtime_goods->placeOrder(*buyer->id,intent->id,quote,quantity,budget,allow_partial);
+                const auto result=runtime_goods->placeOrder(*buyer->id,intent->id,quote,quantity,budget,allow_partial,phase);
                 syncIntentDemand();return result;
             }
             const auto desired=std::min(quantity,std::min(buyer->cash(),budget)/quote.unit_price.value());
             auto& demand=daily_demand[product];
             if(desired>std::numeric_limits<std::int64_t>::max()-demand) return {};
-            const auto result=runtime_goods->trade(*buyer->id,quote,quantity,budget,allow_partial);
+            const auto result=runtime_goods->trade(*buyer->id,quote,quantity,budget,allow_partial,phase);
             if(result.status!=economy::SettlementStatus::Rejected ||
                 result.reason==economy::SettlementReason::InsufficientGoods || result.reason==economy::SettlementReason::UsedTool)
                 demand+=desired;
@@ -154,12 +155,13 @@ public:
         if(!runtime_goods || buyer.runtime_goods!=runtime_goods || !buyer.id) throw std::invalid_argument("cancel binding mismatch");
         const auto result=runtime_goods->cancelOrder(*buyer.id,order);syncIntentDemand();return result;
     }
-    bool transact(Person* buyer, Business* seller, const std::string& product, int quantity) {
+    bool transact(Person* buyer, Business* seller, const std::string& product, int quantity,
+                  unsigned int phase=6) {
         if(!buyer || !buyer->id || !runtime_goods) return false;
         try { runtime_goods->validateActor(*buyer->id,economy::ActorKind::Person); }
         catch(const std::out_of_range&) { return false; }
         catch(const std::invalid_argument&) { return false; }
-        const auto result=transactOrder(buyer,seller,product,quantity);
+        const auto result=transactOrder(buyer,seller,product,quantity,{},false,phase);
         return result && result->status==economy::SettlementStatus::Succeeded;
     }
 

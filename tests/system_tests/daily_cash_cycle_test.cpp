@@ -56,8 +56,9 @@ TEST_F(DailyCashCycleTest, Purchase_CreditsSellerAndConsumesItsStock) {
     businesses[0].money = 0;
     government.money = lender.money = 0;
     runDay();
-    EXPECT_EQ(people[0].cash(), 95);
-    EXPECT_EQ(businesses[0].cash(), 5);
+    // Phase 11 distributes the realized five-coin profit after the phase 8 purchase.
+    EXPECT_EQ(people[0].cash(), 100);
+    EXPECT_EQ(businesses[0].cash(), 0);
     EXPECT_EQ(businesses[0].goodsStock(), 9);
     EXPECT_EQ(market.getStock("小麦"), 9);
 }

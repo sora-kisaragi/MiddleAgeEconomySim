@@ -186,11 +186,16 @@ TEST(LoanRepaymentRuntimeTest, ActualDailyPathRecoversAndWritesOffWithoutCreatin
     for(int day=1;day<=39;++day) {
         ASSERT_TRUE(runOwnedDay(people,businesses,market,government,lender,routes));
         const auto contracts=people[0].runtime_goods->loans();ASSERT_EQ(contracts.size(),1U);
-        if(day==31) {EXPECT_EQ(contracts[0].state,LoanState::Due);EXPECT_EQ(contracts[0].principal,Money(36));}
+        if(day==31) {EXPECT_EQ(contracts[0].state,LoanState::Due);EXPECT_EQ(contracts[0].principal,Money(9));}
         if(day==32 || day==37) { EXPECT_EQ(contracts[0].state,LoanState::Overdue); }
         if(day>=38) { EXPECT_EQ(contracts[0].state,LoanState::WrittenOff); }
         EXPECT_EQ(people[0].runtime_goods->totalCash(),1000);
     }
-    EXPECT_TRUE(lender.activeLoans().empty());EXPECT_EQ(lender.cash(),969);
+    const auto history=people[0].runtime_goods->loanHistory();
+    EXPECT_TRUE(std::any_of(history.begin(),history.end(),[](const LoanEntry& entry){
+        return entry.time.day==31 && entry.time.phase==10 &&
+            (entry.kind==LoanEntryKind::InterestRepaid || entry.kind==LoanEntryKind::PrincipalRepaid);
+    }));
+    EXPECT_TRUE(lender.activeLoans().empty());EXPECT_EQ(lender.cash(),996);
     EXPECT_FALSE(lender.provideLoan(&people[0],1));
 }

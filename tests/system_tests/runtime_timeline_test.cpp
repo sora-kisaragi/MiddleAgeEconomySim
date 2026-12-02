@@ -9,15 +9,19 @@ TEST(RuntimeTimelineTest, StableActorOrderAndDayBoundarySequences) {
     RuntimeTimeline b(second, {economy::ActorId(10), economy::ActorId(20)});
     for (auto* trace : {&a, &b}) {
         EXPECT_EQ(trace->beginDay(1), economy::GameTime(1, 1, 1));
+        for(unsigned int phase=1;phase<=12;++phase)
+            EXPECT_EQ(trace->enterPhase(1,phase),economy::GameTime(1,phase,phase+1));
         trace->completeDay(1);
         EXPECT_EQ(trace->beginDay(2), economy::GameTime(2, 1, 1));
+        for(unsigned int phase=1;phase<=12;++phase)
+            EXPECT_EQ(trace->enterPhase(2,phase),economy::GameTime(2,phase,phase+1));
         trace->completeDay(2);
     }
     EXPECT_EQ(first.str(), second.str());
-    EXPECT_EQ(first.str(), "event_id,event_type,actor_id,day,phase,sequence_in_day\n"
-        "1,ACTOR_REGISTERED,10,0,0,1\n2,ACTOR_REGISTERED,20,0,0,2\n"
-        "3,DAY_STARTED,,1,1,1\n4,DAY_COMPLETED,,1,12,2\n"
-        "5,DAY_STARTED,,2,1,1\n6,DAY_COMPLETED,,2,12,2\n");
+    EXPECT_NE(first.str().find("3,DAY_STARTED,,1,1,1\n4,PHASE_ENTERED,,1,1,2\n"),std::string::npos);
+    EXPECT_NE(first.str().find("16,DAY_COMPLETED,,1,12,14\n"),std::string::npos);
+    EXPECT_NE(first.str().find("17,DAY_STARTED,,2,1,1\n"),std::string::npos);
+    EXPECT_NE(first.str().find("30,DAY_COMPLETED,,2,12,14\n"),std::string::npos);
 }
 
 TEST(RuntimeTimelineTest, InvalidLifecycleDoesNotAppendRows) {
@@ -32,7 +36,13 @@ TEST(RuntimeTimelineTest, InvalidLifecycleDoesNotAppendRows) {
     const auto opened = output.str();
     EXPECT_THROW(trace.beginDay(2), std::invalid_argument);
     EXPECT_THROW(trace.completeDay(2), std::invalid_argument);
+    EXPECT_THROW(trace.completeDay(1), std::invalid_argument);
+    EXPECT_THROW(trace.enterPhase(1,2),std::invalid_argument);
     EXPECT_EQ(output.str(), opened);
+    for(unsigned int phase=1;phase<=12;++phase) {
+        trace.enterPhase(1,phase);
+        EXPECT_THROW(trace.enterPhase(1,phase),std::invalid_argument);
+    }
     trace.completeDay(1);
     const auto completed = output.str();
     EXPECT_THROW(trace.completeDay(1), std::invalid_argument);
@@ -49,9 +59,9 @@ TEST(RuntimeTimelineTest, DuplicateActorsAndWriteFailuresAreRejected) {
     trace.beginDay(1);
     const auto before = output.str();
     output.setstate(std::ios::badbit);
-    EXPECT_THROW(trace.completeDay(1), std::runtime_error);
+    EXPECT_THROW(trace.enterPhase(1,1), std::runtime_error);
     EXPECT_EQ(output.str(), before);
-    EXPECT_EQ(before.find("DAY_COMPLETED"), std::string::npos);
+    EXPECT_EQ(before.find("PHASE_ENTERED"), std::string::npos);
 }
 
 TEST(RuntimeTimelineTest, DecimalIdsAndTimelineOptionAreExplicit) {

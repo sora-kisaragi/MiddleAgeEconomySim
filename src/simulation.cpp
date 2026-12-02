@@ -1,10 +1,13 @@
 #include "system/simulation.h"
+#include <algorithm>
 #include <iostream>
+#include <numeric>
 #include <set>
 #include <limits>
 
 bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses, Market& market,
-                Government& government, LoanProvider& loan_provider, std::vector<TradeRoute>& trade_routes) {
+                Government& government, LoanProvider& loan_provider, std::vector<TradeRoute>& trade_routes,
+                RuntimeTimeline* timeline) {
     std::cout << "=== 1日の経済活動をシミュレート ===\n";
     
     // 安全性チェック
@@ -57,30 +60,67 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
             total += quantity;
         }
 
-        market.beginGoodsDay();
         const auto runtime=people.front().runtime_goods;
+        std::vector<std::size_t> person_order(people.size()),business_order(businesses.size());
+        std::iota(person_order.begin(),person_order.end(),0);
+        std::iota(business_order.begin(),business_order.end(),0);
+        std::sort(person_order.begin(),person_order.end(),[&](std::size_t a,std::size_t b){return *people[a].id<*people[b].id;});
+        std::sort(business_order.begin(),business_order.end(),[&](std::size_t a,std::size_t b){return *businesses[a].id<*businesses[b].id;});
+        const auto day=runtime->currentDay()+1;
+        const auto enter=[&](DailyPhase phase) {
+            if(timeline)timeline->enterPhase(day,static_cast<unsigned int>(phase));
+        };
+
+        // 1. Day start: advance the shared clock, post daily interest, freeze
+        // labor capacities, government plans and business reserves.
+        enter(DailyPhase::DayStart);
+        market.beginGoodsDay();
         std::map<economy::ActorId,economy::Quantity> capacities;
-        for(const auto& person:people)capacities.emplace(*person.id,economy::Quantity(person.labor_capacity));
+        for(const auto index:person_order)capacities.emplace(*people[index].id,economy::Quantity(people[index].labor_capacity));
         if(!runtime->startLaborDay(capacities))throw std::runtime_error("previous-day labor capacity rejected");
-        for(const auto& business:businesses)if(business.working_capital_reserve && !runtime->freezeBusinessFinance(*business.id,*business.working_capital_reserve))
+        for(const auto index:business_order)if(businesses[index].working_capital_reserve &&
+            !runtime->freezeBusinessFinance(*businesses[index].id,*businesses[index].working_capital_reserve))
             throw std::runtime_error("business finance plan rejected");
-        if(!government.freezeBudget(businesses) || !government.spendBudget())
+        std::vector<Business> ordered_businesses;
+        ordered_businesses.reserve(business_order.size());
+        for(const auto index:business_order)ordered_businesses.push_back(businesses[index]);
+        if(!government.freezeBudget(ordered_businesses))
             throw std::runtime_error("government budget rejected");
+
+        // 2. Funding: the frozen public budget and emergency household loans
+        // settle before employment and all purchases.
+        enter(DailyPhase::Funding);
+        if(!government.spendBudget())throw std::runtime_error("government budget spending rejected");
+        for(const auto index:person_order) {
+            auto& person=people[index];
+            if(person.cash()<50 && loan_provider.provideLoan(&person,100,2))
+                std::cout << person.name << "が100コインの融資を受けました。\n";
+        }
+
+        // 3. Employment: wages and the matching labor slots commit together.
+        enter(DailyPhase::Employment);
         // Pay before production. The same person's total commitments are bounded
         // across all employers, including the business they own.
-        for(std::size_t i=0;i<people.size();++i) {
-            auto& person=people[i];auto& employer=businesses[i%businesses.size()];
+        for(std::size_t position=0;position<person_order.size();++position) {
+            auto& person=people[person_order[position]];
+            auto& employer=businesses[business_order[position%business_order.size()]];
             if(person.daily_income>0)runtime->grantLabor(*employer.id,*person.id,1,person.daily_income,3);
         }
-        for(auto& business:businesses) if(business.daily_production>0 && !runtime->availableLabor(*business.id))
+        for(const auto index:business_order) {auto& business=businesses[index];if(business.daily_production>0 && !runtime->availableLabor(*business.id))
             runtime->ownerWork(*business.id,1,3);
-        // 生産活動
-        for (auto& business : businesses) {
+        }
+
+        // 4. Primary production.
+        enter(DailyPhase::PrimaryProduction);
+        for (const auto index:business_order) {auto& business=businesses[index];
             int production = runtime->availableLabor(*business.id)>0?business.daily_production:0;
-            business.produceGoods(production);
+            business.produceGoods(production,4);
             std::cout << business.product << "の生産者が" << production << "個生産しました。在庫: " << business.goodsStock() << "\n";
         }
-        
+
+        // 5. Raw-material movement. The phase boundary is explicit even when
+        // the current scenario has no configured shipment.
+        enter(DailyPhase::RawMaterials);
         // 貿易ルートによる商品移動
         for (auto& route : trade_routes) {
             if (route.travel_time > 0 && !route.goods.empty()) {
@@ -95,10 +135,15 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
                 std::cout << " (移動時間: " << route.travel_time << "日)\n";
             }
         }
-    
-    // Rebuild each product's listings from the businesses' authoritative inventory.
-    std::set<std::string> initialized_products;
-    for (auto& business : businesses) {
+
+        // 6. Processing. Recipes are executed by configured scenario rules;
+        // the sample scenarios have no processing recipe yet.
+        enter(DailyPhase::Processing);
+
+        // 7. Merchant restock: rebuild listings from authoritative inventory.
+        enter(DailyPhase::MerchantRestock);
+        std::set<std::string> initialized_products;
+        for (const auto index:business_order) {auto& business=businesses[index];
         if (initialized_products.insert(business.product).second) {
             const int quoted_price = market.getPrice(business.product);
             market.registerProduct(business.product, quoted_price > 0 ? quoted_price : static_cast<int>(business.price));
@@ -110,20 +155,13 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
 
     market.captureGoodsSupply();
 
-    // 個人の消費活動
-    for (size_t person_index = 0; person_index < people.size(); ++person_index) {
+    // 8. Household purchases. Distributions occur later and cannot fund these.
+    enter(DailyPhase::HouseholdPurchases);
+    for (const auto person_index:person_order) {
         auto& person = people[person_index];
-        // 融資の検討（所持金が少ない場合）
-        if (person.cash() < 50) {
-            bool loan_granted = loan_provider.provideLoan(&person, 100);
-            if (loan_granted) {
-                std::cout << person.name << "が100コインの融資を受けました。\n";
-            }
-        }
-        
         // One daily intent owns the household's food need and purchase budget.
         // Held food is credited before any shop is searched.
-        const auto opened=person.runtime_goods->openFoodIntent(*person.id,1,person.cash(),1);
+        const auto opened=person.runtime_goods->openFoodIntent(*person.id,1,person.cash(),1,8);
         if(opened.status!=economy::SettlementStatus::Succeeded || !opened.intent_id)
             throw std::runtime_error("food intent creation rejected");
         // Phase1 keeps wheat preference; bread is an indivisible alternative.
@@ -133,19 +171,23 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
             if(!person.runtime_goods->isFood(food)) continue;
             if(person.runtime_goods->intent(*opened.intent_id).remainingNeed().value()==0) break;
             if(market.getPrice(food)<=0 || person.cash()<market.getPrice(food)) continue;
-            auto seller=std::find_if(businesses.begin(),businesses.end(),[&](const Business& business) {
-                return business.product==food && business.goodsStock()>0;
-            });
-            if(seller==businesses.end()) seller=std::find_if(businesses.begin(),businesses.end(),[&](const Business& business) {
-                return business.product==food;
-            });
-            if(seller!=businesses.end() && market.transact(&person,&*seller,food,1)) {
+            Business* seller=nullptr;
+            for(const auto index:business_order)if(businesses[index].product==food && businesses[index].goodsStock()>0){seller=&businesses[index];break;}
+            if(!seller)for(const auto index:business_order)if(businesses[index].product==food){seller=&businesses[index];break;}
+            if(seller && market.transact(&person,seller,food,1,8)) {
                 const auto paid=person.runtime_goods->lastTradeResult()->amount.value();
                 std::cout << person.name << "が" << food << "を" << paid << "コインで購入しました。\n";
             }
         }
-        const bool ate_wheat=person.runtime_goods->isFood("小麦") && person.removeInventoryItem("小麦");
-        const bool ate_bread=!ate_wheat && person.runtime_goods->isFood("パン") && person.removeInventoryItem("パン");
+    }
+
+    // 9. Meals: today's result determines the capacity offered at the start of
+    // the next day; it cannot retroactively change today's labor.
+    enter(DailyPhase::Meals);
+    for(const auto person_index:person_order) {
+        auto& person=people[person_index];
+        const bool ate_wheat=person.runtime_goods->isFood("小麦") && person.removeInventoryItem("小麦",9);
+        const bool ate_bread=!ate_wheat && person.runtime_goods->isFood("パン") && person.removeInventoryItem("パン",9);
         // 満足度の更新（簡易版）
         if (ate_wheat || ate_bread) {
             int satisfaction_increase = 10;
@@ -158,13 +200,27 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
             std::cout << person.name << "の満足度が" << satisfaction_decrease << "ポイント低下し、" 
                      << person.satisfaction << "になりました。\n";
         }
+        person.labor_capacity=(ate_wheat || ate_bread)?1:0;
     }
-    
+
+    // 10. Repayment follows all living and operating expenditure.
+    enter(DailyPhase::Repayment);
     // After daily living/production cash flows, collect from each contractual
     // borrower only. Final recovery precedes non-cash debt forgiveness.
-    people.front().runtime_goods->repayDueLoans();
+    runtime->repayDueLoans();
 
-    people.front().runtime_goods->closeLaborDay();
+    // 11. Distributions use the post-repayment cash, profit and reserve limit.
+    enter(DailyPhase::Distribution);
+    for(const auto index:business_order) {
+        auto& business=businesses[index];
+        const auto limit=runtime->distributionLimit(*business.id).value();
+        if(limit>0 && !business.distributeProfit(limit))
+            throw std::runtime_error("profit distribution rejected");
+    }
+
+    // 12. Close unused labor and derive tomorrow's prices once.
+    enter(DailyPhase::DayEnd);
+    runtime->closeLaborDay();
 
     // 日末に需給を集計し、翌日の価格を決定
     market.clearDaily();
@@ -185,7 +241,7 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
     std::cout << "政府の支持率: " << government.approval_rating << "%\n";
     
     
-    if (!people.front().runtime_goods->audit()) throw std::logic_error("daily cash/goods audit failed");
+    if (!runtime->audit()) throw std::logic_error("daily cash/goods audit failed");
     return true;
     } catch (const std::exception& e) {
         std::cerr << "シミュレーション中に重大なエラーが発生しました: " << e.what() << "\n";
