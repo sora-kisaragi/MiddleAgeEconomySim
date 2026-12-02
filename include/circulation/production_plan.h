@@ -104,6 +104,7 @@ struct PlanningFacts {
     Money initial_unit_estimate{0};
     std::optional<Money> last_unit_estimate = std::nullopt;
     std::optional<PriceLimits> price = std::nullopt;
+    std::optional<Quantity> maximum_batches = std::nullopt;
 };
 
 struct BusinessBudget {
@@ -290,7 +291,9 @@ inline BusinessPlan planProduction(const ValidatedSettings& settings, const Plan
     const auto forecast = forecastDemand(input.day, input.history, input.initial_forecast);
     const auto target = detail::stockTarget(forecast, producer.target_stock_days);
     const auto shortage = std::max<std::int64_t>(0, target.value() - input.saleable_stock.value());
-    const auto wanted = std::min(producer.max_daily_batches, detail::ceilDivision(shortage, recipe.units_per_batch));
+    const auto cap = std::min(producer.max_daily_batches,
+        input.maximum_batches.value_or(Quantity(producer.max_daily_batches)).value());
+    const auto wanted = std::min(cap, detail::ceilDivision(shortage, recipe.units_per_batch));
     const auto offers = detail::eligibleOffers(settings, producer, input);
     std::int64_t low = 0, high = wanted;
     while (low < high) {

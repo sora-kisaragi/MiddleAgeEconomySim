@@ -28,15 +28,19 @@ struct VillageDay {
 
 // A fixed integration fixture for the normal CLI. Its values are kept
 // separate from the planned population and long-run calibration.
+enum class VillageExercise { FreeMarket, Control, WheatShock };
+
 class ConfiguredVillage {
 public:
-    explicit ConfiguredVillage(Money household_opening_cash = Money(25), Money enterprise_opening_cash = Money(100));
+    explicit ConfiguredVillage(Money household_opening_cash = Money(25), Money enterprise_opening_cash = Money(100),
+                               VillageExercise exercise = VillageExercise::FreeMarket);
     const FourPersonFixture& fixture() const noexcept { return fixture_; }
     GoodsSetup goodsSetup() const;
     void initialize(std::vector<Person>& people, std::vector<Business>& businesses,
                     Government& government, LoanProvider& lender, Market& market) const;
     void install(RuntimeGoods& goods) const;
     VillageDay prepare(std::uint64_t day, const RuntimeGoods& goods) const;
+    Quantity wheatCapacity(std::uint64_t day) const;
     void fund(std::uint64_t day, RuntimeGoods& goods, const LoanProvider& lender) const;
     void distribute(std::uint64_t day, RuntimeGoods& goods) const;
     void close(VillageDay& day, RuntimeGoods& goods, Market& market);
@@ -47,6 +51,7 @@ private:
     MerchantProductFacts merchantFacts(std::uint64_t day, const RuntimeGoods& goods) const;
 
     FourPersonFixture fixture_;
+    VillageExercise exercise_;
     std::string config_hash_;
     std::map<ActorId, LifeState> people_;
     VillageCondition village_;
