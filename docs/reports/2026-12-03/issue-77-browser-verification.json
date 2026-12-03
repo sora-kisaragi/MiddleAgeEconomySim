@@ -1,0 +1,89 @@
+{
+  "issue": 77,
+  "date_jst": "2026-12-03",
+  "source_commit": "f4316ca91ae1a6ed49acd30c396ed74c1020a8ec",
+  "browser": {
+    "product": "Chrome",
+    "provider": "cloud CDP",
+    "version": null,
+    "version_note": "接続APIから製品名は取得できたが、バージョン文字列は取得できなかった",
+    "transport": "gzip圧縮した生成HTMLを同一生成物のiframe srcdocへ復元する検証用ラッパー",
+    "page_errors": 0,
+    "external_elements": 0,
+    "network_scope": "生成HTMLに外部参照はなく、srcdoc復元後に生成HTML起因の追加接続は0。htmlpreview.github.ioとGitHub Rawから検証用ラッパーを配信した接続は除外",
+    "extension_errors_excluded": true,
+    "extension_errors_note": "chrome-extension:// 起因のホスト拡張メタデータエラーだけを除外した"
+  },
+  "screen_cases": [
+    {
+      "report": "small",
+      "width_px": 1280,
+      "load_seconds": 1.048,
+      "client_width_px": 1280,
+      "scroll_width_px": 1280,
+      "scroll_height_px": 4378
+    },
+    {
+      "report": "small",
+      "width_px": 768,
+      "load_seconds": 0.474,
+      "client_width_px": 753,
+      "scroll_width_px": 753,
+      "scroll_height_px": 6239
+    },
+    {
+      "report": "long-display",
+      "width_px": 1280,
+      "load_seconds": 1.028,
+      "client_width_px": 1280,
+      "scroll_width_px": 1280,
+      "scroll_height_px": 4378
+    },
+    {
+      "report": "long-display",
+      "width_px": 768,
+      "load_seconds": 0.737,
+      "client_width_px": 753,
+      "scroll_width_px": 753,
+      "scroll_height_px": 6278
+    },
+    {
+      "report": "comparison",
+      "width_px": 1280,
+      "load_seconds": 0.540,
+      "client_width_px": 1280,
+      "scroll_width_px": 1280,
+      "scroll_height_px": 11254
+    },
+    {
+      "report": "comparison",
+      "width_px": 768,
+      "load_seconds": 0.420,
+      "client_width_px": 768,
+      "scroll_width_px": 768,
+      "scroll_height_px": 11489
+    }
+  ],
+  "print_engine": {
+    "product": "WeasyPrint",
+    "version": "70.0",
+    "page_size": "A4",
+    "pdfs": [
+      {
+        "report": "small",
+        "pages": 8,
+        "sha256": "f8dc2ead8d381f163fe1e992cafdf39164103ff31f0cba879394b0eff3d4950b"
+      },
+      {
+        "report": "long-display",
+        "pages": 8,
+        "sha256": "8a1a83371f5435cacd81441278faf915d700aed3ed6d2d3ca0a34b7800071044"
+      },
+      {
+        "report": "comparison",
+        "pages": 15,
+        "sha256": "c4ad8cb130619aae15e479531404ebb7c963ce2a07ddf2ab156fc9fc62b5ddb7"
+      }
+    ]
+  }
+}
