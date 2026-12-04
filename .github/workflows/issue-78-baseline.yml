@@ -12,7 +12,8 @@ permissions:
 
 concurrency:
   group: issue-78-baseline
-  cancel-in-progress: false
+  # Only changes to this workflow or its launcher supersede the attempt.
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -34,6 +35,7 @@ jobs:
           persist-credentials: false
       - name: Build and verify the exact release binary
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           revision=$(python3 -c 'import json; print(json.load(open("validation/village-v1/plan.json"))["build_revision"])')
           git worktree add --detach "$RUNNER_TEMP/frozen-source" "$revision"
           cmake -S "$RUNNER_TEMP/frozen-source" -B "$RUNNER_TEMP/frozen-build" \
@@ -80,6 +82,7 @@ jobs:
           path: ${{ runner.temp }}/frozen-build
       - name: Run the frozen seed and independent assessment
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           revision=$(python3 -c 'import json; print(json.load(open("validation/village-v1/plan.json"))["build_revision"])')
           git worktree add --detach "$RUNNER_TEMP/frozen-source" "$revision"
           chmod +x "$RUNNER_TEMP/frozen-build/MiddleAgeEconomySim"
@@ -96,15 +99,15 @@ jobs:
             exit 0
           fi
           cd "$RUNNER_TEMP"
-          tar -cf - issue-78 | zstd -T2 -3 -o "B0-$SEED.tar.zst"
+          mkdir -p issue-78-artifacts
+          tar -cf - issue-78 | zstd -T2 -3 -o "issue-78-artifacts/B0-$SEED.tar.zst"
+          cd issue-78-artifacts
           sha256sum "B0-$SEED.tar.zst" > "B0-$SEED.sha256"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: issue-78-B0-${{ matrix.seed }}
-          path: |
-            ${{ runner.temp }}/B0-${{ matrix.seed }}.tar.zst
-            ${{ runner.temp }}/B0-${{ matrix.seed }}.sha256
+          path: ${{ runner.temp }}/issue-78-artifacts
           if-no-files-found: warn
           compression-level: 0
           retention-days: 14
