@@ -6,14 +6,13 @@ on:
     paths:
       - '.github/workflows/issue-78-calibration.yml'
       - 'scripts/validation/assess_village_calibration.py'
-      - 'validation/village-v1/calibration-v2/baseline-candidate-p.json'
-      - 'validation/village-v1/calibration-v2/baseline-candidate-q.json'
+      - 'validation/village-v1/calibration-v2/baseline-candidate-r.json'
 
 permissions:
   contents: read
 
 concurrency:
-  group: issue-78-calibration
+  group: issue-78-calibration-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -25,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        candidate: [p, q]
+        candidate: [r]
     env:
       CANDIDATE: ${{ matrix.candidate }}
       CALIBRATION_SEED: '1002'
