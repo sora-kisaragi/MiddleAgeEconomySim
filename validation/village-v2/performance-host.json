@@ -1,0 +1,23 @@
+{
+  "schema": "maes.performance-host.v1",
+  "observed_on": "2026-12-02",
+  "system": "Linux 6.18.64 x86_64",
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+  "cpu_model": "Intel Xeon Platinum 8573C",
+  "visible_logical_cpus": 9,
+  "memory_kib": 10206444,
+  "output_filesystem": "ext4",
+  "guest_storage_device": "/dev/vdb",
+  "physical_storage_and_power_profile": null,
+  "build_type": "Release",
+  "official_timing_executed": false,
+  "limits_recorded_in": "plan.json",
+  "formal_artifact": {
+    "git_revision": "642179102440cce7bc92cc82355875de763ecefd",
+    "sha256": "616330d5bcc4f2a969a3cf1f2324ce8bfd67f5b35c3561c9b37f86806e9e2427"
+  },
+  "calibration_release_100_days": {
+    "elapsed_seconds": 1392.2911103359984,
+    "peak_rss_kib": 493104
+  }
+}
