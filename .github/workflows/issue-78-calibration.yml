@@ -5,7 +5,9 @@ on:
     branches: ['feature/daily-baseline-economy-20261204']
     paths:
       - '.github/workflows/issue-78-calibration.yml'
-      - 'validation/village-v1/calibration-v2/**'
+      - 'scripts/validation/assess_village_calibration.py'
+      - 'validation/village-v1/calibration-v2/baseline-candidate-p.json'
+      - 'validation/village-v1/calibration-v2/baseline-candidate-q.json'
 
 permissions:
   contents: read
@@ -23,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        candidate: [i, j]
+        candidate: [p, q]
     env:
       CANDIDATE: ${{ matrix.candidate }}
       CALIBRATION_SEED: '1002'
@@ -63,10 +65,13 @@ jobs:
       - name: Audit the candidate independently
         run: |
           out="$RUNNER_TEMP/issue-78-calibration"
-          timeout --kill-after=30s 25m python3 -B scripts/validation/audit_village_run.py \
+          timeout --kill-after=30s 15m python3 -B scripts/validation/audit_village_run.py \
             --run "$out/run" --out "$out/audit" > "$out/audit-log.json"
           python3 -B scripts/validation/collect_calibration.py --config "$out/settings.json" \
             --run "$out/run" > "$out/calibration.json"
+          timeout --kill-after=30s 15m python3 -B scripts/validation/assess_village_calibration.py \
+            --plan validation/village-v1/plan.json --config "$out/settings.json" \
+            --run "$out/run" --out "$out/diagnostic.json"
       - name: Archive the run and its provenance
         if: always()
         run: |
