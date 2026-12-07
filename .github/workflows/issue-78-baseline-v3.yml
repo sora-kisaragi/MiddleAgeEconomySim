@@ -1,0 +1,161 @@
+name: Issue 78 frozen baseline v3
+
+on:
+  push:
+    branches: ['feature/daily-baseline-economy-20261204']
+    paths:
+      - '.github/workflows/issue-78-baseline-v3.yml'
+      - 'scripts/validation/run_village_baseline_v3_seed.py'
+      - 'validation/village-v3/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: issue-78-baseline-v3-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'sora-kisaragi/MiddleAgeEconomySim'
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install the frozen build's toolchain
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git gcc-14 g++-14 cmake make python3 googletest
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build and verify the exact release binary
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          revision=$(python3 -c 'import json; print(json.load(open("validation/village-v3/plan.json"))["build_revision"])')
+          git worktree add --detach "$RUNNER_TEMP/frozen-source" "$revision"
+          cmake -S "$RUNNER_TEMP/frozen-source" -B "$RUNNER_TEMP/frozen-build" \
+            -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/usr/src/googletest
+          cmake --build "$RUNNER_TEMP/frozen-build" --target MiddleAgeEconomySim --parallel 2
+          binary="$RUNNER_TEMP/frozen-build/MiddleAgeEconomySim"
+          expected=$(python3 -c 'import json; print(json.load(open("validation/village-v3/plan.json"))["binary_sha256"])')
+          printf '%s  %s\n' "$expected" "$binary" | sha256sum --check --strict
+          g++-14 --version
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: issue-78-v3-frozen-binary
+          path: ${{ runner.temp }}/frozen-build/MiddleAgeEconomySim
+          if-no-files-found: error
+          retention-days: 7
+
+  control:
+    needs: build
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install the runtime
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git python3 zstd libstdc++6
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: issue-78-v3-frozen-binary
+          path: ${{ runner.temp }}/frozen-build
+      - name: Reproduce the entire registered calibration journal
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          revision=$(python3 -c 'import json; print(json.load(open("validation/village-v3/plan.json"))["source_versions"]["experiment_runner"])')
+          git worktree add --detach "$RUNNER_TEMP/frozen-source" "$revision"
+          chmod +x "$RUNNER_TEMP/frozen-build/MiddleAgeEconomySim"
+          out="$RUNNER_TEMP/issue-78-control"
+          mkdir "$out"
+          timeout --signal=KILL 300m python3 -B scripts/validation/run_village_baseline_v3_seed.py \
+            --runner "$RUNNER_TEMP/frozen-source/scripts/validation/run_village_suite.py" \
+            --binary "$RUNNER_TEMP/frozen-build/MiddleAgeEconomySim" --control \
+            --out "$out/control" >"$out/execution.log" 2>&1
+          tail -1 "$out/execution.log"
+      - name: Archive the calibration control
+        if: always() && hashFiles('validation/village-v3/plan.json') != ''
+        run: |
+          cd "$RUNNER_TEMP"
+          stage=$(mktemp -d "$RUNNER_TEMP/issue-78-control-staging.XXXXXX")
+          tar -cf - issue-78-control | zstd -T2 -3 -o "$stage/Q-control.tar.zst"
+          (cd "$stage"; sha256sum Q-control.tar.zst > Q-control.sha256)
+          mv "$stage" issue-78-control-artifacts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: issue-78-v3-Q-control
+          path: ${{ runner.temp }}/issue-78-control-artifacts
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  seed:
+    needs: [build, control]
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        seed: ['42', '1', '7', '17', '101', '2027', '65537', '104729', '1000003', '4294967291']
+    defaults:
+      run:
+        shell: bash
+    env:
+      SEED: ${{ matrix.seed }}
+    steps:
+      - name: Install the runtime
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git python3 zstd libstdc++6
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: issue-78-v3-frozen-binary
+          path: ${{ runner.temp }}/frozen-build
+      - name: Run the frozen seed and independent assessment
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          revision=$(python3 -c 'import json; print(json.load(open("validation/village-v3/plan.json"))["source_versions"]["experiment_runner"])')
+          git worktree add --detach "$RUNNER_TEMP/frozen-source" "$revision"
+          chmod +x "$RUNNER_TEMP/frozen-build/MiddleAgeEconomySim"
+          mkdir -p "$RUNNER_TEMP/issue-78"
+          timeout --signal=KILL 300m python3 -B scripts/validation/run_village_baseline_v3_seed.py \
+            --runner "$RUNNER_TEMP/frozen-source/scripts/validation/run_village_suite.py" \
+            --binary "$RUNNER_TEMP/frozen-build/MiddleAgeEconomySim" \
+            --seed "$SEED" --out "$RUNNER_TEMP/issue-78/baseline" 2>&1 | tee "$RUNNER_TEMP/issue-78/execution.log"
+      - name: Archive complete or partial evidence
+        if: always() && hashFiles('validation/village-v3/plan.json') != ''
+        run: |
+          if [ ! -d "$RUNNER_TEMP/issue-78" ]; then exit 1; fi
+          cd "$RUNNER_TEMP"
+          stage=$(mktemp -d "$RUNNER_TEMP/issue-78-staging.XXXXXX")
+          tar -cf - issue-78 | zstd -T2 -3 -o "$stage/B0-$SEED.tar.zst"
+          (cd "$stage"; sha256sum "B0-$SEED.tar.zst" > "B0-$SEED.sha256")
+          mv "$stage" issue-78-artifacts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: issue-78-v3-B0-${{ matrix.seed }}
+          path: ${{ runner.temp }}/issue-78-artifacts
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

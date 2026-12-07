@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the v2 B0 artifacts and account for all ten registered seeds."""
+"""Verify a registered baseline revision's B0 artifacts across all ten seeds."""
 
 import argparse
 from fractions import Fraction
@@ -76,7 +76,7 @@ def verify_technical(root, runner, plan, plan_path, run, result):
         "baseline_sha256": config_hash, "code_revision": plan["build_revision"],
     }
     if not isinstance(index, dict) or any(index.get(key) != value for key, value in expected_index.items()):
-        raise ValueError("run index does not match the v2 plan, binary and one-shard layout")
+        raise ValueError("run index does not match the registered plan, binary and one-shard layout")
     rows = index.get("runs")
     if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
         raise ValueError("run index must contain one object for the registered seed")
@@ -166,11 +166,14 @@ def summarize_status(results, mandatory_seed):
 
 
 def collect(directory, plan_path, runner_path, repository):
+    revision = plan_path.parent.name.removeprefix("village-")
+    if revision not in ("v2", "v3"):
+        raise ValueError("unknown baseline artifact revision")
     header = read(plan_path)
     runner = load_runner(runner_path, header["formal_verifier"]["experiment_runner_sha256"])
     plan, baseline = runner.verify_plan(plan_path)
     results = []
-    with TemporaryDirectory(prefix="maes-v2-assessment-") as directory_name:
+    with TemporaryDirectory(prefix=f"maes-{revision}-assessment-") as directory_name:
         workspace = Path(directory_name)
         shard = stage_verifier(repository, plan_path, workspace / "verifier")
         profile = read(plan_path.parent / "economy-assessment-profile.json")
@@ -180,7 +183,7 @@ def collect(directory, plan_path, runner_path, repository):
             raise ValueError("plan and assessor do not match the registered profile")
         for run in runner.matrix("baseline"):
             shard_name = f"B0-{run.seed}"
-            archive = directory / f"issue-78-v2-{shard_name}.zip"
+            archive = directory / f"issue-78-{revision}-{shard_name}.zip"
             result = {"seed": run.seed, "archive": archive.name,
                       "technical_status": "missing", "economic_status": "unassessed"}
             results.append(result)
@@ -203,7 +206,7 @@ def collect(directory, plan_path, runner_path, repository):
                 result["reason"] = str(error)
                 if result["technical_status"] != "passed":
                     result["technical_status"] = "invalid"
-    return {"schema": "maes.village-baseline-collection.v2", "plan_sha256": sha256(plan_path),
+    return {"schema": f"maes.village-baseline-collection.{revision}", "plan_sha256": sha256(plan_path),
             "profile_sha256": sha256(plan_path.parent / "economy-assessment-profile.json"),
             "source_config_sha256": sha256(baseline), "code_revision": plan["build_revision"],
             "expected_runs": len(results), "mandatory_seed": plan["baseline_success_seed"],
@@ -214,6 +217,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("evidence", "runner", "out"):
         parser.add_argument(f"--{name}", required=True, type=Path)
+    parser.add_argument("--revision", choices=("v2", "v3"), default="v2")
     args = parser.parse_args()
     try:
         directory = args.evidence.resolve(strict=True)
@@ -221,12 +225,13 @@ def main():
             raise ValueError("evidence must be a directory of the original Actions ZIP files")
         if args.out.is_symlink() or args.out.exists():
             raise ValueError("the collection output must be new")
-        result = collect(directory, _PLAN, args.runner.resolve(strict=True), _REPOSITORY)
+        plan = _PLAN if args.revision == "v2" else _REPOSITORY / "validation/village-v3/plan.json"
+        result = collect(directory, plan, args.runner.resolve(strict=True), _REPOSITORY)
         with args.out.open("x", encoding="utf-8") as output:
             output.write(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
         return 0 if result["issue_78_gate"] == "passed" else 3
     except (OSError, ValueError, KeyError, TypeError) as error:
-        parser.exit(2, f"baseline v2 collection: {error}\n")
+        parser.exit(2, f"baseline {args.revision} collection: {error}\n")
 
 
 if __name__ == "__main__":

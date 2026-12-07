@@ -87,6 +87,17 @@ class BaselineRevisionCollectionTest(unittest.TestCase):
             self.assertIn("run index does not match", rows["1"]["reason"])
             self.assertEqual(rows["17"]["technical_status"], "missing")
 
+            # The file name alone must not promote a v2 archive: v3 kept the
+            # baseline bytes but changed the executable and plan identities.
+            shutil.copyfile(temp / "issue-78-v2-B0-42.zip", temp / "issue-78-v3-B0-42.zip")
+            with patch("collect_village_baseline_revision.load_runner", return_value=runner):
+                newer = collect(temp, REPO / "validation/village-v3/plan.json", Path(runner.__file__), REPO)
+            self.assertEqual(newer["schema"], "maes.village-baseline-collection.v3")
+            self.assertEqual(newer["technical_passes"], 0)
+            mandatory = next(row for row in newer["runs"] if row["seed"] == "42")
+            self.assertEqual(mandatory["technical_status"], "invalid")
+            self.assertIn("run index does not match", mandatory["reason"])
+
     def test_rejects_noncanonical_paths_and_links_before_extraction(self):
         with TemporaryDirectory() as workspace:
             for name in ("issue-78/../evidence.json", "issue-78/./evidence.json", "issue-78//evidence.json"):

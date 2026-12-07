@@ -1,0 +1,93 @@
+{
+  "schema": "maes.village-calibration-evidence.v1",
+  "selected_candidate": "Q",
+  "seed_range": [
+    1001,
+    1002,
+    1003,
+    1004,
+    1005
+  ],
+  "formal_seed_runs_before_this_freeze": 0,
+  "selection": "Only Q met both life and circulation on the complete, calibration-only seed 1002.",
+  "build_revision": "642179102440cce7bc92cc82355875de763ecefd",
+  "binary_sha256": "616330d5bcc4f2a969a3cf1f2324ce8bfd67f5b35c3561c9b37f86806e9e2427",
+  "previous_plan_sha256": "96f1b5bfbfeaf6bf92eed81ec53cdc223c4653a30880b3ed3a10b467deedabc4",
+  "runs": [
+    {
+      "candidate": "P",
+      "seed": "1002",
+      "workflow_run_id": 47586343911,
+      "workflow_head": "9f7defd269a240703c52fe5850619f7b70a43f62",
+      "archive_name": "issue-78-calibration-p-1002.zip",
+      "archive_sha256": "de68f7788c3067e9cf662e4a93fcd94c461c4ee153992cd95a780e1a007b4947",
+      "source_config_sha256": "8930f789cfcc0bddfcb121566dcc131c283927813ced530e8f507ae236952065",
+      "exported_days": 365,
+      "journal_sha256": "c7683e29eef2c7b17b99044acc18bcf944d57711a608ca7030117559418ea8c0",
+      "exit_reason": "finished",
+      "manifest_sha256": "fe00800864a840b1d8029820d25219f92502f4090760efe066c6de8d59fa7d1d",
+      "manifest_files": 1462,
+      "diagnostic_sha256": "ca6ea27a1ceedda9e6c9fdecbf21272e5cc4861258f033d397cc233e101a4352",
+      "food_fulfilled": 6000,
+      "food_needed": 6000,
+      "minimum_individual_food": 60,
+      "longest_complete_fasting": 0,
+      "circulation_checks": {
+        "household_recurring_cash": false,
+        "government_recurring_cash": true,
+        "planned_support_paid": true,
+        "stage_operating_cash": true,
+        "all_stages_active": true,
+        "replenishment_and_accumulation": true,
+        "sector_cash_loss": true,
+        "past_due_obligations": true
+      }
+    },
+    {
+      "candidate": "Q",
+      "seed": "1002",
+      "workflow_run_id": 47586343911,
+      "workflow_head": "9f7defd269a240703c52fe5850619f7b70a43f62",
+      "archive_name": "issue-78-calibration-q-1002.zip",
+      "archive_sha256": "4d5010ad4dd3c10ec68754719dc2e4b4b9febfae0faaac4d0c277571f331d5ab",
+      "source_config_sha256": "4ece7e19766639c7c8e8ff0cb0d9961af447d65e4dfdfa15c33956c9827e3145",
+      "exported_days": 365,
+      "journal_sha256": "afb83c61ba791d63c55fc5eadbc45cab3c9ae981ba3fb3112b3f9daf390d5f3c",
+      "exit_reason": "finished",
+      "manifest_sha256": "e62fdb6710c5fd85e108bdfce3f58dfedcdbf4a419d676c389c23be28a831114",
+      "manifest_files": 1462,
+      "diagnostic_sha256": "395f76d7ae2afd5aae77fcb1fc717d03657f04fa8690d7a6413aad3588ed9b1f",
+      "food_fulfilled": 6000,
+      "food_needed": 6000,
+      "minimum_individual_food": 60,
+      "longest_complete_fasting": 1,
+      "circulation_checks": {
+        "household_recurring_cash": true,
+        "government_recurring_cash": true,
+        "planned_support_paid": true,
+        "stage_operating_cash": true,
+        "all_stages_active": true,
+        "replenishment_and_accumulation": true,
+        "sector_cash_loss": true,
+        "past_due_obligations": true
+      }
+    },
+    {
+      "candidate": "R",
+      "seed": "1002",
+      "workflow_run_id": 47586991772,
+      "workflow_head": "b92634887cdbc62bc12be69863b49c37f1565e6e",
+      "archive_name": "issue-78-calibration-r-1002.zip",
+      "archive_sha256": "2b881e47881836cf0e0e5f959eb394bb03317b2f8684b55d28a9beb40188a4ca",
+      "source_config_sha256": "81a491de12a6a9d32c5da7174b98ffa1b7fae7df1df4626a150b876fbec63da7",
+      "exported_days": 361,
+      "journal_sha256": "12a665c1ffea1b9140ffd3c66f3f8a8d19f26d107768587efdaa2075d8bf18c1",
+      "exit_reason": null,
+      "manifest_sha256": null,
+      "circulation_checks": null,
+      "job_exit_status": 137,
+      "timeout_minutes": 300,
+      "termination": "timeout"
+    }
+  ]
+}
