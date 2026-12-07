@@ -1,0 +1,243 @@
+2026-12-07 JST / Issue #78 / PR #183
+
+Base: 4b979ae0e8357e9ae73210d35e6ac03d8fca7455
+Freeze: local cd23fbcc094fdb1c9d53d692cf0d73519fdc9e9a, published 6a1ca5105d77ccb69e9a7b870969202d758191c0; identical git tree.
+Collector: local 6e334db19515171eaec2754a8dd3f92e9f2c9596, published 13f3ace265d1d846054ec5cfbe3cf6c1bb4287d6; identical git tree.
+C++ builds: GCC 14.2.0, CMake 3.31.6, GoogleTest 1.14.0, Release. C++ source unchanged in PR.
+Checks below are local or independent review commands, not the official v2 economic outcome.
+
+$ ctest --test-dir /tmp/maes1207/main-build --output-on-failure -j4
+
+100% tests passed, 0 tests failed out of 519
+
+Total Test time (real) =   2.25 sec
+
+$ MAES_SIMULATOR=/tmp/maes1207/main-build/MiddleAgeEconomySim python3 -B -m unittest discover -s tests/validation
+.......................................
+----------------------------------------------------------------------
+Ran 39 tests in 2.368s
+
+OK
+
+$ sha256sum /tmp/maes1207/frozen-build/MiddleAgeEconomySim
+616330d5bcc4f2a969a3cf1f2324ce8bfd67f5b35c3561c9b37f86806e9e2427  /tmp/maes1207/frozen-build/MiddleAgeEconomySim
+
+$ sha256sum --check <GitHub binary ZIP digest>; unzip -t <ZIP>; unzip -p <ZIP> MiddleAgeEconomySim | cmp <local frozen binary> -
+GitHub binary ZIP SHA-256 a494cd025ae715c82cdb6bf66ef350b51b835b702527330513a531241d6a8f77
+Both ZIP and member checks passed; local binary is byte-identical.
+Actions run 47715286810, build job 146290002549 succeeded.
+
+v2 launcher CLI rejections (each exit 2):
+baseline v2 shard: expected the registered v2 baseline plan
+baseline v2 shard: seed is not registered for the formal v2 baseline
+baseline shard: executable hash differs from the frozen experiment build
+baseline shard: the output directory must be new
+
+Independent collector: real v2 3-day partial (+ malformed seed 1 archive), exit 3 — records both independently.
+[{"seed":"1","technical_status":"invalid","economic_status":"unassessed","observed_contiguous_exports":null,"reason":"run index does not match the v2 plan, binary and one-shard layout"},{"seed":"42","technical_status":"incomplete","economic_status":"unassessed","observed_contiguous_exports":3,"reason":"runner did not complete"}]
+
+Independent complete-path replay with authentic v1 evidence under the old v1 plan (not v2):
+{
+  "archive_sha256": "96da379e22638e21c9ea369228e45b58be8d817cb8f053e7706d217bafb3bcad",
+  "technical": {
+    "run_index_state": "complete",
+    "manifest_sha256": "8023f69eecba374cdcbd5fce5904141be691be339f382366cf15000cf423497d",
+    "journal_sha256": "bab04aab21e39ee455d87c28d0e932a6c344d20dae069aa934005db03d9818df",
+    "last_committed_day": 365,
+    "last_exported_day": 365,
+    "incomplete_day": null,
+    "exit_reason": "finished"
+  },
+  "audit": {
+    "audit_sha256": "46b6a1838e72becab4bbf9bb1aa41db6b41d03fc2eeb4263519ef530e26a4af9",
+    "audit_table_sha256": {
+      "actors.csv": "d813db422e048e42ffc695e18fabcccce197c39f7e809683c0ab2e040cb5af45",
+      "daily.csv": "3c9eda916355cbb961c573631e89236e7df488055a7722d5d3d0e74346623bb8",
+      "intents.csv": "1fdad0650d8989c3625bf8622449bde761c93a23457af9dc00d1a7334f19c348",
+      "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+      "products.csv": "4f136c7b803c71460063dd2a9c57987d6f97a97dd19e6479302e11a107612159"
+    }
+  },
+  "economy": {
+    "economic_status": "failed",
+    "economy_sha256": "24fb32713d51c87bcf61191e0e321fde9d6c198928f7126b4bb97bafba537745",
+    "population_food": [
+      "5520",
+      "6000"
+    ],
+    "population_food_passed": false,
+    "failing_households": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14",
+      "15",
+      "16",
+      "17",
+      "18",
+      "19",
+      "20",
+      "21",
+      "22",
+      "23",
+      "24",
+      "25",
+      "26",
+      "27",
+      "28",
+      "29",
+      "30",
+      "31",
+      "32",
+      "33",
+      "34",
+      "35",
+      "36",
+      "37",
+      "38",
+      "39",
+      "40",
+      "41",
+      "42",
+      "43",
+      "44",
+      "45",
+      "46",
+      "47",
+      "48",
+      "49",
+      "50",
+      "51",
+      "52",
+      "53",
+      "54",
+      "55",
+      "56",
+      "57",
+      "58",
+      "59",
+      "60",
+      "61",
+      "89",
+      "90",
+      "91",
+      "92",
+      "93",
+      "94",
+      "95",
+      "96",
+      "97",
+      "98",
+      "99",
+      "100"
+    ],
+    "failed_circulation_checks": [
+      "government_recurring_cash",
+      "replenishment_and_accumulation",
+      "sector_cash_loss"
+    ],
+    "minimum_individual_food": [
+      "44",
+      "60"
+    ],
+    "longest_complete_fasting": 8,
+    "household_disposable": "96423",
+    "recurring_flows": {
+      "government_planned_spending": "69120",
+      "government_spending": "69120",
+      "government_tax": "63748",
+      "household_distributions": "19799",
+      "household_living_spend": "91058",
+      "household_support": "69120",
+      "household_tax": "63748",
+      "household_wages": "71252",
+      "tool_durability_created": "1800",
+      "tool_durability_worn": "1794",
+      "unpaid_living_support": "0"
+    },
+    "stocks": {
+      "1": {
+        "opening": "3",
+        "closing": "1",
+        "produced": "8276",
+        "consumed": "8278",
+        "accumulation_limit": "644",
+        "passed": false
+      },
+      "3": {
+        "opening": "0",
+        "closing": "0",
+        "produced": "8276",
+        "consumed": "8276",
+        "accumulation_limit": "644",
+        "passed": true
+      },
+      "4": {
+        "opening": "1",
+        "closing": "1",
+        "produced": "4318",
+        "consumed": "4318",
+        "accumulation_limit": "336",
+        "passed": true
+      },
+      "tool_durability": {
+        "opening": "47",
+        "closing": "53",
+        "produced": "1800",
+        "consumed": "1794",
+        "accumulation_limit": "140",
+        "passed": true
+      }
+    }
+  }
+}
+
+Recorded review history:
+3239416: v2 schema filenames still expected v1; published correction cd23fbcc validates all frozen inputs.
+cd239d4: malformed index [] made collection fail globally; published correction 6e334db records that seed only and continues.
+No blocking issues remain in the reviewed code. Official v2 end-to-end acceptance still depends on all ten results.
+
+SHA-256 of original local/review logs:
+e3129ca06a83fbcc9ef1ece3295698154e11d1c509a81c8cf92c4ddc645126db  ctest.log
+22219fcb78bd4e6f67b8a2fd998e6e85d6faa9f2d46aa39eed05d365bb89a676  python-final-collector.log
+fc6e2bf57a8f20b01bc117f947623251477f1437b6966de56cf868e2aafbaa76  review-cd23fbc-tests.log
+07433bfb729de4d586dd262b5a7b410f6caf3899a8ff55e3f28e21cc92414a37  review-cd23fbc-ctest.log
+ea5f9adf45765dd2c093ef6a2d296ec4d774bf9ed8f50a73b3d111d3aacc60d1  unit.log
+4a2628250b6659b9b48f2a44f183a27faa96a17528a45ab6af69e41c4a7d1d70  full-v1-replay.log
+
+GitHub CI 47716430533, job 146293667650 (code head 13f3ace2):
+2026-12-07 08:38:28 JST: 100% tests passed out of 519
+2026-12-07 08:38:36 JST: Ran 39 tests in 7.705s — OK
+Command: ctest -C Debug --output-on-failure; then the village validation suite.
+This is not the official 365-day matrix.
+
+$ /tmp/maes1207/frozen-build/MiddleAgeEconomySim --regenerate-report /tmp/maes1207/q/issue-78-calibration/run --report-out <new HTML>
+Both runs exit 0, 55,028 bytes, SHA-256 b7a0e6b2d9f98ecfa4643d0fa860e5776e0066953da9562b59ac6c060ca53360.
+cmp and original manifest checksum passed. Q calibration only.
+
+Archive integrity probes on copies of the genuine v1 seed42, evaluated under v1:
+Changed day-365 actor cash/food table bytes rejected against original manifest: duplicate or changed run file: day-365/actors.csv
+Changed saved economic verdict rejected after replay of original journal: the original economic verdict differs from the independent replay
+Hashes are internally consistent after deliberate mutation: 2353 to 2354
+Independent journal audit rejects the artificial cash change: 1 village audit: record 674388, day 365: actor 1, account 1, cash residual 1
+
+Observed formal v2 local seed42 launch (run-index fields from actual execution):
+{"plan_sha256":"87b0528a738a08507880c2a15aa1b2a163e4fa7e8740a34feecc0880f66fe1f9","binary_sha256":"616330d5bcc4f2a969a3cf1f2324ce8bfd67f5b35c3561c9b37f86806e9e2427","baseline_sha256":"4ece7e19766639c7c8e8ff0cb0d9961af447d65e4dfdfa15c33956c9827e3145","code_revision":"642179102440cce7bc92cc82355875de763ecefd","run":{"id":"B0-42-365","seed":"42","days":365,"condition":"B0","state":"running","argv":["/tmp/maes1207/frozen-build/MiddleAgeEconomySim","--scenario","village-standard","--village-config","/workspace/scratch/8f4d012de91c/issue78-formal-1207/validation/village-v2/baseline-v2.json","--village-condition","B0","--seed","42","--days","365","--run-dir","/tmp/maes1207/local-v2/baseline/B0-42-365/B0-42-365"]}}
+
+Initial CPU-time command could not start because /usr/bin/time was absent (exit 127). Retried with recorded JST wall timestamps and timeout; this is the real launch recorded above.
+
+Current main Q seed1002 comparison (not formal):
+launcher_started=2026-12-07T08:25:56+09:00
+launcher_ended=2026-12-07T08:57:11+09:00
+exit_status=137
+{"identical_days":118,"identical_files":472,"first_differing_export":null,"frozen":{"last_crc_checked_commit":118,"committed_prefix_bytes":129314360,"tail_error":null},"optimized":{"last_crc_checked_commit":118,"committed_prefix_bytes":129314360,"tail_error":null},"journal_prefix_equal":true,"frozen_prefix_sha256":"2bb263857016520d358f6fb74e6eb9b051b07accb9c7778d4a15a44c34919114","optimized_prefix_sha256":"2bb263857016520d358f6fb74e6eb9b051b07accb9c7778d4a15a44c34919114"}
