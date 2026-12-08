@@ -6,9 +6,7 @@ on:
     paths:
       - '.github/workflows/issue-78-capacity-calibration.yml'
       - 'scripts/validation/check_village_merchant_capacity.py'
-      - 'validation/village-v1/calibration-v2/baseline-candidate-u.json'
-      - 'validation/village-v1/calibration-v2/baseline-candidate-v.json'
-      - 'validation/village-v1/calibration-v2/baseline-candidate-w.json'
+      - 'validation/village-v1/calibration-v2/baseline-candidate-z.json'
 
 permissions:
   contents: read
@@ -25,15 +23,10 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 3
       matrix:
         include:
-          - candidate: u
-            sha256: '78f3b9e3d4b033d0c2c357e0e55fec7acf371c8262f4aa9ec4d0aff217b2d039'
-          - candidate: v
-            sha256: '2550d8a4bfcc9449c9064174f4ae2f131724c0feaa3a1ad2db594317c6f2d3e1'
-          - candidate: w
-            sha256: 'acb5b8c69941b3cb7b712727538647226243b891ec2ec4f33511a268f46d2438'
+          - candidate: z
+            sha256: 'bd2ab7a25d694214b0e9b8f664c68479482176f1d8f8dd48bc58d75ff27434d7'
     defaults:
       run:
         shell: bash
