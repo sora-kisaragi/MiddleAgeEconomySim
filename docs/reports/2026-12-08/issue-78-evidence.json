@@ -1,0 +1,3936 @@
+{
+  "date_jst": "2026-12-08",
+  "issue": 78,
+  "pull_request": 183,
+  "main": "4b979ae0e8357e9ae73210d35e6ac03d8fca7455",
+  "v2_actions_run_id": 47715286810,
+  "v3_actions_run_id": 47947935159,
+  "T_calibration_action_run_id": 47951828682,
+  "v3_completed_q_control": {
+    "workflow_run": 47947935159,
+    "artifact_id": 16119876325,
+    "original_zip_sha256": "5858297a40b6f799f0f937627b9734d81487eceb945e08d4b6a268e204ab8119",
+    "tar_sha256": "0c22c7ad7974f5ed84a220bade61c85f8a8c188e27d08b39c86f60c30a4d0791",
+    "days": 365,
+    "seed": "1002",
+    "source_config_sha256": "4ece7e19766639c7c8e8ff0cb0d9961af447d65e4dfdfa15c33956c9827e3145",
+    "manifest_entries": 1462,
+    "daily_exports_equal": 1460,
+    "audit_evidence_status": "complete",
+    "audit_matching_github_output": {
+      "audit.json": "ee881ffc722699b0f4cc0b4e9eb58200f1df37b599a350d9f6e7a84d57d97330",
+      "daily.csv": "7fa1d5e5c0d56421b94cbf345629d3a17aca6e8787a70138643a73a00d6bddcc",
+      "products.csv": "010e420072d268263d037f8a9a26363b17bd8265c18137ef197c88e729e755f3",
+      "intents.csv": "e99014c4e14260b3afa57a192d7ea062d41cd4a03c45c65ecdd3d873e6810469",
+      "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+      "actors.csv": "113de00af3cfcc1d4b50a5332ecc2eec390072e8b81ad4880bccedf4b1bccd1f"
+    },
+    "remote_manifest_sha256": "6b1f2381175b8dc7adc37797f8bbaf495550289f8cc8d567b16c0fba20ec33ed",
+    "journal_sha256": "afb83c61ba791d63c55fc5eadbc45cab3c9ae981ba3fb3112b3f9daf390d5f3c",
+    "reference_workflow_run": 47586343911,
+    "reference_journal_sha256": "afb83c61ba791d63c55fc5eadbc45cab3c9ae981ba3fb3112b3f9daf390d5f3c"
+  },
+  "v3_q_control_capacity_evidence": {
+    "schema": "maes.village-merchant-capacity.v1",
+    "run_id": "run",
+    "seed": "1002",
+    "journal_sha256": "afb83c61ba791d63c55fc5eadbc45cab3c9ae981ba3fb3112b3f9daf390d5f3c",
+    "committed_days": 365,
+    "merchant_days": 730,
+    "configured_units_per_slot": {
+      "109": 8,
+      "110": 8
+    },
+    "design_units_per_slot": 4,
+    "configuration_matches_design": false,
+    "design_violation_merchant_days": 730,
+    "design_violation_days": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      54,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60,
+      61,
+      62,
+      63,
+      64,
+      65,
+      66,
+      67,
+      68,
+      69,
+      70,
+      71,
+      72,
+      73,
+      74,
+      75,
+      76,
+      77,
+      78,
+      79,
+      80,
+      81,
+      82,
+      83,
+      84,
+      85,
+      86,
+      87,
+      88,
+      89,
+      90,
+      91,
+      92,
+      93,
+      94,
+      95,
+      96,
+      97,
+      98,
+      99,
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106,
+      107,
+      108,
+      109,
+      110,
+      111,
+      112,
+      113,
+      114,
+      115,
+      116,
+      117,
+      118,
+      119,
+      120,
+      121,
+      122,
+      123,
+      124,
+      125,
+      126,
+      127,
+      128,
+      129,
+      130,
+      131,
+      132,
+      133,
+      134,
+      135,
+      136,
+      137,
+      138,
+      139,
+      140,
+      141,
+      142,
+      143,
+      144,
+      145,
+      146,
+      147,
+      148,
+      149,
+      150,
+      151,
+      152,
+      153,
+      154,
+      155,
+      156,
+      157,
+      158,
+      159,
+      160,
+      161,
+      162,
+      163,
+      164,
+      165,
+      166,
+      167,
+      168,
+      169,
+      170,
+      171,
+      172,
+      173,
+      174,
+      175,
+      176,
+      177,
+      178,
+      179,
+      180,
+      181,
+      182,
+      183,
+      184,
+      185,
+      186,
+      187,
+      188,
+      189,
+      190,
+      191,
+      192,
+      193,
+      194,
+      195,
+      196,
+      197,
+      198,
+      199,
+      200,
+      201,
+      202,
+      203,
+      204,
+      205,
+      206,
+      207,
+      208,
+      209,
+      210,
+      211,
+      212,
+      213,
+      214,
+      215,
+      216,
+      217,
+      218,
+      219,
+      220,
+      221,
+      222,
+      223,
+      224,
+      225,
+      226,
+      227,
+      228,
+      229,
+      230,
+      231,
+      232,
+      233,
+      234,
+      235,
+      236,
+      237,
+      238,
+      239,
+      240,
+      241,
+      242,
+      243,
+      244,
+      245,
+      246,
+      247,
+      248,
+      249,
+      250,
+      251,
+      252,
+      253,
+      254,
+      255,
+      256,
+      257,
+      258,
+      259,
+      260,
+      261,
+      262,
+      263,
+      264,
+      265,
+      266,
+      267,
+      268,
+      269,
+      270,
+      271,
+      272,
+      273,
+      274,
+      275,
+      276,
+      277,
+      278,
+      279,
+      280,
+      281,
+      282,
+      283,
+      284,
+      285,
+      286,
+      287,
+      288,
+      289,
+      290,
+      291,
+      292,
+      293,
+      294,
+      295,
+      296,
+      297,
+      298,
+      299,
+      300,
+      301,
+      302,
+      303,
+      304,
+      305,
+      306,
+      307,
+      308,
+      309,
+      310,
+      311,
+      312,
+      313,
+      314,
+      315,
+      316,
+      317,
+      318,
+      319,
+      320,
+      321,
+      322,
+      323,
+      324,
+      325,
+      326,
+      327,
+      328,
+      329,
+      330,
+      331,
+      332,
+      333,
+      334,
+      335,
+      336,
+      337,
+      338,
+      339,
+      340,
+      341,
+      342,
+      343,
+      344,
+      345,
+      346,
+      347,
+      348,
+      349,
+      350,
+      351,
+      352,
+      353,
+      354,
+      355,
+      356,
+      357,
+      358,
+      359,
+      360,
+      361,
+      362,
+      363,
+      364,
+      365
+    ],
+    "examples": [
+      {
+        "day": 1,
+        "actor": 109,
+        "units": 100,
+        "allocated": 13,
+        "design_limit": 52
+      },
+      {
+        "day": 1,
+        "actor": 110,
+        "units": 100,
+        "allocated": 13,
+        "design_limit": 52
+      },
+      {
+        "day": 2,
+        "actor": 109,
+        "units": 100,
+        "allocated": 13,
+        "design_limit": 52
+      },
+      {
+        "day": 2,
+        "actor": 110,
+        "units": 100,
+        "allocated": 13,
+        "design_limit": 52
+      },
+      {
+        "day": 3,
+        "actor": 109,
+        "units": 100,
+        "allocated": 13,
+        "design_limit": 52
+      },
+      {
+        "day": 3,
+        "actor": 110,
+        "units": 100,
+        "allocated": 13,
+        "design_limit": 52
+      },
+      {
+        "day": 4,
+        "actor": 109,
+        "units": 100,
+        "allocated": 13,
+        "design_limit": 52
+      },
+      {
+        "day": 4,
+        "actor": 110,
+        "units": 100,
+        "allocated": 13,
+        "design_limit": 52
+      },
+      {
+        "day": 5,
+        "actor": 109,
+        "units": 100,
+        "allocated": 13,
+        "design_limit": 52
+      },
+      {
+        "day": 5,
+        "actor": 110,
+        "units": 100,
+        "allocated": 13,
+        "design_limit": 52
+      }
+    ],
+    "passed": false
+  },
+  "normal_code_ci_run": 47951839647,
+  "v2": {
+    "schema": "maes.village-baseline-collection.v2",
+    "plan_sha256": "87b0528a738a08507880c2a15aa1b2a163e4fa7e8740a34feecc0880f66fe1f9",
+    "profile_sha256": "a6df413c1e2d9d2bd4bb0e708624ba1853934e0e3af1e7e576e1fd0a8a697b9a",
+    "source_config_sha256": "4ece7e19766639c7c8e8ff0cb0d9961af447d65e4dfdfa15c33956c9827e3145",
+    "code_revision": "642179102440cce7bc92cc82355875de763ecefd",
+    "expected_runs": 10,
+    "mandatory_seed": "42",
+    "technical_passes": 3,
+    "economic_passes": 0,
+    "economic_assessments": 3,
+    "merchant_capacity_passes": 0,
+    "merchant_capacity_configuration_matches_design": false,
+    "household_labor_configuration_matches_design": false,
+    "mandatory_economic_status": "unassessed",
+    "issue_78_gate": "failed",
+    "runs": [
+      {
+        "seed": "1",
+        "archive": "issue-78-v2-B0-1.zip",
+        "technical_status": "invalid",
+        "economic_status": "unassessed",
+        "merchant_capacity_status": "unassessed",
+        "archive_sha256": "1611460c7bd47fc6718d8c74fceff94a1d7755d45f730c11e305af2060f1db67",
+        "reason": "archive does not contain the two registered shard files",
+        "github_artifact_id": 16029917166,
+        "stopped_exit_status": 124,
+        "diagnostic_partial_audit": {
+          "seed": "1",
+          "audited_exported_days": 361,
+          "evidence_status": "partial",
+          "original_sha256": "1611460c7bd47fc6718d8c74fceff94a1d7755d45f730c11e305af2060f1db67",
+          "original_journal_sha256": "3e73249d5fdfb2ae0e2b70f4b7a55713fbe304c8c280d206b7dc182eb7b8c68f",
+          "verified_journal_prefix_sha256": "bd3d908364ca30002795dfe5657d04e347d98928fcc3f8c6b5f1d07f0cfff177",
+          "byte_boundary": 397323400,
+          "discarded_tail_bytes": 878284,
+          "derived_manifest_sha256": "110939092bfbc9e5e1d2f0243c89833fb3da1206dee60c3a64b35c4ff04a8fe6",
+          "audit_sha256": "69c5ccb408585f3f8f32d80451d0767d6315482bd8b199229f36646e569a504b",
+          "table_sha256": {
+            "actors.csv": "5bd9fcf6660f230a97dc59bce7133bb568c73660819645cbb090988fb447f660",
+            "daily.csv": "8129bf9a8640838b3f17f0a864f571c0a3e1f28cde721fe1873261a8b61d148e",
+            "intents.csv": "f77e25f8864d078b64886f24a68a41265861b54eab64fcec193edc1340d0011e",
+            "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+            "products.csv": "63f46a1cc0ecdea5b9231db6882724ba4f9848dc7d4762ffade23afef8fa9543"
+          }
+        },
+        "diagnostic_archive_recovery": {
+          "name": "issue-78-v2-B0-1.zip",
+          "original": "1611460c7bd47fc6718d8c74fceff94a1d7755d45f730c11e305af2060f1db67",
+          "derived": "1b334b48b6d72d86ff0a7a3a26d4fb2a92580b2d4c46e5044a9a1ff17fdc4741",
+          "member": "e5e880f5980e5845e9908058843598200bdf92cd729d8b1bac5a22ec69b0b382"
+        }
+      },
+      {
+        "seed": "7",
+        "archive": "issue-78-v2-B0-7.zip",
+        "technical_status": "invalid",
+        "economic_status": "unassessed",
+        "merchant_capacity_status": "unassessed",
+        "archive_sha256": "c1c01661ff9d6dec6605bf8c22775c4e888a694e797de7ca92f2eeb066056129",
+        "reason": "archive does not contain the two registered shard files",
+        "github_artifact_id": 16029424273,
+        "stopped_exit_status": 124,
+        "diagnostic_partial_audit": {
+          "seed": "7",
+          "audited_exported_days": 337,
+          "evidence_status": "partial",
+          "original_sha256": "c1c01661ff9d6dec6605bf8c22775c4e888a694e797de7ca92f2eeb066056129",
+          "original_journal_sha256": "e1aabf5a9204951efa0aa92447ca72e807f0fdbed266d1c3ca49fcade7f7259c",
+          "verified_journal_prefix_sha256": "ee9acbad74c25ec0f11c9e72d17b35478b57e583e9e2061b3de9387afdb5d1bc",
+          "byte_boundary": 370815400,
+          "discarded_tail_bytes": 436696,
+          "derived_manifest_sha256": "55903c15553a30e0153c9fee82f939d8ec9d3e649d4a5f84e8b85f0b761b0185",
+          "audit_sha256": "397ac31d79ba134ce7f081702e32e4ff2c1193ac87582c496c02528d35195ffb",
+          "table_sha256": {
+            "actors.csv": "f9dbd4ef006e75dc4afa26b3a2ea0605f4617f26513b0109942502fe8a313456",
+            "daily.csv": "bdc0b70bee9f289dcf877f8cfa957764ab54c6d87419703854f187885b297686",
+            "intents.csv": "9e737acc8d1d629edccba5287391a9e3b10e0bf775aa0d2478fa89ac0cbcadad",
+            "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+            "products.csv": "1658d9dbf552d013f2a74ede4169f322e2804c3be5a3be04e60e4e4a458108c4"
+          }
+        },
+        "diagnostic_archive_recovery": {
+          "name": "issue-78-v2-B0-7.zip",
+          "original": "c1c01661ff9d6dec6605bf8c22775c4e888a694e797de7ca92f2eeb066056129",
+          "derived": "fc831b4fcbbb9dc844f1586b92e6e4f7da1a490a86a0929c7bfbd5e3f097225d",
+          "member": "890f9f56ed90af4bc1d4de9fc33703aa1b16b208022a48ff6f6d0139b2055ed9"
+        }
+      },
+      {
+        "seed": "17",
+        "archive": "issue-78-v2-B0-17.zip",
+        "technical_status": "invalid",
+        "economic_status": "unassessed",
+        "merchant_capacity_status": "unassessed",
+        "archive_sha256": "acbcad2f36f95fc22b41407701ebebf865252bd7daac4b9673dc277ae3d7240b",
+        "reason": "archive does not contain the two registered shard files",
+        "github_artifact_id": 16030176425,
+        "stopped_exit_status": 124,
+        "diagnostic_partial_audit": {
+          "seed": "17",
+          "audited_exported_days": 361,
+          "evidence_status": "partial",
+          "original_sha256": "acbcad2f36f95fc22b41407701ebebf865252bd7daac4b9673dc277ae3d7240b",
+          "original_journal_sha256": "90507ed43c51836e0aad5a23271858e76322a03bccef9dbd40292d0c96d4e8bc",
+          "verified_journal_prefix_sha256": "7029e18fa7f8518b0fe5d5fa4ed80c987bcf5bd17c48ba18a99958ddf057594b",
+          "byte_boundary": 396709784,
+          "discarded_tail_bytes": 253454,
+          "derived_manifest_sha256": "6d6e99bc1f222214c06fc751f2ee0c48cd2e836d932d54ef7d63e3c22221dbb2",
+          "audit_sha256": "2a9592a2600e1da0598374da0ad03cfde54b5fdca4ad281033edf30a1eb4e6c8",
+          "table_sha256": {
+            "actors.csv": "a091d6530d56ba2cc93b81876dd708600193495ddffa8acda9cf1c80e34040ff",
+            "daily.csv": "5d8594f8c71bdc4943a4afdbd55e5daaf426fbf16684749ca2768f2a01ea8aa0",
+            "intents.csv": "e22a1116601cce6d5dc31223a941049caf2dd222d692af1ff215b3400623796c",
+            "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+            "products.csv": "26f92ef157fc3178e69306d41832a81c7e74c4e24631918f72611f41e8846a3c"
+          }
+        },
+        "diagnostic_archive_recovery": {
+          "name": "issue-78-v2-B0-17.zip",
+          "original": "acbcad2f36f95fc22b41407701ebebf865252bd7daac4b9673dc277ae3d7240b",
+          "derived": "dd226c00831cf1cc29d41b8cb3c1b0159f6d66c077b18be28b3c0995d051a7d3",
+          "member": "c5c8e48d25f0a2c5a2d9ca50020ee493db40ac4d16bd6866f22b08095a079962"
+        }
+      },
+      {
+        "seed": "42",
+        "archive": "issue-78-v2-B0-42.zip",
+        "technical_status": "invalid",
+        "economic_status": "unassessed",
+        "merchant_capacity_status": "unassessed",
+        "archive_sha256": "e817abd5fe2c124735c808a97d956f3f2453dcfe209cbd79789e92c8f6e726d6",
+        "reason": "archive does not contain the two registered shard files",
+        "github_artifact_id": 16029737895,
+        "stopped_exit_status": 124,
+        "diagnostic_partial_audit": {
+          "seed": "42",
+          "audited_exported_days": 353,
+          "evidence_status": "partial",
+          "original_sha256": "e817abd5fe2c124735c808a97d956f3f2453dcfe209cbd79789e92c8f6e726d6",
+          "original_journal_sha256": "75be52bb97bb1527b92310bf117d98656af910f318310cbc8f409f72f86d465d",
+          "verified_journal_prefix_sha256": "69a716368d417dae8d56c87b668c6c4ea1719623e2ee6eb59abb0bd5e72d34ef",
+          "byte_boundary": 388469388,
+          "discarded_tail_bytes": 365838,
+          "derived_manifest_sha256": "f3d106ca0c4cf048d467d388f0b513b73fc7616fd03446e92e2b654ce4d5c7b8",
+          "audit_sha256": "4f475cac57b4c61b3881da04c43216f01501d0f1c83873babd94f452f821e6e2",
+          "table_sha256": {
+            "actors.csv": "ea866b049695a14bff9ea9cf2869dd135d9a93370dd1cb3e8a5c3126f3689e74",
+            "daily.csv": "9b9260717634defe0bf2e219cfbc268a99ae0ac20500e0fff62e1afe1d3be6d3",
+            "intents.csv": "ca2796d5febc28eda2b79dfd245e6e8605a0748e409381a466a3eb0596a23476",
+            "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+            "products.csv": "9176b39b8b32899e93e1ae29d0403329a4ba14c9f8123e17e847d3d8a7a05173"
+          }
+        },
+        "diagnostic_archive_recovery": {
+          "name": "issue-78-v2-B0-42.zip",
+          "original": "e817abd5fe2c124735c808a97d956f3f2453dcfe209cbd79789e92c8f6e726d6",
+          "derived": "9ed9a98acecde1afdb14233892028c5fd1ae8437060d1ea659caef2b7d5af762",
+          "member": "e69680f886442bcd5c4c62d34d9ef60b2885744ccc8063c59395ee7b89b6808f"
+        }
+      },
+      {
+        "seed": "101",
+        "archive": "issue-78-v2-B0-101.zip",
+        "technical_status": "invalid",
+        "economic_status": "unassessed",
+        "merchant_capacity_status": "unassessed",
+        "archive_sha256": "c60e88c2c6d074aafb917370ad104099e030a93cc0ed3a50af709bf419b9b666",
+        "reason": "archive does not contain the two registered shard files",
+        "github_artifact_id": 16030290685,
+        "stopped_exit_status": 124,
+        "diagnostic_partial_audit": {
+          "seed": "101",
+          "audited_exported_days": 363,
+          "evidence_status": "partial",
+          "original_sha256": "c60e88c2c6d074aafb917370ad104099e030a93cc0ed3a50af709bf419b9b666",
+          "original_journal_sha256": "daa70d6e5c07705b0ca99b0d6c289a49bc15abf9de1627ac76a7b79b94abb533",
+          "verified_journal_prefix_sha256": "92875d52964f40ed35a3a19dd69c6d7372f7093a6b6ba9d4162c9cef7abd46bb",
+          "byte_boundary": 398489978,
+          "discarded_tail_bytes": 181838,
+          "derived_manifest_sha256": "4b0d72f89af983a04e1702454facbc9de685ebee10a6e80064c81f432fb43ad4",
+          "audit_sha256": "7120e1eee6603962c60fb0ccc51d9fe3efff3d50ecb2b47c6775e510769103ce",
+          "table_sha256": {
+            "actors.csv": "4223a1f3f29e987c39d7c6f2ce5632b1c3ad08ab1a0bb3795deb4faeecc0715b",
+            "daily.csv": "3c373341665bdff8257060dcfcaba32f2f95a6929b6b4aa5369ea9d39403e74b",
+            "intents.csv": "3e53c99e5a2bab97c4bc7acb7f324552cda603b49d7247038e33526c8cc617d5",
+            "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+            "products.csv": "c77d381255d9c46b87d96977219a5688a097b58b01899c511749a4c74f6e3083"
+          }
+        },
+        "diagnostic_archive_recovery": {
+          "name": "issue-78-v2-B0-101.zip",
+          "original": "c60e88c2c6d074aafb917370ad104099e030a93cc0ed3a50af709bf419b9b666",
+          "derived": "97aaf067f732852723fb650fd9cdec6ab6950e02d2ae3440a480b7f8e7629420",
+          "member": "b605fbeae07fe083c7809a52b31b2cf2e111121f03b89bcdcd447d29f11358f4"
+        }
+      },
+      {
+        "seed": "2027",
+        "archive": "issue-78-v2-B0-2027.zip",
+        "technical_status": "passed",
+        "economic_status": "failed",
+        "merchant_capacity_status": "failed",
+        "archive_sha256": "6bc842dda6455228f8e6f7ff31c6997528a477973e7e3bbb081ade3f0b787010",
+        "run_index_state": "complete",
+        "manifest_sha256": "e86bdad05c8ccdfd8d6fbdc4a1eaf61af9f79e8e6a0ed085e7ec7f89b8c4fabf",
+        "journal_sha256": "4ae448ef3c96ce01c7d2f08e3a6b1e27c55e1fda70fbe28be8d51ea40ff5bc68",
+        "last_committed_day": 365,
+        "last_exported_day": 365,
+        "incomplete_day": null,
+        "exit_reason": "finished",
+        "audit_sha256": "4f07245d9fc91a5a4d115ffc1ea8f6260349639fda702ba71632dd4199ff2d9e",
+        "audit_table_sha256": {
+          "actors.csv": "9cd065fda7fc78891c56834a5e9bf88c167bd263861a52457c6254e99da191b2",
+          "daily.csv": "91e8963e33cf6c2961f70eb5b717743e8e9e825c56450bc5a23502275722c914",
+          "intents.csv": "4444bdf204e47e32dd543c8e35c3d4ddfb4c2932e23abfb3618824344ea84447",
+          "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+          "products.csv": "010e420072d268263d037f8a9a26363b17bd8265c18137ef197c88e729e755f3"
+        },
+        "economy_sha256": "1fba4fa9a2fdfa12a91e33c8011eaedd907921ebb51314bd8496fc87249758da",
+        "population_food": [
+          "6000",
+          "6000"
+        ],
+        "population_food_passed": true,
+        "failing_households": [],
+        "failed_circulation_checks": [
+          "government_recurring_cash"
+        ],
+        "minimum_individual_food": [
+          "60",
+          "60"
+        ],
+        "longest_complete_fasting": 1,
+        "household_disposable": "89998",
+        "recurring_flows": {
+          "government_planned_spending": "63000",
+          "government_spending": "63000",
+          "government_tax": "62998",
+          "household_distributions": "19076",
+          "household_living_spend": "89990",
+          "household_support": "63000",
+          "household_tax": "62998",
+          "household_wages": "70920",
+          "tool_durability_created": "1800",
+          "tool_durability_worn": "1800",
+          "unpaid_living_support": "0"
+        },
+        "stocks": {
+          "1": {
+            "opening": "0",
+            "closing": "1",
+            "produced": "9000",
+            "consumed": "8999",
+            "accumulation_limit": "700",
+            "passed": true
+          },
+          "3": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "9000",
+            "consumed": "9000",
+            "accumulation_limit": "700",
+            "passed": true
+          },
+          "4": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "4680",
+            "consumed": "4680",
+            "accumulation_limit": "364",
+            "passed": true
+          },
+          "tool_durability": {
+            "opening": "47",
+            "closing": "47",
+            "produced": "1800",
+            "consumed": "1800",
+            "accumulation_limit": "140",
+            "passed": true
+          }
+        },
+        "merchant_capacity": {
+          "schema": "maes.village-merchant-capacity.v1",
+          "run_id": "B0-2027-365",
+          "seed": "2027",
+          "journal_sha256": "4ae448ef3c96ce01c7d2f08e3a6b1e27c55e1fda70fbe28be8d51ea40ff5bc68",
+          "committed_days": 365,
+          "merchant_days": 730,
+          "configured_units_per_slot": {
+            "109": 8,
+            "110": 8
+          },
+          "design_units_per_slot": 4,
+          "configuration_matches_design": false,
+          "design_violation_merchant_days": 730,
+          "examples": [
+            {
+              "day": 1,
+              "actor": 109,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 1,
+              "actor": 110,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 2,
+              "actor": 109,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 2,
+              "actor": 110,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 3,
+              "actor": 109,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 3,
+              "actor": 110,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 4,
+              "actor": 109,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 4,
+              "actor": 110,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 5,
+              "actor": 109,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 5,
+              "actor": 110,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            }
+          ],
+          "passed": false,
+          "design_violation_days_count": 365
+        },
+        "github_artifact_id": 16046832846
+      },
+      {
+        "seed": "65537",
+        "archive": "issue-78-v2-B0-65537.zip",
+        "technical_status": "passed",
+        "economic_status": "failed",
+        "merchant_capacity_status": "failed",
+        "archive_sha256": "0b49f72fc46ac9d2fa85949f258fcd786eab630da736eeaa8babf4ed79143087",
+        "run_index_state": "complete",
+        "manifest_sha256": "443cc791a8570db7409ad3a12714f2c6949bd3333c55b6acc56817869524bdc4",
+        "journal_sha256": "4d066d8f30935035a557c25000d4f4473494385d5280f81c12fc1b5e6294f5c6",
+        "last_committed_day": 365,
+        "last_exported_day": 365,
+        "incomplete_day": null,
+        "exit_reason": "finished",
+        "audit_sha256": "3c571e7ef981b7ee00feafc833beaf1eb938635718b02605ab9185737e7a09c0",
+        "audit_table_sha256": {
+          "actors.csv": "5386209c1ef04966eddda13fc2b4972f4fc047232478d428e0eb32062f90db22",
+          "daily.csv": "2ecda0c3e79724fede7de1e151cf08e00c53ccbf04a518d0d8d66e7d7a30da72",
+          "intents.csv": "31377694a3a307cb5c1eb78f4460bb04001811421256481a279dcbe196b6a2c6",
+          "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+          "products.csv": "4dafd5733927d39cf9736ff807753d4e8c6b1129cfea24619c5089358ea77557"
+        },
+        "economy_sha256": "af586cab761606331aed2eb2f22df529f3ca184d6b87f732918bbfa4abbf7057",
+        "population_food": [
+          "6000",
+          "6000"
+        ],
+        "population_food_passed": true,
+        "failing_households": [],
+        "failed_circulation_checks": [
+          "government_recurring_cash"
+        ],
+        "minimum_individual_food": [
+          "60",
+          "60"
+        ],
+        "longest_complete_fasting": 0,
+        "household_disposable": "90002",
+        "recurring_flows": {
+          "government_planned_spending": "63000",
+          "government_spending": "63000",
+          "government_tax": "62998",
+          "household_distributions": "19080",
+          "household_living_spend": "90000",
+          "household_support": "63000",
+          "household_tax": "62998",
+          "household_wages": "70920",
+          "tool_durability_created": "1800",
+          "tool_durability_worn": "1800",
+          "unpaid_living_support": "0"
+        },
+        "stocks": {
+          "1": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "9000",
+            "consumed": "9000",
+            "accumulation_limit": "700",
+            "passed": true
+          },
+          "3": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "9000",
+            "consumed": "9000",
+            "accumulation_limit": "700",
+            "passed": true
+          },
+          "4": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "4680",
+            "consumed": "4680",
+            "accumulation_limit": "364",
+            "passed": true
+          },
+          "tool_durability": {
+            "opening": "47",
+            "closing": "47",
+            "produced": "1800",
+            "consumed": "1800",
+            "accumulation_limit": "140",
+            "passed": true
+          }
+        },
+        "merchant_capacity": {
+          "schema": "maes.village-merchant-capacity.v1",
+          "run_id": "B0-65537-365",
+          "seed": "65537",
+          "journal_sha256": "4d066d8f30935035a557c25000d4f4473494385d5280f81c12fc1b5e6294f5c6",
+          "committed_days": 365,
+          "merchant_days": 730,
+          "configured_units_per_slot": {
+            "109": 8,
+            "110": 8
+          },
+          "design_units_per_slot": 4,
+          "configuration_matches_design": false,
+          "design_violation_merchant_days": 730,
+          "examples": [
+            {
+              "day": 1,
+              "actor": 109,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 1,
+              "actor": 110,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 2,
+              "actor": 109,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 2,
+              "actor": 110,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 3,
+              "actor": 109,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 3,
+              "actor": 110,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 4,
+              "actor": 109,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 4,
+              "actor": 110,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 5,
+              "actor": 109,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 5,
+              "actor": 110,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            }
+          ],
+          "passed": false,
+          "design_violation_days_count": 365
+        },
+        "github_artifact_id": 16043867772
+      },
+      {
+        "seed": "104729",
+        "archive": "issue-78-v2-B0-104729.zip",
+        "technical_status": "invalid",
+        "economic_status": "unassessed",
+        "merchant_capacity_status": "unassessed",
+        "archive_sha256": "53db42995631514986deda9cf8f4b6bbfa03a9fd3976e3e90ef909883761c9ed",
+        "reason": "archive does not contain the two registered shard files",
+        "github_artifact_id": 16048131957,
+        "stopped_exit_status": 124,
+        "diagnostic_partial_audit": {
+          "seed": "104729",
+          "audited_exported_days": 348,
+          "evidence_status": "partial",
+          "original_sha256": "53db42995631514986deda9cf8f4b6bbfa03a9fd3976e3e90ef909883761c9ed",
+          "original_journal_sha256": "b088312f4136828a40aef8da896c88f838dd184764f46e32599e8eb778c85d96",
+          "verified_journal_prefix_sha256": "bfb047c05b243385ede9e7605e77079ad2f8594558d7fcd753d532f52ba35924",
+          "byte_boundary": 381869468,
+          "discarded_tail_bytes": 62539,
+          "derived_manifest_sha256": "d7645b24a00be56520999d7a77c7ca0af0daffe4380cc29d71a369b7e029e17a",
+          "audit_sha256": "92368f274f97b15baed95f867d958695d99fcfaa48d4dc3840461ffbfdd7e65a",
+          "table_sha256": {
+            "actors.csv": "d680a625f9e9a263e3cbbdcce4bcb6e4f93b79053811664dd5e354a3fc28bdce",
+            "daily.csv": "a1f3b9dbacdd5f046714a3017eb9ae2934913e9e4ff2f8a017a6f2ca18d7cc33",
+            "intents.csv": "6b1ee1c0a4ec8ba174c86a57828aff0c7bd4b5e0025e2662d940331532961a54",
+            "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+            "products.csv": "e8e907d3cda6f68899a68ed91e3c0f9a53a560463e3d3274a5eb02de632e8d18"
+          }
+        },
+        "diagnostic_archive_recovery": {
+          "name": "issue-78-v2-B0-104729.zip",
+          "original": "53db42995631514986deda9cf8f4b6bbfa03a9fd3976e3e90ef909883761c9ed",
+          "derived": "a322aff83753b60ff469eda9ba087ba9cf5c85933be222f022383d8ffe078177",
+          "member": "57a51504f0affa8dd068b907084808df8e259f154a85d12499fd465cb59285ad"
+        }
+      },
+      {
+        "seed": "1000003",
+        "archive": "issue-78-v2-B0-1000003.zip",
+        "technical_status": "invalid",
+        "economic_status": "unassessed",
+        "merchant_capacity_status": "unassessed",
+        "archive_sha256": "077276369f668a713b784436ce7fd42b67f19cf84e14db430fe3923065066651",
+        "reason": "archive does not contain the two registered shard files",
+        "github_artifact_id": 16047133956,
+        "stopped_exit_status": 124,
+        "diagnostic_partial_audit": {
+          "seed": "1000003",
+          "audited_exported_days": 348,
+          "evidence_status": "partial",
+          "original_sha256": "077276369f668a713b784436ce7fd42b67f19cf84e14db430fe3923065066651",
+          "original_journal_sha256": "eb4ded2fad45287b42ef1d1ffe45c840eca84f8efd879989474fa694bac3415d",
+          "verified_journal_prefix_sha256": "44648c851cf33d8e537494659fd686b2658a92d23f182dccae08a75a69a729bb",
+          "byte_boundary": 381448794,
+          "discarded_tail_bytes": 908252,
+          "derived_manifest_sha256": "4908947da9c6aeeaa0e90299de198c9d134044102ba94dedf089d36f58fab8a3",
+          "audit_sha256": "3b945000c643c51409c0df5a41d26b4d7480ddbc97f5329c698bcf25db222cb5",
+          "table_sha256": {
+            "actors.csv": "d68d3c6214df82eb6401995122ae0a35ebc68b62bb16b5507defe8a2c0bc1a4d",
+            "daily.csv": "6f70a8093975fc78e65b2a02c408513368e22d7b2745ef8430e0f96e75f9fcf7",
+            "intents.csv": "9fb736736778ac7d5389298ae892b334c6e74180b93405c6e2a57ad3cbcfd286",
+            "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+            "products.csv": "12e735674dfaf1c3362549b0e01d0fb853976c8219c439d96eee697e00a5f97d"
+          }
+        },
+        "diagnostic_archive_recovery": {
+          "name": "issue-78-v2-B0-1000003.zip",
+          "original": "077276369f668a713b784436ce7fd42b67f19cf84e14db430fe3923065066651",
+          "derived": "b2778ec4dc0ddc38240abd46b7ba6b91e08889c7cdadf407faf5e9f1a27a266b",
+          "member": "394a741a79daa098b4dd42452771b156510bee72c735d8f796a21791beadacd4"
+        }
+      },
+      {
+        "seed": "4294967291",
+        "archive": "issue-78-v2-B0-4294967291.zip",
+        "technical_status": "passed",
+        "economic_status": "failed",
+        "merchant_capacity_status": "failed",
+        "archive_sha256": "4f9fb75d5065b04fb2e958595a0f4853d7f2f586be6acf84dbaee8332d3f0781",
+        "run_index_state": "complete",
+        "manifest_sha256": "15bcbc4da245d7fd1f8783e7d95ae3fdd8d921af46b0a213056bda7e44653540",
+        "journal_sha256": "46832b48c928617074d32fe95177d438c8169bfab63c7c5d96bb58aa99a2127b",
+        "last_committed_day": 365,
+        "last_exported_day": 365,
+        "incomplete_day": null,
+        "exit_reason": "finished",
+        "audit_sha256": "a8e2ad8cf3a2e9de91e76d64a70986747f0068ac1905b9dca9e5ab9ec409a190",
+        "audit_table_sha256": {
+          "actors.csv": "a86537654b7d561fb21dd2d007890048e688d503152de87cd083b5dcad3c27e9",
+          "daily.csv": "dc7371af6053d108ee78c9a9ecc8cd850f73a9626f4d23482eacb4e3a0a71242",
+          "intents.csv": "0e7c76aea71b7a9d00212cab73269d336918af248f80f4ece2d959a0ac249085",
+          "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+          "products.csv": "4dafd5733927d39cf9736ff807753d4e8c6b1129cfea24619c5089358ea77557"
+        },
+        "economy_sha256": "5225d30952979ac915e1d39cf21368231acba9cce76d14d297d090c4d769793f",
+        "population_food": [
+          "6000",
+          "6000"
+        ],
+        "population_food_passed": true,
+        "failing_households": [],
+        "failed_circulation_checks": [
+          "government_recurring_cash"
+        ],
+        "minimum_individual_food": [
+          "60",
+          "60"
+        ],
+        "longest_complete_fasting": 0,
+        "household_disposable": "90001",
+        "recurring_flows": {
+          "government_planned_spending": "63000",
+          "government_spending": "63000",
+          "government_tax": "62999",
+          "household_distributions": "19080",
+          "household_living_spend": "90000",
+          "household_support": "63000",
+          "household_tax": "62999",
+          "household_wages": "70920",
+          "tool_durability_created": "1800",
+          "tool_durability_worn": "1800",
+          "unpaid_living_support": "0"
+        },
+        "stocks": {
+          "1": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "9000",
+            "consumed": "9000",
+            "accumulation_limit": "700",
+            "passed": true
+          },
+          "3": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "9000",
+            "consumed": "9000",
+            "accumulation_limit": "700",
+            "passed": true
+          },
+          "4": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "4680",
+            "consumed": "4680",
+            "accumulation_limit": "364",
+            "passed": true
+          },
+          "tool_durability": {
+            "opening": "47",
+            "closing": "47",
+            "produced": "1800",
+            "consumed": "1800",
+            "accumulation_limit": "140",
+            "passed": true
+          }
+        },
+        "merchant_capacity": {
+          "schema": "maes.village-merchant-capacity.v1",
+          "run_id": "B0-4294967291-365",
+          "seed": "4294967291",
+          "journal_sha256": "46832b48c928617074d32fe95177d438c8169bfab63c7c5d96bb58aa99a2127b",
+          "committed_days": 365,
+          "merchant_days": 730,
+          "configured_units_per_slot": {
+            "109": 8,
+            "110": 8
+          },
+          "design_units_per_slot": 4,
+          "configuration_matches_design": false,
+          "design_violation_merchant_days": 730,
+          "examples": [
+            {
+              "day": 1,
+              "actor": 109,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 1,
+              "actor": 110,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 2,
+              "actor": 109,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 2,
+              "actor": 110,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 3,
+              "actor": 109,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 3,
+              "actor": 110,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 4,
+              "actor": 109,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 4,
+              "actor": 110,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 5,
+              "actor": 109,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            },
+            {
+              "day": 5,
+              "actor": 110,
+              "units": 100,
+              "allocated": 13,
+              "design_limit": 52
+            }
+          ],
+          "passed": false,
+          "design_violation_days_count": 365
+        },
+        "github_artifact_id": 16045622794
+      }
+    ]
+  },
+  "archived_v2_partial_inspections_sha256": "afc661f4f2b2a9ce91ac61e932c15d8338721ee2d73b40c3bf19cc9cd300a3f0",
+  "independent_design_examples": {
+    "Q calibration": {
+      "committed_days": 365,
+      "capacity_in_opening_journal": {
+        "109": 8,
+        "110": 8
+      },
+      "merchant_units": 72998,
+      "merchant_paid_wages": 28470,
+      "merchant_day_checks": 730,
+      "configured_violation_count": 0,
+      "design_violation_count": 730,
+      "design_violation_day_count": 365,
+      "first_design_violations": [
+        {
+          "day": 1,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        },
+        {
+          "day": 1,
+          "actor": 110,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        },
+        {
+          "day": 2,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        }
+      ],
+      "maximum_excess_over_design_limit": 48
+    },
+    "42 prefix": {
+      "committed_days": 353,
+      "capacity_in_opening_journal": {
+        "109": 8,
+        "110": 8
+      },
+      "merchant_units": 70598,
+      "merchant_paid_wages": 27534,
+      "merchant_day_checks": 706,
+      "configured_violation_count": 0,
+      "design_violation_count": 706,
+      "design_violation_day_count": 353,
+      "first_design_violations": [
+        {
+          "day": 1,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        },
+        {
+          "day": 1,
+          "actor": 110,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        },
+        {
+          "day": 2,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        }
+      ],
+      "maximum_excess_over_design_limit": 48
+    },
+    "2027": {
+      "committed_days": 365,
+      "capacity_in_opening_journal": {
+        "109": 8,
+        "110": 8
+      },
+      "merchant_units": 72998,
+      "merchant_paid_wages": 28470,
+      "merchant_day_checks": 730,
+      "configured_violation_count": 0,
+      "design_violation_count": 730,
+      "design_violation_day_count": 365,
+      "first_design_violations": [
+        {
+          "day": 1,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        },
+        {
+          "day": 1,
+          "actor": 110,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        },
+        {
+          "day": 2,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        }
+      ],
+      "maximum_excess_over_design_limit": 48
+    },
+    "65537": {
+      "committed_days": 365,
+      "capacity_in_opening_journal": {
+        "109": 8,
+        "110": 8
+      },
+      "merchant_units": 73000,
+      "merchant_paid_wages": 28470,
+      "merchant_day_checks": 730,
+      "configured_violation_count": 0,
+      "design_violation_count": 730,
+      "design_violation_day_count": 365,
+      "first_design_violations": [
+        {
+          "day": 1,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        },
+        {
+          "day": 1,
+          "actor": 110,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        },
+        {
+          "day": 2,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        }
+      ],
+      "maximum_excess_over_design_limit": 48
+    },
+    "4294967291": {
+      "committed_days": 365,
+      "capacity_in_opening_journal": {
+        "109": 8,
+        "110": 8
+      },
+      "merchant_units": 73000,
+      "merchant_paid_wages": 28470,
+      "merchant_day_checks": 730,
+      "configured_violation_count": 0,
+      "design_violation_count": 730,
+      "design_violation_day_count": 365,
+      "first_design_violations": [
+        {
+          "day": 1,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        },
+        {
+          "day": 1,
+          "actor": 110,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        },
+        {
+          "day": 2,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        }
+      ],
+      "maximum_excess_over_design_limit": 48
+    }
+  },
+  "static_fiscal_sensitivity": {
+    "purpose": "static arithmetic; does not predict behavior",
+    "data": {
+      "42": {
+        "interval": [
+          276,
+          353
+        ],
+        "recorded_tax": 54587,
+        "support": 54600,
+        "counterfactual_tax": {
+          "6999": 54592,
+          "7000": 54587,
+          "7001": 54600,
+          "7002": 54610,
+          "7003": 54611,
+          "7004": 54613,
+          "7005": 54655,
+          "7010": 54677,
+          "7020": 54748,
+          "7050": 54990,
+          "7100": 55367
+        }
+      },
+      "1002": {
+        "interval": [
+          276,
+          365
+        ],
+        "recorded_tax": 63000,
+        "support": 63000,
+        "counterfactual_tax": {
+          "6999": 62992,
+          "7000": 63000,
+          "7001": 63010,
+          "7002": 63013,
+          "7003": 63017,
+          "7004": 63031,
+          "7005": 63059,
+          "7010": 63093,
+          "7020": 63177,
+          "7050": 63445,
+          "7100": 63895
+        }
+      },
+      "2027": {
+        "interval": [
+          276,
+          365
+        ],
+        "recorded_tax": 62998,
+        "support": 63000,
+        "counterfactual_tax": {
+          "6999": 62991,
+          "7000": 62998,
+          "7001": 63010,
+          "7002": 63015,
+          "7003": 63018,
+          "7004": 63033,
+          "7005": 63056,
+          "7010": 63093,
+          "7020": 63172,
+          "7050": 63453,
+          "7100": 63895
+        }
+      },
+      "65537": {
+        "interval": [
+          276,
+          365
+        ],
+        "recorded_tax": 62998,
+        "support": 63000,
+        "counterfactual_tax": {
+          "6999": 62993,
+          "7000": 62998,
+          "7001": 63019,
+          "7002": 63012,
+          "7003": 63021,
+          "7004": 63037,
+          "7005": 63063,
+          "7010": 63088,
+          "7020": 63184,
+          "7050": 63447,
+          "7100": 63902
+        }
+      },
+      "4294967291": {
+        "interval": [
+          276,
+          365
+        ],
+        "recorded_tax": 62999,
+        "support": 63000,
+        "counterfactual_tax": {
+          "6999": 62994,
+          "7000": 62999,
+          "7001": 63016,
+          "7002": 63014,
+          "7003": 63022,
+          "7004": 63027,
+          "7005": 63066,
+          "7010": 63086,
+          "7020": 63178,
+          "7050": 63449,
+          "7100": 63900
+        }
+      }
+    }
+  },
+  "static_integer_rate_grid": {
+    "scope": "counterfactual fixed transactions, not a simulation or a setting recommendation",
+    "interval": [
+      276,
+      365
+    ],
+    "scanned_rate_bps": [
+      0,
+      10000
+    ],
+    "runs": [
+      {
+        "seed": "2027",
+        "observed_tax": 62998,
+        "minimum_tax_for_fixed_support": 63000,
+        "maximum_tax_for_fixed_support": 63006,
+        "joint_cash_headroom": 6,
+        "rates_bps_passing_with_current_support": []
+      },
+      {
+        "seed": "65537",
+        "observed_tax": 62998,
+        "minimum_tax_for_fixed_support": 63000,
+        "maximum_tax_for_fixed_support": 63000,
+        "joint_cash_headroom": 0,
+        "rates_bps_passing_with_current_support": []
+      },
+      {
+        "seed": "4294967291",
+        "observed_tax": 62999,
+        "minimum_tax_for_fixed_support": 63000,
+        "maximum_tax_for_fixed_support": 63000,
+        "joint_cash_headroom": 0,
+        "rates_bps_passing_with_current_support": []
+      }
+    ],
+    "shared_rates_bps_passing_with_current_support": [],
+    "shared_rates_and_aggregate_daily_support_bounds": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        750,
+        75,
+        75
+      ],
+      [
+        1620,
+        162,
+        162
+      ],
+      [
+        4020,
+        402,
+        402
+      ],
+      [
+        5700,
+        570,
+        570
+      ]
+    ]
+  },
+  "actual_tax_probe": {
+    "activity_windows": [
+      [
+        132,
+        161
+      ],
+      [
+        162,
+        191
+      ],
+      [
+        192,
+        221
+      ]
+    ],
+    "compared_through_day": 221,
+    "conditions": [
+      {
+        "cash": {
+          "government_planned_spending": "63000",
+          "government_spending": "63000",
+          "government_tax": "62997",
+          "household_distributions": "19080",
+          "household_living_spend": "90000",
+          "household_support": "63000",
+          "household_tax": "62997",
+          "household_wages": "70920",
+          "tool_durability_created": "1800",
+          "tool_durability_worn": "1800",
+          "unpaid_living_support": "0"
+        },
+        "diagnostic_checks": {
+          "all_stages_active": true,
+          "government_recurring_cash": false,
+          "household_recurring_cash": true,
+          "past_due_obligations": true,
+          "planned_support_paid": true,
+          "replenishment_and_accumulation": true,
+          "sector_cash_loss": true,
+          "stage_operating_cash": true
+        },
+        "food_fulfilled": 18000,
+        "food_need": 18000,
+        "government_margin": -3,
+        "household_disposable": "90003",
+        "household_margin": 3,
+        "longest_complete_fasting": 0,
+        "shortfalls": [],
+        "stage_activity": [
+          {
+            "bakery": "3000",
+            "farm": "3000",
+            "forest": "1560",
+            "shop": "3000",
+            "tools": "30"
+          },
+          {
+            "bakery": "3000",
+            "farm": "3000",
+            "forest": "1560",
+            "shop": "3000",
+            "tools": "30"
+          },
+          {
+            "bakery": "3000",
+            "farm": "3000",
+            "forest": "1560",
+            "shop": "3000",
+            "tools": "30"
+          }
+        ],
+        "stage_cash_closing": {
+          "bakery": "10030",
+          "farm": "20039",
+          "forest": "10030",
+          "government": "49861",
+          "households": "35022",
+          "lender": "5000",
+          "shop": "10000",
+          "tools": "10018"
+        },
+        "stage_cash_opening": {
+          "bakery": "10030",
+          "farm": "20039",
+          "forest": "10030",
+          "government": "49864",
+          "households": "35019",
+          "lender": "5000",
+          "shop": "10000",
+          "tools": "10018"
+        },
+        "stage_operating_cash": {
+          "bakery": "4005",
+          "farm": "8460",
+          "forest": "4365",
+          "shop": "1980",
+          "tools": "270"
+        },
+        "stocks": {
+          "1": {
+            "accumulation_limit": "700",
+            "closing": "0",
+            "consumed": "9000",
+            "opening": "0",
+            "passed": true,
+            "produced": "9000"
+          },
+          "3": {
+            "accumulation_limit": "700",
+            "closing": "0",
+            "consumed": "9000",
+            "opening": "0",
+            "passed": true,
+            "produced": "9000"
+          },
+          "4": {
+            "accumulation_limit": "364",
+            "closing": "0",
+            "consumed": "4680",
+            "opening": "0",
+            "passed": true,
+            "produced": "4680"
+          },
+          "tool_durability": {
+            "accumulation_limit": "140",
+            "closing": "47",
+            "consumed": "1800",
+            "opening": "47",
+            "passed": true,
+            "produced": "1800"
+          }
+        },
+        "tax_bps": "7000"
+      },
+      {
+        "cash": {
+          "government_planned_spending": "63000",
+          "government_spending": "63000",
+          "government_tax": "62615",
+          "household_distributions": "18885",
+          "household_living_spend": "89460",
+          "household_support": "63000",
+          "household_tax": "62615",
+          "household_wages": "70575",
+          "tool_durability_created": "1800",
+          "tool_durability_worn": "1800",
+          "unpaid_living_support": "0"
+        },
+        "diagnostic_checks": {
+          "all_stages_active": true,
+          "government_recurring_cash": false,
+          "household_recurring_cash": true,
+          "past_due_obligations": true,
+          "planned_support_paid": true,
+          "replenishment_and_accumulation": true,
+          "sector_cash_loss": true,
+          "stage_operating_cash": true
+        },
+        "food_fulfilled": 17892,
+        "food_need": 18000,
+        "government_margin": -385,
+        "household_disposable": "89845",
+        "household_margin": 385,
+        "longest_complete_fasting": 2,
+        "shortfalls": [
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "68",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "69",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "70",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "71",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "72",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "73",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "74",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "75",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "76",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "77",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "78",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "79",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "80",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 2,
+            "event": {
+              "actor_id": "81",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "82",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "83",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "84",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "85",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "86",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "87",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "88",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "89",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "90",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "91",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "92",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "93",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "94",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "95",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "96",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "97",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "98",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "99",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "100",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "1",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "2",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "3",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "4",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "5",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "6",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "7",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "8",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "9",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "10",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "11",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "12",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "13",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "14",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "15",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "16",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "17",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "18",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "19",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          },
+          {
+            "count": 1,
+            "event": {
+              "actor_id": "20",
+              "food": "2",
+              "reason": "STOCK_SHORTAGE"
+            }
+          }
+        ],
+        "stage_activity": [
+          {
+            "bakery": "3000",
+            "farm": "3000",
+            "forest": "1560",
+            "shop": "3000",
+            "tools": "30"
+          },
+          {
+            "bakery": "2976",
+            "farm": "2978",
+            "forest": "1550",
+            "shop": "2976",
+            "tools": "30"
+          },
+          {
+            "bakery": "2970",
+            "farm": "2970",
+            "forest": "1544",
+            "shop": "2970",
+            "tools": "30"
+          }
+        ],
+        "stage_cash_closing": {
+          "bakery": "10030",
+          "farm": "20039",
+          "forest": "10030",
+          "government": "49465",
+          "households": "35418",
+          "lender": "5000",
+          "shop": "10000",
+          "tools": "10018"
+        },
+        "stage_cash_opening": {
+          "bakery": "10030",
+          "farm": "20039",
+          "forest": "10030",
+          "government": "49850",
+          "households": "35033",
+          "lender": "5000",
+          "shop": "10000",
+          "tools": "10018"
+        },
+        "stage_operating_cash": {
+          "bakery": "3984",
+          "farm": "8370",
+          "forest": "4332",
+          "shop": "1929",
+          "tools": "270"
+        },
+        "stocks": {
+          "1": {
+            "accumulation_limit": "696",
+            "closing": "0",
+            "consumed": "8946",
+            "opening": "0",
+            "passed": true,
+            "produced": "8946"
+          },
+          "3": {
+            "accumulation_limit": "696",
+            "closing": "2",
+            "consumed": "8946",
+            "opening": "0",
+            "passed": true,
+            "produced": "8948"
+          },
+          "4": {
+            "accumulation_limit": "362",
+            "closing": "1",
+            "consumed": "4653",
+            "opening": "0",
+            "passed": true,
+            "produced": "4654"
+          },
+          "tool_durability": {
+            "accumulation_limit": "140",
+            "closing": "47",
+            "consumed": "1800",
+            "opening": "47",
+            "passed": true,
+            "produced": "1800"
+          }
+        },
+        "tax_bps": "7001"
+      }
+    ],
+    "diagnostic_window": [
+      132,
+      221
+    ],
+    "first_differences": {
+      "meals": {
+        "actor_count": 4,
+        "day": 95,
+        "examples": {
+          "91": [
+            [
+              "2",
+              "2"
+            ],
+            [
+              "0",
+              "2"
+            ]
+          ],
+          "92": [
+            [
+              "2",
+              "2"
+            ],
+            [
+              "0",
+              "2"
+            ]
+          ],
+          "93": [
+            [
+              "2",
+              "2"
+            ],
+            [
+              "0",
+              "2"
+            ]
+          ],
+          "94": [
+            [
+              "2",
+              "2"
+            ],
+            [
+              "0",
+              "2"
+            ]
+          ]
+        }
+      },
+      "operations": {
+        "day": 95,
+        "examples": [
+          [
+            {
+              "active": true,
+              "activity": "48",
+              "actor_id": "102",
+              "below_target": "0",
+              "days_in_state": "95",
+              "reason": "PLAN",
+              "transition": null
+            },
+            {
+              "active": true,
+              "activity": "44",
+              "actor_id": "102",
+              "below_target": "4",
+              "days_in_state": "95",
+              "reason": "PLAN",
+              "transition": null
+            }
+          ],
+          [
+            {
+              "active": true,
+              "activity": "36",
+              "actor_id": "107",
+              "below_target": "0",
+              "days_in_state": "95",
+              "reason": "PLAN",
+              "transition": null
+            },
+            {
+              "active": true,
+              "activity": "34",
+              "actor_id": "107",
+              "below_target": "2",
+              "days_in_state": "95",
+              "reason": "PLAN",
+              "transition": null
+            }
+          ]
+        ],
+        "row_count": 3
+      },
+      "product_quotes_or_trade_totals": {
+        "day": 95,
+        "examples": [
+          [
+            {
+              "executed_price": {
+                "amount": "1900",
+                "units": "200"
+              },
+              "next_reference_price": "10",
+              "product_id": "1"
+            },
+            {
+              "executed_price": {
+                "amount": "1824",
+                "units": "192"
+              },
+              "next_reference_price": "10",
+              "product_id": "1"
+            }
+          ],
+          [
+            {
+              "executed_price": {
+                "amount": "400",
+                "units": "100"
+              },
+              "next_reference_price": "4",
+              "product_id": "3"
+            },
+            {
+              "executed_price": {
+                "amount": "384",
+                "units": "96"
+              },
+              "next_reference_price": "4",
+              "product_id": "3"
+            }
+          ]
+        ],
+        "row_count": 3
+      },
+      "tax": {
+        "actor_count": 1,
+        "day": 29,
+        "examples": {
+          "5": [
+            [
+              "23"
+            ],
+            [
+              "24"
+            ]
+          ]
+        }
+      },
+      "wages_or_distributions": {
+        "actor_count": 4,
+        "day": 37,
+        "examples": {
+          "5": [
+            [
+              "7",
+              "36"
+            ],
+            [
+              "8",
+              "36"
+            ]
+          ],
+          "6": [
+            [
+              "7",
+              "16"
+            ],
+            [
+              "10",
+              "16"
+            ]
+          ],
+          "7": [
+            [
+              "2",
+              "26"
+            ],
+            [
+              "0",
+              "26"
+            ]
+          ],
+          "9": [
+            [
+              "2",
+              "3"
+            ],
+            [
+              "0",
+              "3"
+            ]
+          ]
+        }
+      }
+    },
+    "seed": 1002
+  },
+  "tax_probe_independent_audit": {
+    "source_mode": "derived commit prefix, not complete evidence",
+    "seed": "1002",
+    "build_revision": "4b979ae0e8357e9ae73210d35e6ac03d8fca7455",
+    "source_config_sha256": "b80bed67219944ab8bb9b704b3475a2ad0c5d50c3197c2b9e900e20475e8626b",
+    "observed_exported_days": 221,
+    "audited_status": "partial",
+    "native_exit_reason": null,
+    "last_confirmed_commit_bytes": 241868970,
+    "raw_journal_size": 242002693,
+    "raw_journal_sha256": "70feeb2c3d86eab4c54dd8b7349090c57ff1f8fb5f98dc945b2f1ae2281afab8",
+    "audited_journal_sha256": "50be0dbfb779f6a1f43f17cc8fbc5a4f8c6900af051ad386c1d80f92782a2f8c",
+    "audit_manifest_sha256": "de9ceef51a38c8922100039b2698933bb169c3f4bd3e14729277b4d61d783e9c",
+    "audit_sha256": "e492a6d043b6ce4801923bcf63b55f2ce6b3df3314fe6ed573f005819da5f1c3",
+    "audit_table_sha256": {
+      "actors.csv": "b5b6562699b498e63c34444fd5d4324e7c4cdf7ae5bb701611314d0c5c4a869e",
+      "daily.csv": "dbb2b7c47269c73a18f753848018c4ccd074cdb3fc84fb61c642b4495f9f3838",
+      "intents.csv": "3dffa2672c953ff7af8e0b9eca043e00d53dd19dfc172e71fef033ae45647451",
+      "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+      "products.csv": "88b4dd4b2d0cff137118fe44998f57d912a11f859b44af087cfc6886a04b0e01"
+    }
+  },
+  "local_q_calibration_comparison": {
+    "days": 233,
+    "files_with_only_run_id_normalized": 932,
+    "journal_prefix_bytes": 256135930,
+    "journal_prefix_sha256": "ef785e7cc0dc96cfbacba4fad329643e5d89509b47b709c6b5d097eab25a3c2f",
+    "manifest_present": true
+  },
+  "local_q_audit": {
+    "source_mode": "native manifest",
+    "seed": "1002",
+    "build_revision": "4b979ae0e8357e9ae73210d35e6ac03d8fca7455",
+    "source_config_sha256": "4ece7e19766639c7c8e8ff0cb0d9961af447d65e4dfdfa15c33956c9827e3145",
+    "observed_exported_days": 233,
+    "audited_status": "partial",
+    "native_exit_reason": "manual stop",
+    "last_confirmed_commit_bytes": 256135930,
+    "raw_journal_size": 256135930,
+    "raw_journal_sha256": "ef785e7cc0dc96cfbacba4fad329643e5d89509b47b709c6b5d097eab25a3c2f",
+    "audited_journal_sha256": "ef785e7cc0dc96cfbacba4fad329643e5d89509b47b709c6b5d097eab25a3c2f",
+    "audit_manifest_sha256": "4edf2a0662b5cd004c6f4cd7cea7e5f7a947ee677ff108735243d1328944bbac",
+    "audit_sha256": "e5a60e7b49e7eef7f8597442580538d0bb0481a15f60088f34dd585cdd2007bb",
+    "audit_table_sha256": {
+      "actors.csv": "440780a55d495c92c2fe2f2ac585d36edc52a11d3ab7ceb0f9b76f98fa759cd4",
+      "daily.csv": "5a54430bc74291c384c3c60fa839fb23a986d151ec4300c10139000fb1a355b3",
+      "intents.csv": "b30116dd0602473a54092428ba651c9f12edf9b1d31809553a0c6f6c4a5c5109",
+      "loans.csv": "6dd0cf88d1705f78d2f6f8470e64afba97e92823d289e9aea6c5af89ba5b6e64",
+      "products.csv": "b63c2a6a293c4cb48b73a1c7ab65cad24a7d1c91a69501bc74bf7d8d8ecd1753"
+    }
+  },
+  "v2_funding_and_stocks": [
+    {
+      "seed": "2027",
+      "economy_sha256": "1fba4fa9a2fdfa12a91e33c8011eaedd907921ebb51314bd8496fc87249758da",
+      "finance": {
+        "funding_events_count": 0,
+        "outstanding_loans_count": 0,
+        "past_due_loans_count": 0,
+        "lender_cash_reconciliation": {
+          "observed_change": "0",
+          "loan_cash": "0",
+          "residual": "0"
+        },
+        "household_disposable": "89998",
+        "living_spend": "89990",
+        "government_tax": "62998",
+        "government_support": "63000",
+        "sector_cash": {
+          "farm": {
+            "opening_cash": "20039",
+            "closing_cash": "20054",
+            "minimum_day_end_cash": "20039",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "forest": {
+            "opening_cash": "10030",
+            "closing_cash": "10015",
+            "minimum_day_end_cash": "10012",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "bakery": {
+            "opening_cash": "10030",
+            "closing_cash": "10024",
+            "minimum_day_end_cash": "10009",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "tools": {
+            "opening_cash": "10018",
+            "closing_cash": "10018",
+            "minimum_day_end_cash": "10018",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "shop": {
+            "opening_cash": "10000",
+            "closing_cash": "10000",
+            "minimum_day_end_cash": "9991",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "households": {
+            "opening_cash": "35022",
+            "closing_cash": "35030",
+            "minimum_day_end_cash": "35017",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "government": {
+            "opening_cash": "49861",
+            "closing_cash": "49859",
+            "minimum_day_end_cash": "49851",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "lender": {
+            "opening_cash": "5000",
+            "closing_cash": "5000",
+            "minimum_day_end_cash": "5000",
+            "funding": {},
+            "within_cash_loss_limit": null
+          }
+        }
+      },
+      "stock_and_durability": {
+        "1": {
+          "opening": "0",
+          "closing": "1",
+          "produced": "9000",
+          "consumed": "8999",
+          "accumulation_limit": "700",
+          "passed": true
+        },
+        "3": {
+          "opening": "0",
+          "closing": "0",
+          "produced": "9000",
+          "consumed": "9000",
+          "accumulation_limit": "700",
+          "passed": true
+        },
+        "4": {
+          "opening": "0",
+          "closing": "0",
+          "produced": "4680",
+          "consumed": "4680",
+          "accumulation_limit": "364",
+          "passed": true
+        },
+        "tool_durability": {
+          "opening": "47",
+          "closing": "47",
+          "produced": "1800",
+          "consumed": "1800",
+          "accumulation_limit": "140",
+          "passed": true
+        }
+      },
+      "stage_operating_cash": {
+        "farm": "8535",
+        "forest": "4365",
+        "bakery": "3921",
+        "tools": "270",
+        "shop": "1979"
+      }
+    },
+    {
+      "seed": "65537",
+      "economy_sha256": "af586cab761606331aed2eb2f22df529f3ca184d6b87f732918bbfa4abbf7057",
+      "finance": {
+        "funding_events_count": 0,
+        "outstanding_loans_count": 0,
+        "past_due_loans_count": 0,
+        "lender_cash_reconciliation": {
+          "observed_change": "0",
+          "loan_cash": "0",
+          "residual": "0"
+        },
+        "household_disposable": "90002",
+        "living_spend": "90000",
+        "government_tax": "62998",
+        "government_support": "63000",
+        "sector_cash": {
+          "farm": {
+            "opening_cash": "20039",
+            "closing_cash": "20054",
+            "minimum_day_end_cash": "20039",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "forest": {
+            "opening_cash": "10030",
+            "closing_cash": "10015",
+            "minimum_day_end_cash": "10012",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "bakery": {
+            "opening_cash": "10030",
+            "closing_cash": "10030",
+            "minimum_day_end_cash": "10015",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "tools": {
+            "opening_cash": "10018",
+            "closing_cash": "10018",
+            "minimum_day_end_cash": "10018",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "shop": {
+            "opening_cash": "10000",
+            "closing_cash": "10000",
+            "minimum_day_end_cash": "10000",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "households": {
+            "opening_cash": "35023",
+            "closing_cash": "35025",
+            "minimum_day_end_cash": "35016",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "government": {
+            "opening_cash": "49860",
+            "closing_cash": "49858",
+            "minimum_day_end_cash": "49852",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "lender": {
+            "opening_cash": "5000",
+            "closing_cash": "5000",
+            "minimum_day_end_cash": "5000",
+            "funding": {},
+            "within_cash_loss_limit": null
+          }
+        }
+      },
+      "stock_and_durability": {
+        "1": {
+          "opening": "0",
+          "closing": "0",
+          "produced": "9000",
+          "consumed": "9000",
+          "accumulation_limit": "700",
+          "passed": true
+        },
+        "3": {
+          "opening": "0",
+          "closing": "0",
+          "produced": "9000",
+          "consumed": "9000",
+          "accumulation_limit": "700",
+          "passed": true
+        },
+        "4": {
+          "opening": "0",
+          "closing": "0",
+          "produced": "4680",
+          "consumed": "4680",
+          "accumulation_limit": "364",
+          "passed": true
+        },
+        "tool_durability": {
+          "opening": "47",
+          "closing": "47",
+          "produced": "1800",
+          "consumed": "1800",
+          "accumulation_limit": "140",
+          "passed": true
+        }
+      },
+      "stage_operating_cash": {
+        "farm": "8535",
+        "forest": "4365",
+        "bakery": "3930",
+        "tools": "270",
+        "shop": "1980"
+      }
+    },
+    {
+      "seed": "4294967291",
+      "economy_sha256": "5225d30952979ac915e1d39cf21368231acba9cce76d14d297d090c4d769793f",
+      "finance": {
+        "funding_events_count": 0,
+        "outstanding_loans_count": 0,
+        "past_due_loans_count": 0,
+        "lender_cash_reconciliation": {
+          "observed_change": "0",
+          "loan_cash": "0",
+          "residual": "0"
+        },
+        "household_disposable": "90001",
+        "living_spend": "90000",
+        "government_tax": "62999",
+        "government_support": "63000",
+        "sector_cash": {
+          "farm": {
+            "opening_cash": "20039",
+            "closing_cash": "20054",
+            "minimum_day_end_cash": "20039",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "forest": {
+            "opening_cash": "10030",
+            "closing_cash": "10015",
+            "minimum_day_end_cash": "10012",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "bakery": {
+            "opening_cash": "10030",
+            "closing_cash": "10030",
+            "minimum_day_end_cash": "10015",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "tools": {
+            "opening_cash": "10018",
+            "closing_cash": "10018",
+            "minimum_day_end_cash": "10018",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "shop": {
+            "opening_cash": "10000",
+            "closing_cash": "10000",
+            "minimum_day_end_cash": "10000",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "households": {
+            "opening_cash": "35023",
+            "closing_cash": "35024",
+            "minimum_day_end_cash": "35014",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "government": {
+            "opening_cash": "49860",
+            "closing_cash": "49859",
+            "minimum_day_end_cash": "49851",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "lender": {
+            "opening_cash": "5000",
+            "closing_cash": "5000",
+            "minimum_day_end_cash": "5000",
+            "funding": {},
+            "within_cash_loss_limit": null
+          }
+        }
+      },
+      "stock_and_durability": {
+        "1": {
+          "opening": "0",
+          "closing": "0",
+          "produced": "9000",
+          "consumed": "9000",
+          "accumulation_limit": "700",
+          "passed": true
+        },
+        "3": {
+          "opening": "0",
+          "closing": "0",
+          "produced": "9000",
+          "consumed": "9000",
+          "accumulation_limit": "700",
+          "passed": true
+        },
+        "4": {
+          "opening": "0",
+          "closing": "0",
+          "produced": "4680",
+          "consumed": "4680",
+          "accumulation_limit": "364",
+          "passed": true
+        },
+        "tool_durability": {
+          "opening": "47",
+          "closing": "47",
+          "produced": "1800",
+          "consumed": "1800",
+          "accumulation_limit": "140",
+          "passed": true
+        }
+      },
+      "stage_operating_cash": {
+        "farm": "8535",
+        "forest": "4365",
+        "bakery": "3930",
+        "tools": "270",
+        "shop": "1980"
+      }
+    }
+  ],
+  "all_v2_partial_design_diagnostics": [
+    {
+      "seed": "1",
+      "status": "diagnostic_partial_only",
+      "input_prefix_sha256": "bd3d908364ca30002795dfe5657d04e347d98928fcc3f8c6b5f1d07f0cfff177",
+      "observed_committed_days": 361,
+      "merchant_days": 722,
+      "design_violation_days": 361,
+      "design_violation_merchant_days": 722,
+      "max_handling_excess": 48,
+      "first_example": [
+        {
+          "day": 1,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        }
+      ]
+    },
+    {
+      "seed": "1000003",
+      "status": "diagnostic_partial_only",
+      "input_prefix_sha256": "44648c851cf33d8e537494659fd686b2658a92d23f182dccae08a75a69a729bb",
+      "observed_committed_days": 348,
+      "merchant_days": 696,
+      "design_violation_days": 348,
+      "design_violation_merchant_days": 696,
+      "max_handling_excess": 48,
+      "first_example": [
+        {
+          "day": 1,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        }
+      ]
+    },
+    {
+      "seed": "101",
+      "status": "diagnostic_partial_only",
+      "input_prefix_sha256": "92875d52964f40ed35a3a19dd69c6d7372f7093a6b6ba9d4162c9cef7abd46bb",
+      "observed_committed_days": 363,
+      "merchant_days": 726,
+      "design_violation_days": 363,
+      "design_violation_merchant_days": 726,
+      "max_handling_excess": 48,
+      "first_example": [
+        {
+          "day": 1,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        }
+      ]
+    },
+    {
+      "seed": "104729",
+      "status": "diagnostic_partial_only",
+      "input_prefix_sha256": "bfb047c05b243385ede9e7605e77079ad2f8594558d7fcd753d532f52ba35924",
+      "observed_committed_days": 348,
+      "merchant_days": 696,
+      "design_violation_days": 348,
+      "design_violation_merchant_days": 696,
+      "max_handling_excess": 48,
+      "first_example": [
+        {
+          "day": 1,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        }
+      ]
+    },
+    {
+      "seed": "17",
+      "status": "diagnostic_partial_only",
+      "input_prefix_sha256": "7029e18fa7f8518b0fe5d5fa4ed80c987bcf5bd17c48ba18a99958ddf057594b",
+      "observed_committed_days": 361,
+      "merchant_days": 722,
+      "design_violation_days": 361,
+      "design_violation_merchant_days": 722,
+      "max_handling_excess": 48,
+      "first_example": [
+        {
+          "day": 1,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        }
+      ]
+    },
+    {
+      "seed": "42",
+      "status": "diagnostic_partial_only",
+      "input_prefix_sha256": "69a716368d417dae8d56c87b668c6c4ea1719623e2ee6eb59abb0bd5e72d34ef",
+      "observed_committed_days": 353,
+      "merchant_days": 706,
+      "design_violation_days": 353,
+      "design_violation_merchant_days": 706,
+      "max_handling_excess": 48,
+      "first_example": [
+        {
+          "day": 1,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        }
+      ]
+    },
+    {
+      "seed": "7",
+      "status": "diagnostic_partial_only",
+      "input_prefix_sha256": "ee9acbad74c25ec0f11c9e72d17b35478b57e583e9e2061b3de9387afdb5d1bc",
+      "observed_committed_days": 337,
+      "merchant_days": 674,
+      "design_violation_days": 337,
+      "design_violation_merchant_days": 674,
+      "max_handling_excess": 48,
+      "first_example": [
+        {
+          "day": 1,
+          "actor": 109,
+          "allocated": 13,
+          "used": 13,
+          "moved": 100,
+          "recorded_handling": 100,
+          "configured_limit": 104,
+          "design_limit": 52
+        }
+      ]
+    }
+  ],
+  "early_exploratory_circulation": [
+    {
+      "name": "capacity-q4-wage2",
+      "first": 31,
+      "last": 90,
+      "government_tax": 40956,
+      "government_spending": 42000,
+      "household_disposable": 59567,
+      "household_food": 58460,
+      "household_and_government_joint_cash": 63,
+      "shop_operating_cash": "-68",
+      "durability": {
+        "opening": "44",
+        "closing": "40",
+        "produced": "1200",
+        "consumed": "1204",
+        "accumulation_limit": "141",
+        "passed": false
+      },
+      "checks": {
+        "household_recurring_cash": true,
+        "government_recurring_cash": false,
+        "planned_support_paid": true,
+        "stage_operating_cash": false,
+        "all_stages_active": true,
+        "replenishment_and_accumulation": false,
+        "sector_cash_loss": true,
+        "past_due_obligations": true
+      }
+    },
+    {
+      "name": "capacity-q4-wage2",
+      "first": 61,
+      "last": 90,
+      "government_tax": 20193,
+      "government_spending": 21000,
+      "household_disposable": 29653,
+      "household_food": 28800,
+      "household_and_government_joint_cash": 46,
+      "shop_operating_cash": "-52",
+      "durability": {
+        "opening": "47",
+        "closing": "40",
+        "produced": "600",
+        "consumed": "607",
+        "accumulation_limit": "142",
+        "passed": false
+      },
+      "checks": {
+        "household_recurring_cash": true,
+        "government_recurring_cash": false,
+        "planned_support_paid": true,
+        "stage_operating_cash": false,
+        "all_stages_active": true,
+        "replenishment_and_accumulation": false,
+        "sector_cash_loss": true,
+        "past_due_obligations": true
+      }
+    },
+    {
+      "name": "capacity-q4-wage2-labor8",
+      "first": 31,
+      "last": 90,
+      "government_tax": 42004,
+      "government_spending": 42000,
+      "household_disposable": 59991,
+      "household_food": 60000,
+      "household_and_government_joint_cash": -5,
+      "shop_operating_cash": "0",
+      "durability": {
+        "opening": "44",
+        "closing": "40",
+        "produced": "1200",
+        "consumed": "1204",
+        "accumulation_limit": "141",
+        "passed": false
+      },
+      "checks": {
+        "household_recurring_cash": false,
+        "government_recurring_cash": true,
+        "planned_support_paid": true,
+        "stage_operating_cash": true,
+        "all_stages_active": true,
+        "replenishment_and_accumulation": false,
+        "sector_cash_loss": true,
+        "past_due_obligations": true
+      }
+    },
+    {
+      "name": "capacity-q4-wage2-labor8",
+      "first": 61,
+      "last": 90,
+      "government_tax": 20999,
+      "government_spending": 21000,
+      "household_disposable": 29995,
+      "household_food": 30000,
+      "household_and_government_joint_cash": -6,
+      "shop_operating_cash": "0",
+      "durability": {
+        "opening": "47",
+        "closing": "40",
+        "produced": "600",
+        "consumed": "607",
+        "accumulation_limit": "142",
+        "passed": false
+      },
+      "checks": {
+        "household_recurring_cash": false,
+        "government_recurring_cash": false,
+        "planned_support_paid": true,
+        "stage_operating_cash": true,
+        "all_stages_active": true,
+        "replenishment_and_accumulation": false,
+        "sector_cash_loss": true,
+        "past_due_obligations": true
+      }
+    }
+  ],
+  "local_export_time_observations": {
+    "provenance": "local original Day n sectors.csv mtime - prior day sectors.csv mtime; overlapping processes; not an isolated formal performance test",
+    "observations": {
+      "optimized-q": [
+        {
+          "days": [
+            2,
+            30
+          ],
+          "n": 29,
+          "sum_seconds": 85.04,
+          "median_seconds": 3.03,
+          "maximum_seconds": 4.19
+        },
+        {
+          "days": [
+            31,
+            90
+          ],
+          "n": 60,
+          "sum_seconds": 290.62,
+          "median_seconds": 4.3,
+          "maximum_seconds": 9.56
+        },
+        {
+          "days": [
+            91,
+            150
+          ],
+          "n": 60,
+          "sum_seconds": 511.62,
+          "median_seconds": 8.41,
+          "maximum_seconds": 11.0
+        },
+        {
+          "days": [
+            151,
+            210
+          ],
+          "n": 60,
+          "sum_seconds": 814.45,
+          "median_seconds": 13.61,
+          "maximum_seconds": 18.26
+        },
+        {
+          "days": [
+            211,
+            233
+          ],
+          "n": 23,
+          "sum_seconds": 458.05,
+          "median_seconds": 19.74,
+          "maximum_seconds": 24.16
+        }
+      ],
+      "capacity-q4-wage2-labor8/run": [
+        {
+          "days": [
+            2,
+            30
+          ],
+          "n": 29,
+          "sum_seconds": 88.21,
+          "median_seconds": 3.04,
+          "maximum_seconds": 3.44
+        },
+        {
+          "days": [
+            31,
+            60
+          ],
+          "n": 30,
+          "sum_seconds": 153.35,
+          "median_seconds": 5.1,
+          "maximum_seconds": 6.77
+        },
+        {
+          "days": [
+            61,
+            90
+          ],
+          "n": 30,
+          "sum_seconds": 189.83,
+          "median_seconds": 6.26,
+          "maximum_seconds": 7.36
+        }
+      ]
+    }
+  },
+  "capacity_pilot_archive_sha256": "23c4cab309c1bbf2909dac2062bd398a0cb682cf7530ffa5f43d5c326a5c9710",
+  "q_comparison_archive_sha256": "31bee56b08fd792c80f17775d206d66f1637d3f54546bdf89fb23111e16f0957",
+  "additional_diagnostics_archive_sha256": "22f9918efeb856bf9aea3a9b60f187004b9db6f285810ef8c385d1945d815026",
+  "local_exploratory_runs": {
+    "four_items_only": {
+      "settings_sha256": "c56825fbb2c078cc6a66d43280fde421c49f4f4011da71f698945a8c14ce8d01",
+      "timing": [
+        "started=2026-12-08T09:00:59+09:00",
+        "ended=2026-12-08T09:01:43+09:00",
+        "exit=0"
+      ],
+      "independent_audit_sha256": "f86d111f66ada6a0e48e068ac9ffbf03ee4f1257b2747783ad552c88ff33ac53",
+      "capacity_check": {
+        "schema": "maes.village-merchant-capacity.v1",
+        "run_id": "run",
+        "seed": "1002",
+        "journal_sha256": "b0239697698407cbb713c8e50998c9bfd45b90d1063df5a6f5a2edd5d486ec66",
+        "committed_days": 14,
+        "merchant_days": 28,
+        "configured_units_per_slot": {
+          "109": 4,
+          "110": 4
+        },
+        "design_units_per_slot": 4,
+        "configuration_matches_design": true,
+        "design_violation_merchant_days": 0,
+        "examples": [],
+        "passed": true
+      },
+      "diagnostic": {
+        "name": "capacity-q4",
+        "seed": 1002,
+        "exported_through_day": 14,
+        "trial_requested_days": "14",
+        "diagnostic_window": [
+          2,
+          14
+        ],
+        "merchant_units_per_labor": "4",
+        "household_labor_ability_min_base": [
+          "4",
+          "4"
+        ],
+        "food_fulfilled": 2800,
+        "food_need": 2800,
+        "lowest_individual_food": 28,
+        "longest_complete_fasting": 0,
+        "first_fasting_over_6": {},
+        "first_shortage": null,
+        "days_any_shortage": 0,
+        "government_margin": 350,
+        "household_margin": 174,
+        "cash": {
+          "government_planned_spending": "9100",
+          "government_spending": "9100",
+          "government_tax": "9450",
+          "household_distributions": "2384",
+          "household_living_spend": "13000",
+          "household_support": "9100",
+          "household_tax": "9450",
+          "household_wages": "11140",
+          "tool_durability_created": "240",
+          "tool_durability_worn": "397",
+          "unpaid_living_support": "0"
+        },
+        "stage_operating_cash": {
+          "farm": "1191",
+          "forest": "620",
+          "bakery": "564",
+          "tools": "135",
+          "shop": "-650"
+        },
+        "stocks": {
+          "1": {
+            "opening": "4",
+            "closing": "0",
+            "produced": "1296",
+            "consumed": "1300",
+            "accumulation_limit": "700",
+            "passed": false
+          },
+          "3": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "1296",
+            "consumed": "1296",
+            "accumulation_limit": "698",
+            "passed": true
+          },
+          "4": {
+            "opening": "4",
+            "closing": "0",
+            "produced": "668",
+            "consumed": "672",
+            "accumulation_limit": "362",
+            "passed": false
+          },
+          "tool_durability": {
+            "opening": "224",
+            "closing": "67",
+            "produced": "240",
+            "consumed": "397",
+            "accumulation_limit": "214",
+            "passed": false
+          }
+        },
+        "diagnostic_checks": {
+          "household_recurring_cash": true,
+          "government_recurring_cash": true,
+          "planned_support_paid": true,
+          "stage_operating_cash": false,
+          "all_stages_active": true,
+          "replenishment_and_accumulation": false,
+          "sector_cash_loss": true,
+          "past_due_obligations": true
+        },
+        "past_due_loans": [],
+        "confirmed_funding_events": []
+      }
+    },
+    "S": {
+      "settings_sha256": "40d2274c6a9074a0785702dc1a77fb3f63b8983425d2bacd48cb7bc174c63477",
+      "timing": [
+        "started=2026-12-08T09:00:59+09:00",
+        "ended=2026-12-08T09:08:24+09:00",
+        "exit=0"
+      ],
+      "independent_audit_sha256": "258db239cb49b1bb950a54dc2d5f5fc5f1f7dd193935ced759390eb2320b46c1",
+      "capacity_check": {
+        "schema": "maes.village-merchant-capacity.v1",
+        "run_id": "run",
+        "seed": "1002",
+        "journal_sha256": "43a2f6148c636c4603f64c6e4a471b90ca92dbc25995ac980ba7ece036df7628",
+        "committed_days": 90,
+        "merchant_days": 180,
+        "configured_units_per_slot": {
+          "109": 4,
+          "110": 4
+        },
+        "design_units_per_slot": 4,
+        "configuration_matches_design": true,
+        "design_violation_merchant_days": 0,
+        "examples": [],
+        "passed": true
+      },
+      "diagnostic": {
+        "name": "capacity-q4-wage2",
+        "seed": 1002,
+        "exported_through_day": 90,
+        "trial_requested_days": "90",
+        "diagnostic_window": [
+          2,
+          90
+        ],
+        "merchant_units_per_labor": "4",
+        "household_labor_ability_min_base": [
+          "4",
+          "4"
+        ],
+        "food_fulfilled": 17692,
+        "food_need": 18000,
+        "lowest_individual_food": 168,
+        "longest_complete_fasting": 6,
+        "first_fasting_over_6": {},
+        "first_shortage": {
+          "day": 43,
+          "shortfalls": [
+            {
+              "actor_id": "41",
+              "reason": "STOCK_SHORTAGE",
+              "food": "2"
+            },
+            {
+              "actor_id": "42",
+              "reason": "STOCK_SHORTAGE",
+              "food": "2"
+            }
+          ],
+          "operations": [
+            {
+              "actor_id": "101",
+              "active": true,
+              "reason": "PLAN",
+              "activity": "52",
+              "below_target": "0",
+              "days_in_state": "43",
+              "transition": null
+            },
+            {
+              "actor_id": "102",
+              "active": true,
+              "reason": "PLAN",
+              "activity": "48",
+              "below_target": "0",
+              "days_in_state": "43",
+              "transition": null
+            },
+            {
+              "actor_id": "103",
+              "active": true,
+              "reason": "PLAN",
+              "activity": "26",
+              "below_target": "0",
+              "days_in_state": "43",
+              "transition": null
+            },
+            {
+              "actor_id": "104",
+              "active": true,
+              "reason": "PLAN",
+              "activity": "26",
+              "below_target": "0",
+              "days_in_state": "43",
+              "transition": null
+            },
+            {
+              "actor_id": "105",
+              "active": true,
+              "reason": "PLAN",
+              "activity": "26",
+              "below_target": "0",
+              "days_in_state": "43",
+              "transition": null
+            },
+            {
+              "actor_id": "106",
+              "active": true,
+              "reason": "PLAN",
+              "activity": "22",
+              "below_target": "0",
+              "days_in_state": "43",
+              "transition": null
+            },
+            {
+              "actor_id": "107",
+              "active": true,
+              "reason": "PLAN",
+              "activity": "36",
+              "below_target": "0",
+              "days_in_state": "43",
+              "transition": null
+            },
+            {
+              "actor_id": "108",
+              "active": true,
+              "reason": "PLAN",
+              "activity": "16",
+              "below_target": "0",
+              "days_in_state": "43",
+              "transition": null
+            },
+            {
+              "actor_id": "109",
+              "active": true,
+              "reason": "PLAN",
+              "activity": "100",
+              "below_target": "0",
+              "days_in_state": "43",
+              "transition": null
+            },
+            {
+              "actor_id": "110",
+              "active": true,
+              "reason": "PLAN",
+              "activity": "96",
+              "below_target": "0",
+              "days_in_state": "43",
+              "transition": null
+            },
+            {
+              "actor_id": "111",
+              "active": false,
+              "reason": "DEMAND",
+              "activity": "0",
+              "below_target": "0",
+              "days_in_state": "1",
+              "transition": "WENT_IDLE"
+            },
+            {
+              "actor_id": "112",
+              "active": true,
+              "reason": "PLAN",
+              "activity": "1",
+              "below_target": "0",
+              "days_in_state": "1",
+              "transition": "RESUMED"
+            }
+          ],
+          "minimum_household_balance": 270
+        },
+        "days_any_shortage": 47,
+        "government_margin": -1158,
+        "household_margin": 1077,
+        "cash": {
+          "government_planned_spending": "62300",
+          "government_spending": "62300",
+          "government_tax": "61142",
+          "household_distributions": "16373",
+          "household_living_spend": "87460",
+          "household_support": "62300",
+          "household_tax": "61142",
+          "household_wages": "71006",
+          "tool_durability_created": "1760",
+          "tool_durability_worn": "1944",
+          "unpaid_living_support": "0"
+        },
+        "stage_operating_cash": {
+          "farm": "8316",
+          "forest": "4249",
+          "bakery": "3594",
+          "tools": "363",
+          "shop": "-68"
+        },
+        "stocks": {
+          "1": {
+            "opening": "4",
+            "closing": "0",
+            "produced": "8742",
+            "consumed": "8746",
+            "accumulation_limit": "688",
+            "passed": false
+          },
+          "3": {
+            "opening": "0",
+            "closing": "2",
+            "produced": "8744",
+            "consumed": "8742",
+            "accumulation_limit": "688",
+            "passed": true
+          },
+          "4": {
+            "opening": "4",
+            "closing": "1",
+            "produced": "4544",
+            "consumed": "4547",
+            "accumulation_limit": "358",
+            "passed": false
+          },
+          "tool_durability": {
+            "opening": "224",
+            "closing": "40",
+            "produced": "1760",
+            "consumed": "1944",
+            "accumulation_limit": "153",
+            "passed": false
+          }
+        },
+        "diagnostic_checks": {
+          "household_recurring_cash": true,
+          "government_recurring_cash": false,
+          "planned_support_paid": true,
+          "stage_operating_cash": false,
+          "all_stages_active": true,
+          "replenishment_and_accumulation": false,
+          "sector_cash_loss": true,
+          "past_due_obligations": true
+        },
+        "past_due_loans": [],
+        "confirmed_funding_events": []
+      }
+    },
+    "T": {
+      "settings_sha256": "b0c61d5b4099f8ba43e4ad69d0b59fdc527972f69a59f6c18e6e2152746e60ed",
+      "timing": [
+        "started=2026-12-08T09:08:55+09:00",
+        "ended=2026-12-08T09:16:10+09:00",
+        "exit=0"
+      ],
+      "independent_audit_sha256": "9c0214a5155b3b16bb6f5b824e02e16684f6af16bcdbfea8f64a8b0e92255aee",
+      "capacity_check": {
+        "schema": "maes.village-merchant-capacity.v1",
+        "run_id": "run",
+        "seed": "1002",
+        "journal_sha256": "fa6beac0ab9fabc5f9d1cb0e2e93eb8247ead9c5d0f275e71655df170584533d",
+        "committed_days": 90,
+        "merchant_days": 180,
+        "configured_units_per_slot": {
+          "109": 4,
+          "110": 4
+        },
+        "design_units_per_slot": 4,
+        "configuration_matches_design": true,
+        "design_violation_merchant_days": 0,
+        "examples": [],
+        "passed": true
+      },
+      "diagnostic": {
+        "name": "capacity-q4-wage2-labor8",
+        "seed": 1002,
+        "exported_through_day": 90,
+        "trial_requested_days": "90",
+        "diagnostic_window": [
+          2,
+          90
+        ],
+        "merchant_units_per_labor": "4",
+        "household_labor_ability_min_base": [
+          "4",
+          "8"
+        ],
+        "food_fulfilled": 18000,
+        "food_need": 18000,
+        "lowest_individual_food": 180,
+        "longest_complete_fasting": 0,
+        "first_fasting_over_6": {},
+        "first_shortage": null,
+        "days_any_shortage": 0,
+        "government_margin": -117,
+        "household_margin": -35,
+        "cash": {
+          "government_planned_spending": "62300",
+          "government_spending": "62300",
+          "government_tax": "62183",
+          "household_distributions": "16798",
+          "household_living_spend": "89000",
+          "household_support": "62300",
+          "household_tax": "62183",
+          "household_wages": "72050",
+          "tool_durability_created": "1760",
+          "tool_durability_worn": "1944",
+          "unpaid_living_support": "0"
+        },
+        "stage_operating_cash": {
+          "farm": "8491",
+          "forest": "4317",
+          "bakery": "3779",
+          "tools": "363",
+          "shop": "0"
+        },
+        "stocks": {
+          "1": {
+            "opening": "4",
+            "closing": "0",
+            "produced": "8896",
+            "consumed": "8900",
+            "accumulation_limit": "700",
+            "passed": false
+          },
+          "3": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "8896",
+            "consumed": "8896",
+            "accumulation_limit": "700",
+            "passed": true
+          },
+          "4": {
+            "opening": "4",
+            "closing": "0",
+            "produced": "4620",
+            "consumed": "4624",
+            "accumulation_limit": "364",
+            "passed": false
+          },
+          "tool_durability": {
+            "opening": "224",
+            "closing": "40",
+            "produced": "1760",
+            "consumed": "1944",
+            "accumulation_limit": "153",
+            "passed": false
+          }
+        },
+        "diagnostic_checks": {
+          "household_recurring_cash": false,
+          "government_recurring_cash": false,
+          "planned_support_paid": true,
+          "stage_operating_cash": true,
+          "all_stages_active": true,
+          "replenishment_and_accumulation": false,
+          "sector_cash_loss": true,
+          "past_due_obligations": true
+        },
+        "past_due_loans": [],
+        "confirmed_funding_events": []
+      }
+    },
+    "margin_diagnostic": {
+      "settings_sha256": "55030b80b363b9c221b30eae6a4d001882948c4489d454352e2167cae4f4e131",
+      "timing": [
+        "started=2026-12-08T09:18:36+09:00",
+        "ended=2026-12-08T09:24:57+09:00",
+        "exit=0"
+      ],
+      "independent_audit_sha256": "77f5e5942b26e201708373712a5506a4507608db184e34eeb600c72426177200",
+      "capacity_check": {
+        "schema": "maes.village-merchant-capacity.v1",
+        "run_id": "run",
+        "seed": "1002",
+        "journal_sha256": "44797d1af9c4dcadb57900f3533c05f92fa24523664a60b6f7aaa704b13bc5f4",
+        "committed_days": 90,
+        "merchant_days": 180,
+        "configured_units_per_slot": {
+          "109": 4,
+          "110": 4
+        },
+        "design_units_per_slot": 4,
+        "configuration_matches_design": true,
+        "design_violation_merchant_days": 0,
+        "examples": [],
+        "passed": true
+      },
+      "diagnostic": {
+        "name": "capacity-q4-margin-probe",
+        "seed": 1002,
+        "exported_through_day": 90,
+        "trial_requested_days": "90",
+        "diagnostic_window": [
+          2,
+          90
+        ],
+        "merchant_units_per_labor": "4",
+        "household_labor_ability_min_base": [
+          "4",
+          "8"
+        ],
+        "food_fulfilled": 18000,
+        "food_need": 18000,
+        "lowest_individual_food": 180,
+        "longest_complete_fasting": 0,
+        "first_fasting_over_6": {},
+        "first_shortage": null,
+        "days_any_shortage": 0,
+        "government_margin": 6104,
+        "household_margin": -6256,
+        "cash": {
+          "government_planned_spending": "62300",
+          "government_spending": "62300",
+          "government_tax": "68404",
+          "household_distributions": "21248",
+          "household_living_spend": "97900",
+          "household_support": "62300",
+          "household_tax": "68404",
+          "household_wages": "76500",
+          "tool_durability_created": "1760",
+          "tool_durability_worn": "1944",
+          "unpaid_living_support": "0"
+        },
+        "stage_operating_cash": {
+          "farm": "8491",
+          "forest": "4317",
+          "bakery": "3779",
+          "tools": "363",
+          "shop": "4450"
+        },
+        "stocks": {
+          "1": {
+            "opening": "4",
+            "closing": "0",
+            "produced": "8896",
+            "consumed": "8900",
+            "accumulation_limit": "700",
+            "passed": false
+          },
+          "3": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "8896",
+            "consumed": "8896",
+            "accumulation_limit": "700",
+            "passed": true
+          },
+          "4": {
+            "opening": "4",
+            "closing": "0",
+            "produced": "4620",
+            "consumed": "4624",
+            "accumulation_limit": "364",
+            "passed": false
+          },
+          "tool_durability": {
+            "opening": "224",
+            "closing": "40",
+            "produced": "1760",
+            "consumed": "1944",
+            "accumulation_limit": "153",
+            "passed": false
+          }
+        },
+        "diagnostic_checks": {
+          "household_recurring_cash": false,
+          "government_recurring_cash": true,
+          "planned_support_paid": true,
+          "stage_operating_cash": true,
+          "all_stages_active": true,
+          "replenishment_and_accumulation": false,
+          "sector_cash_loss": false,
+          "past_due_obligations": true
+        },
+        "past_due_loans": [],
+        "confirmed_funding_events": []
+      }
+    }
+  }
+}

@@ -1,0 +1,54 @@
+Issue #78, PR #183; 2026-12-08 JST
+Main: 4b979ae0e8357e9ae73210d35e6ac03d8fca7455
+Wiki main: 6eaf0682373e1430f6aa23717f3df25940876d46
+GCC 14.2.0, CMake 3.31.6, GoogleTest 1.14.0, Release
+Simulator SHA-256: 331af40506d28b67c1a8e382ece85323c5698559410b4a9fedca60e64a117c0e
+GitHub workflow 47947935159 binary artifact ZIP: SHA-256 f4f4b63d5dbbc0882d4a4fc5e329bc521ed50505ac1b2b6eafcb2abe4a331a57
+unzip -p <v3-binary.zip> MiddleAgeEconomySim | cmp -s <local-frozen-binary> - => 0
+
+$ ctest --test-dir <release-build> --output-on-failure
+100% tests passed, 0 tests failed out of 519
+Independent Release CTest: 519/519 (2.81 s)
+
+$ MAES_SIMULATOR=<local-frozen-binary> python3 -B -m unittest discover -s tests/validation
+Reviewed v3 gate (8106985c90d7f1a7e245455df135bdfe8c54d914): 39 tests, OK
+Reviewed final design gate (d3b5f1a2baddc028b07f5c99e96f4257766190b9): 40 tests, OK (4.387 s)
+Independent archived snapshots (179a3eb, d3b5f1a): 40/40 (3.859 s, 4.695 s)
+
+$ python3 -B scripts/validation/collect_village_baseline_revision.py --revision v2 --runner <frozen-v1-runner> --evidence <ten-GitHub-original-ZIPs> --out <summary.json>
+exit 3: technical 3/10, economics assessed 3/10, economics passes 0/10, merchant-capacity passes 0/10, mandatory economic unassessed, issue_78_gate failed
+The two independent collections match byte-for-byte.
+Collection SHA-256: ebb4eae32ab51c0a1121dde4bb8b55e94a4aa4ea49d3c99eb32cf97e685098bc
+The seven original jobs stopped with exit 124. GitHub transport SHA was verified for all ten artifacts.
+The seven derived audit prefixes were verified separately and retain partial status.
+
+$ python3 -B scripts/validation/check_village_merchant_capacity.py --run <run> --out <capacity.json>
+Q4, 14 days: exit 0, 28 merchant-days, 0 design violations.
+S, 90 days: exit 0, 180 merchant-days, 0 design violations; independent audit exit 0.
+T, 90 days: exit 0, 180 merchant-days, 0 design violations; independent audit exit 0.
+Original Q calibration, 365 days: exit 3, 730 of 730 merchant-days violate the design capacity.
+For a copied S input with the seed changed, exit 2, configuration does not match the manifest; no output.
+For a copied S input with altered journal, exit 2, journal does not match the manifest; no output.
+
+$ <local-frozen-binary> --scenario village-standard --village-condition B0 --village-config <candidate-T> --seed 1002 --recover-journal <T90-journal>
+last_committed_day=90
+incomplete_day=none
+partial_tail=no
+records=169668
+
+Independent shell checks: bash -n on five T workflow steps; pinned runner SHA matches; genuine T 1-day output rejected by the exact staged 365-day diagnostic (exit 1).
+Archive checks: normal compression and matching SHA; injected tar exit 66 leaves no final delivery directory.
+Injected process stop: timeout --signal=KILL stops a TERM-resistant child (exit 137); no further bytes written after stopping.
+The above failure injections and local short trials do not represent 365-day formal outcomes.
+
+GitHub Actions v3 gate change, run 47947943917: CI succeeded (519 CTest and 39 Python tests; actual job log).
+GitHub Actions design gate change, run 47951839647: CI succeeded (519 CTest and 40 Python tests; actual job log).
+2026-12-08 09:22:43 JST, job 147091656627: 100% tests passed out of 519.
+2026-12-08 09:23:12 JST, job 147091656627: Ran 40 tests in 28.838s.
+
+Remote v3 Q control 47947935159 / job 147079112328 (2026-12-08 JST):
+08:50:49.131 timeout --signal=KILL 300m python3 -B scripts/validation/run_village_baseline_v3_seed.py ... --control
+09:23:45.684 Calibration 1002, 365 days, full journal matches afb83c61ba791d63c55fc5eadbc45cab3c9ae981ba3fb3112b3f9daf390d5f3c
+09:23:48.488 Original artifact uploaded, ID 16119876325, 58,700,474 bytes.
+Local re-verification of this download: outer ZIP and inner tar digests OK; frozen runner verifies 1,462 listed files; 1,460 daily exports match the historical run; independent audit and five tables match the Actions copies byte-for-byte.
+Local design capacity check on this downloaded v3 control: exit 3, 730 of 730 merchant-days over the four-item design limit.
