@@ -2,6 +2,7 @@
 """Verify a registered baseline revision's B0 artifacts across all ten seeds."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 import json
 from pathlib import Path
@@ -172,7 +173,41 @@ def summarize_status(results, mandatory_seed, merchant_config_matches, labor_con
             "mandatory_economic_status": mandatory, "issue_78_gate": gate}
 
 
-def collect(directory, plan_path, runner_path, repository):
+def collect_seed(directory, revision, runner, plan, plan_path, shard, workspace, run):
+    shard_name = f"B0-{run.seed}"
+    archive = directory / f"issue-78-{revision}-{shard_name}.zip"
+    result = {"seed": run.seed, "archive": archive.name,
+              "technical_status": "missing", "economic_status": "unassessed",
+              "merchant_capacity_status": "unassessed"}
+    if not archive.is_file():
+        return result
+    try:
+        result["archive_sha256"] = sha256(archive)
+        with TemporaryDirectory(prefix=f"{run.identifier}-", dir=workspace) as seed_dir:
+            stage = Path(seed_dir)
+            root = extract(archive, shard_name, stage)
+            validated = verify_technical(root, runner, plan, plan_path, run, result)
+            if validated:
+                result.update(replay_audit(*validated, shard, stage), technical_status="passed")
+                result.update(replay_economy(*validated, shard, plan_path, stage))
+                result["merchant_capacity_status"] = "invalid"
+                capacity = check_merchant_capacity(validated[1])
+                result["merchant_capacity"] = capacity
+                result["merchant_capacity_status"] = "passed" if capacity["passed"] else "failed"
+    except subprocess.CalledProcessError as error:
+        result["reason"] = (error.stderr or "").strip() or str(error)
+        if result["technical_status"] != "passed":
+            result["technical_status"] = "invalid"
+    except (OSError, ValueError, KeyError, TypeError, ArithmeticError, BadZipFile, tarfile.TarError) as error:
+        result["reason"] = str(error)
+        if result["technical_status"] != "passed":
+            result["technical_status"] = "invalid"
+    return result
+
+
+def collect(directory, plan_path, runner_path, repository, *, jobs=1):
+    if not 1 <= jobs <= 4:
+        raise ValueError("collection jobs must be between 1 and 4")
     revision = plan_path.parent.name.removeprefix("village-")
     if revision not in ("v2", "v3"):
         raise ValueError("unknown baseline artifact revision")
@@ -182,7 +217,6 @@ def collect(directory, plan_path, runner_path, repository):
     settings = read(baseline)
     configured_capacity = settings["market"]["merchant_units_per_labor"]
     life = settings["life"]
-    results = []
     with TemporaryDirectory(prefix=f"maes-{revision}-assessment-") as directory_name:
         workspace = Path(directory_name)
         shard = stage_verifier(repository, plan_path, workspace / "verifier")
@@ -191,36 +225,16 @@ def collect(directory, plan_path, runner_path, repository):
                 or profile["plan_sha256"] != sha256(plan_path)
                 or profile["assessor_sha256"] != sha256(shard.with_name("assess_village_economy.py"))):
             raise ValueError("plan and assessor do not match the registered profile")
-        for run in runner.matrix("baseline"):
-            shard_name = f"B0-{run.seed}"
-            archive = directory / f"issue-78-{revision}-{shard_name}.zip"
-            result = {"seed": run.seed, "archive": archive.name,
-                      "technical_status": "missing", "economic_status": "unassessed",
-                      "merchant_capacity_status": "unassessed"}
-            results.append(result)
-            if not archive.is_file():
-                continue
-            try:
-                result["archive_sha256"] = sha256(archive)
-                with TemporaryDirectory(prefix=f"{run.identifier}-", dir=workspace) as seed_dir:
-                    stage = Path(seed_dir)
-                    root = extract(archive, shard_name, stage)
-                    validated = verify_technical(root, runner, plan, plan_path, run, result)
-                    if validated:
-                        result.update(replay_audit(*validated, shard, stage), technical_status="passed")
-                        result.update(replay_economy(*validated, shard, plan_path, stage))
-                        result["merchant_capacity_status"] = "invalid"
-                        capacity = check_merchant_capacity(validated[1])
-                        result["merchant_capacity"] = capacity
-                        result["merchant_capacity_status"] = "passed" if capacity["passed"] else "failed"
-            except subprocess.CalledProcessError as error:
-                result["reason"] = (error.stderr or "").strip() or str(error)
-                if result["technical_status"] != "passed":
-                    result["technical_status"] = "invalid"
-            except (OSError, ValueError, KeyError, TypeError, ArithmeticError, BadZipFile, tarfile.TarError) as error:
-                result["reason"] = str(error)
-                if result["technical_status"] != "passed":
-                    result["technical_status"] = "invalid"
+        def verify(run):
+            return collect_seed(directory, revision, runner, plan, plan_path, shard, workspace, run)
+
+        runs = runner.matrix("baseline")
+        if jobs == 1:
+            results = list(map(verify, runs))
+        else:
+            # Each worker extracts into its own directory. map preserves the frozen seed order.
+            with ThreadPoolExecutor(max_workers=jobs) as workers:
+                results = list(workers.map(verify, runs))
     return {"schema": f"maes.village-baseline-collection.{revision}", "plan_sha256": sha256(plan_path),
             "profile_sha256": sha256(plan_path.parent / "economy-assessment-profile.json"),
             "source_config_sha256": sha256(baseline), "code_revision": plan["build_revision"],
@@ -235,6 +249,8 @@ def main():
     for name in ("evidence", "runner", "out"):
         parser.add_argument(f"--{name}", required=True, type=Path)
     parser.add_argument("--revision", choices=("v2", "v3"), default="v2")
+    parser.add_argument("--jobs", type=int, choices=range(1, 5), default=1,
+                        help="maximum archives to unpack and verify at once")
     args = parser.parse_args()
     try:
         directory = args.evidence.resolve(strict=True)
@@ -243,7 +259,7 @@ def main():
         if args.out.is_symlink() or args.out.exists():
             raise ValueError("the collection output must be new")
         plan = _PLAN if args.revision == "v2" else _REPOSITORY / "validation/village-v3/plan.json"
-        result = collect(directory, plan, args.runner.resolve(strict=True), _REPOSITORY)
+        result = collect(directory, plan, args.runner.resolve(strict=True), _REPOSITORY, jobs=args.jobs)
         with args.out.open("x", encoding="utf-8") as output:
             output.write(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
         return 0 if result["issue_78_gate"] == "passed" else 3
