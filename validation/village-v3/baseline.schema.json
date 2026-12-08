@@ -1,0 +1,462 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "positive": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,18}$"
+    },
+    "nonnegative": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,18})$"
+    },
+    "role": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "businesses",
+        "initial_workers",
+        "batches",
+        "max_slots",
+        "wage",
+        "forecast",
+        "quote",
+        "stock_days",
+        "role",
+        "replace_tools"
+      ],
+      "properties": {
+        "businesses": {
+          "$ref": "#/$defs/positive"
+        },
+        "initial_workers": {
+          "$ref": "#/$defs/positive"
+        },
+        "batches": {
+          "$ref": "#/$defs/positive"
+        },
+        "max_slots": {
+          "$ref": "#/$defs/positive"
+        },
+        "wage": {
+          "$ref": "#/$defs/positive"
+        },
+        "forecast": {
+          "$ref": "#/$defs/positive"
+        },
+        "quote": {
+          "$ref": "#/$defs/positive"
+        },
+        "stock_days": {
+          "$ref": "#/$defs/nonnegative"
+        },
+        "role": {
+          "enum": [
+            "farm",
+            "forest",
+            "bakery",
+            "tools",
+            "shop"
+          ]
+        },
+        "replace_tools": {
+          "type": "boolean"
+        }
+      }
+    },
+    "opening_cash": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "person",
+        "business",
+        "government",
+        "lender"
+      ],
+      "properties": {
+        "person": {
+          "$ref": "#/$defs/nonnegative"
+        },
+        "business": {
+          "$ref": "#/$defs/nonnegative"
+        },
+        "government": {
+          "$ref": "#/$defs/nonnegative"
+        },
+        "lender": {
+          "$ref": "#/$defs/nonnegative"
+        }
+      }
+    },
+    "life": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "need",
+        "labor_base",
+        "labor_min",
+        "opening_food",
+        "wheat_value",
+        "bread_value"
+      ],
+      "properties": {
+        "need": {
+          "$ref": "#/$defs/positive"
+        },
+        "labor_base": {
+          "$ref": "#/$defs/positive"
+        },
+        "labor_min": {
+          "$ref": "#/$defs/positive"
+        },
+        "opening_food": {
+          "$ref": "#/$defs/positive"
+        },
+        "wheat_value": {
+          "$ref": "#/$defs/positive"
+        },
+        "bread_value": {
+          "$ref": "#/$defs/positive"
+        }
+      }
+    },
+    "tools": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "durability",
+        "wear",
+        "ready_day",
+        "acquisition_delay",
+        "units_per_producer",
+        "opening_book"
+      ],
+      "properties": {
+        "durability": {
+          "$ref": "#/$defs/positive"
+        },
+        "wear": {
+          "$ref": "#/$defs/positive"
+        },
+        "ready_day": {
+          "$ref": "#/$defs/positive"
+        },
+        "acquisition_delay": {
+          "$ref": "#/$defs/positive"
+        },
+        "units_per_producer": {
+          "$ref": "#/$defs/nonnegative"
+        },
+        "opening_book": {
+          "$ref": "#/$defs/nonnegative"
+        }
+      }
+    },
+    "fiscal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "income_tax_bps",
+        "daily_budget",
+        "daily_support_per_person"
+      ],
+      "properties": {
+        "income_tax_bps": {
+          "$ref": "#/$defs/nonnegative"
+        },
+        "daily_budget": {
+          "$ref": "#/$defs/nonnegative"
+        },
+        "daily_support_per_person": {
+          "$ref": "#/$defs/nonnegative"
+        },
+        "daily_support_topup_count": {
+          "$ref": "#/$defs/nonnegative"
+        },
+        "first_support_recipient": {
+          "$ref": "#/$defs/positive"
+        }
+      }
+    },
+    "loan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maximum_principal",
+        "term_basis_points",
+        "grace_days"
+      ],
+      "properties": {
+        "maximum_principal": {
+          "$ref": "#/$defs/positive"
+        },
+        "term_basis_points": {
+          "$ref": "#/$defs/nonnegative"
+        },
+        "grace_days": {
+          "$ref": "#/$defs/nonnegative"
+        }
+      }
+    },
+    "market": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "merchant_units_per_labor",
+        "minimum_retail_price",
+        "maximum_retail_price",
+        "per_actor_order_limit",
+        "meal_search_limit",
+        "employment_search_limit",
+        "merchant_margin_min_bps",
+        "merchant_margin_max_bps",
+        "inventory_days_min",
+        "inventory_days_max",
+        "price_change_min_bps",
+        "price_change_max_bps"
+      ],
+      "properties": {
+        "merchant_units_per_labor": {
+          "$ref": "#/$defs/positive"
+        },
+        "minimum_retail_price": {
+          "$ref": "#/$defs/positive"
+        },
+        "maximum_retail_price": {
+          "$ref": "#/$defs/positive"
+        },
+        "per_actor_order_limit": {
+          "$ref": "#/$defs/positive"
+        },
+        "meal_search_limit": {
+          "$ref": "#/$defs/positive"
+        },
+        "employment_search_limit": {
+          "$ref": "#/$defs/positive"
+        },
+        "merchant_margin_min_bps": {
+          "$ref": "#/$defs/nonnegative"
+        },
+        "merchant_margin_max_bps": {
+          "$ref": "#/$defs/nonnegative"
+        },
+        "inventory_days_min": {
+          "$ref": "#/$defs/nonnegative"
+        },
+        "inventory_days_max": {
+          "$ref": "#/$defs/nonnegative"
+        },
+        "price_change_min_bps": {
+          "$ref": "#/$defs/nonnegative"
+        },
+        "price_change_max_bps": {
+          "$ref": "#/$defs/nonnegative"
+        }
+      }
+    }
+  },
+  "title": "Standard village candidate v3 and frozen baseline v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "population",
+    "opening_cash",
+    "life",
+    "tools",
+    "fiscal",
+    "loan",
+    "market",
+    "roles"
+  ],
+  "properties": {
+    "schema": {
+      "enum": [
+        "maes.village-candidate.v3",
+        "maes.village-candidate.v4",
+        "maes.village-candidate.v5",
+        "maes.village-baseline.v1"
+      ]
+    },
+    "population": {
+      "const": "100"
+    },
+    "opening_cash": {
+      "$ref": "#/$defs/opening_cash"
+    },
+    "life": {
+      "$ref": "#/$defs/life"
+    },
+    "tools": {
+      "$ref": "#/$defs/tools"
+    },
+    "fiscal": {
+      "$ref": "#/$defs/fiscal"
+    },
+    "loan": {
+      "$ref": "#/$defs/loan"
+    },
+    "market": {
+      "$ref": "#/$defs/market"
+    },
+    "roles": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "prefixItems": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/role"
+            },
+            {
+              "properties": {
+                "role": {
+                  "const": "farm"
+                },
+                "businesses": {
+                  "const": "4"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/role"
+            },
+            {
+              "properties": {
+                "role": {
+                  "const": "forest"
+                },
+                "businesses": {
+                  "const": "2"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/role"
+            },
+            {
+              "properties": {
+                "role": {
+                  "const": "bakery"
+                },
+                "businesses": {
+                  "const": "2"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/role"
+            },
+            {
+              "properties": {
+                "role": {
+                  "const": "tools"
+                },
+                "businesses": {
+                  "const": "2"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/role"
+            },
+            {
+              "properties": {
+                "role": {
+                  "const": "shop"
+                },
+                "businesses": {
+                  "const": "2"
+                },
+                "replace_tools": {
+                  "const": false
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "if": {
+    "properties": {
+      "schema": {
+        "enum": [
+          "maes.village-candidate.v4",
+          "maes.village-candidate.v5",
+          "maes.village-baseline.v1"
+        ]
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "fiscal": {
+        "required": [
+          "daily_support_topup_count"
+        ]
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "fiscal": {
+        "not": {
+          "required": [
+            "daily_support_topup_count"
+          ]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schema": {
+            "enum": [
+              "maes.village-candidate.v5",
+              "maes.village-baseline.v1"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "fiscal": {
+            "required": [
+              "first_support_recipient"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "fiscal": {
+            "not": {
+              "required": [
+                "first_support_recipient"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

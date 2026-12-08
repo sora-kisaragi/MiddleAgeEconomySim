@@ -129,6 +129,50 @@ class VillageSuiteTest(unittest.TestCase):
             self.assertEqual(len(result["report_sha256"]), 64)
             self.assertTrue((args.out / run_id.identifier / "report.html").is_file())
 
+    def test_merchant_audit_distinguishes_design_from_a_more_permissive_configuration(self):
+        candidates = (
+            ("calibration-v2/baseline-candidate-s.json", 0),
+            ("calibration-v2/baseline-candidate-q.json", 3),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for name, expected_status in candidates:
+                with self.subTest(config=name):
+                    output = Path(directory) / f"run-{expected_status}"
+                    report = output.with_suffix(".json")
+                    configuration = REPO / "validation/village-v1" / name
+                    subprocess.run([BINARY, "--scenario", "village-standard", "--village-config", configuration,
+                                    "--village-condition", "B0", "--seed", "1002", "--days", "1",
+                                    "--run-dir", output], capture_output=True, check=True)
+                    args = [sys.executable, "-B", REPO / "scripts/validation/check_village_merchant_capacity.py",
+                            "--run", output, "--out", report]
+                    checked = subprocess.run(args, capture_output=True, text=True, check=False)
+                    self.assertEqual(checked.returncode, expected_status, checked.stderr)
+                    result = json.loads(report.read_text(encoding="utf-8"))
+                    self.assertEqual(result["passed"], expected_status == 0)
+                    self.assertEqual(result["merchant_days"], 2)
+                    if expected_status == 3:
+                        self.assertEqual(result["design_violation_merchant_days"], 2)
+                        self.assertEqual(result["examples"][0]["units"], 100)
+                        self.assertEqual(result["examples"][0]["design_limit"], 52)
+                    else:
+                        report.unlink()
+                        config = output / "config.json"
+                        original = config.read_bytes()
+                        identity = json.loads(original)
+                        identity["seed"] = "42"
+                        config.write_text(json.dumps(identity), encoding="utf-8")
+                        rejected = subprocess.run(args, capture_output=True, text=True, check=False)
+                        self.assertEqual(rejected.returncode, 2, rejected.stderr)
+                        self.assertIn("configuration does not match", rejected.stderr)
+                        self.assertFalse(report.exists())
+                        config.write_bytes(original)
+                        with (output / "journal.bin").open("ab") as journal:
+                            journal.write(b"extra unregistered data")
+                        rejected = subprocess.run(args, capture_output=True, text=True, check=False)
+                        self.assertEqual(rejected.returncode, 2, rejected.stderr)
+                        self.assertIn("journal does not match", rejected.stderr)
+                        self.assertFalse(report.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

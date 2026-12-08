@@ -1,0 +1,145 @@
+{
+  "scope": "calibration-only",
+  "source_commit": "3514f6ec318cbeb8e6410827ac55986d7de3260e",
+  "workflow_run": 47448976145,
+  "runs": {
+    "i": {
+      "artifact_id": 15913048481,
+      "artifact_sha256": "5d0a44ca7a53d9950c1bc0b71302e0ac160bed6adbd96d1f8820659311d4295a",
+      "archive_sha256": "5b325d991dde35b01aa82dcc719f3acd8b9cfef35a16a92639b59c21c1d7aae4",
+      "manifest_sha256": "ed423a04c6ceb11c74853ed267764f5f5743866ccdb46021176a336a40403d01",
+      "source_config_sha256": "cc1992976a45a7520bb0f3aaf77ee7bf6bf83584af4b2c9b7f9b5fc7d6e038b5",
+      "journal_sha256": "ee5eeda619b8ed4c7d7f39e4869c47b16c78060d29a930fe9e4717f86560b48a",
+      "seed": "1002",
+      "build_revision": "642179102440cce7bc92cc82355875de763ecefd",
+      "committed_day": "365",
+      "exported_day": "365",
+      "exit_reason": "finished",
+      "evidence_status": "complete",
+      "audited_manifest_files": 1462,
+      "population_fulfilled": "5520",
+      "population_need": "6000",
+      "minimum_individual_fulfillment": 44,
+      "individual_need": "60",
+      "max_fasting_days": 8,
+      "failed_households": 77,
+      "circulation_checks": {
+        "household_recurring_cash": true,
+        "government_recurring_cash": false,
+        "planned_support_paid": true,
+        "stage_operating_cash": true,
+        "all_stages_active": true,
+        "replenishment_and_accumulation": true,
+        "sector_cash_loss": false,
+        "past_due_obligations": true
+      },
+      "government_tax": "63760",
+      "government_spending": "69120",
+      "funding_events": [],
+      "past_due_loans": [],
+      "stock_and_tool_durability": {
+        "1": {
+          "opening": "0",
+          "closing": "0",
+          "produced": "8280",
+          "consumed": "8280",
+          "accumulation_limit": "644",
+          "passed": true
+        },
+        "3": {
+          "opening": "0",
+          "closing": "0",
+          "produced": "8280",
+          "consumed": "8280",
+          "accumulation_limit": "644",
+          "passed": true
+        },
+        "4": {
+          "opening": "0",
+          "closing": "0",
+          "produced": "4320",
+          "consumed": "4320",
+          "accumulation_limit": "336",
+          "passed": true
+        },
+        "tool_durability": {
+          "opening": "40",
+          "closing": "53",
+          "produced": "1800",
+          "consumed": "1787",
+          "accumulation_limit": "139",
+          "passed": true
+        }
+      }
+    },
+    "j": {
+      "artifact_id": 15909384046,
+      "artifact_sha256": "90f659c4f93364baf2dc33a97535748d6a03ce85aa7e2962d51b15c233642efb",
+      "archive_sha256": "bd06125227957e0b58728859800c4dc4008cf420d48d462c9c75990cf7c5fccb",
+      "manifest_sha256": "b6fee753066afb05c47e365e64af7f4f228ba9599a3b2b662eb1ca836f5a468a",
+      "source_config_sha256": "804d5194841d82a587b1dc1950524bb77ccdf81386593bf2660c530cb5adc930",
+      "journal_sha256": "d0e62b8083d5f1d0991ef5d46ba9361a6cd37e55e0bfc8dbb880a6f6928a3638",
+      "seed": "1002",
+      "build_revision": "642179102440cce7bc92cc82355875de763ecefd",
+      "committed_day": "365",
+      "exported_day": "365",
+      "exit_reason": "finished",
+      "evidence_status": "complete",
+      "audited_manifest_files": 1462,
+      "population_fulfilled": "4620",
+      "population_need": "6000",
+      "minimum_individual_fulfillment": 14,
+      "individual_need": "60",
+      "max_fasting_days": 23,
+      "failed_households": 100,
+      "circulation_checks": {
+        "household_recurring_cash": true,
+        "government_recurring_cash": false,
+        "planned_support_paid": true,
+        "stage_operating_cash": true,
+        "all_stages_active": true,
+        "replenishment_and_accumulation": true,
+        "sector_cash_loss": false,
+        "past_due_obligations": true
+      },
+      "government_tax": "56574",
+      "government_spending": "72000",
+      "funding_events": [],
+      "past_due_loans": [],
+      "stock_and_tool_durability": {
+        "1": {
+          "opening": "0",
+          "closing": "1",
+          "produced": "7016",
+          "consumed": "7015",
+          "accumulation_limit": "546",
+          "passed": true
+        },
+        "3": {
+          "opening": "0",
+          "closing": "0",
+          "produced": "7016",
+          "consumed": "7016",
+          "accumulation_limit": "546",
+          "passed": true
+        },
+        "4": {
+          "opening": "0",
+          "closing": "0",
+          "produced": "3686",
+          "consumed": "3686",
+          "accumulation_limit": "287",
+          "passed": true
+        },
+        "tool_durability": {
+          "opening": "47",
+          "closing": "68",
+          "produced": "1780",
+          "consumed": "1759",
+          "accumulation_limit": "137",
+          "passed": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,95 @@
+name: Issue 78 four-item capacity calibration
+
+on:
+  push:
+    branches: ['feature/daily-baseline-economy-20261204']
+    paths:
+      - '.github/workflows/issue-78-capacity-calibration.yml'
+      - 'scripts/validation/check_village_merchant_capacity.py'
+      - 'validation/village-v1/calibration-v2/baseline-candidate-t.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: issue-78-capacity-calibration-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  candidate-t:
+    if: github.repository == 'sora-kisaragi/MiddleAgeEconomySim'
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    env:
+      CALIBRATION_SEED: '1002'
+      CALIBRATION_SHA: 'b0c61d5b4099f8ba43e4ad69d0b59fdc527972f69a59f6c18e6e2152746e60ed'
+    steps:
+      - name: Install the frozen toolchain and runtime
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git gcc-14 g++-14 cmake make python3 googletest zstd
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify candidate and build the registered executable
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          out="$RUNNER_TEMP/issue-78-capacity-calibration"
+          mkdir "$out"
+          cp validation/village-v1/calibration-v2/baseline-candidate-t.json "$out/settings.json"
+          printf '%s  %s\n' "$CALIBRATION_SHA" "$out/settings.json" | sha256sum --check --strict
+          printf '%s  %s\n' "$CALIBRATION_SHA" settings.json > "$out/config.sha256"
+          plan=validation/village-v3/plan.json
+          revision=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["build_revision"])' "$plan")
+          git worktree add --detach "$RUNNER_TEMP/frozen-source" "$revision"
+          cmake -S "$RUNNER_TEMP/frozen-source" -B "$RUNNER_TEMP/frozen-build" \
+            -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/usr/src/googletest
+          cmake --build "$RUNNER_TEMP/frozen-build" --target MiddleAgeEconomySim --parallel 2
+          binary="$RUNNER_TEMP/frozen-build/MiddleAgeEconomySim"
+          expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["binary_sha256"])' "$plan")
+          printf '%s  %s\n' "$expected" "$binary" | sha256sum --check --strict
+          printf '%s  %s\n' "$expected" MiddleAgeEconomySim > "$out/binary.sha256"
+      - name: Run the calibration-only seed through day 365
+        run: |
+          out="$RUNNER_TEMP/issue-78-capacity-calibration"
+          timeout --signal=KILL 290m "$RUNNER_TEMP/frozen-build/MiddleAgeEconomySim" \
+            --scenario village-standard --village-condition B0 --village-config "$out/settings.json" \
+            --seed "$CALIBRATION_SEED" --days 365 --run-dir "$out/run" > "$out/execution.log" 2>&1
+      - name: Independently assess the complete calibration and merchant books
+        run: |
+          out="$RUNNER_TEMP/issue-78-capacity-calibration"
+          plan="$GITHUB_WORKSPACE/validation/village-v3/plan.json"
+          stage=$(mktemp -d "$RUNNER_TEMP/issue-78-assessor.XXXXXX")
+          revision=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_versions"]["experiment_runner"])' "$plan")
+          expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["formal_verifier"]["experiment_runner_sha256"])' "$plan")
+          mkdir -p "$stage/scripts/validation" "$stage/validation/village-v1"
+          git show "$revision:scripts/validation/run_village_suite.py" > "$stage/scripts/validation/run_village_suite.py"
+          printf '%s  %s\n' "$expected" "$stage/scripts/validation/run_village_suite.py" | sha256sum --check --strict
+          cp scripts/validation/{assess_village_calibration,assess_village_economy,audit_village_run,village_journal}.py "$stage/scripts/validation/"
+          cp validation/village-v1/metrics.schema.json validation/village-v3/economy-assessment-profile.json "$stage/validation/village-v1/"
+          timeout --signal=KILL 15m python3 -B "$stage/scripts/validation/assess_village_calibration.py" \
+            --plan "$plan" --config "$out/settings.json" --run "$out/run" --out "$out/diagnostic.json"
+          timeout --signal=KILL 10m python3 -B scripts/validation/check_village_merchant_capacity.py \
+            --run "$out/run" --out "$out/merchant-capacity.json"
+      - name: Archive the calibration and its provenance
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP"
+          if [ ! -d issue-78-capacity-calibration ]; then exit 1; fi
+          stage=$(mktemp -d "$RUNNER_TEMP/issue-78-calibration-artifacts.XXXXXX")
+          tar -cf - issue-78-capacity-calibration | zstd -T2 -3 -o "$stage/T-1002.tar.zst"
+          (cd "$stage"; sha256sum T-1002.tar.zst > T-1002.sha256)
+          mv "$stage" issue-78-capacity-artifacts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: issue-78-capacity-calibration-T-1002
+          path: ${{ runner.temp }}/issue-78-capacity-artifacts
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

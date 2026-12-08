@@ -1,0 +1,377 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Frozen 100-person village plan v1",
+  "$defs": {
+    "git": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "hashes": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/sha256"
+      }
+    }
+  },
+  "type": "object",
+  "required": [
+    "schema",
+    "status",
+    "scenario",
+    "build_revision",
+    "binary_sha256",
+    "baseline",
+    "files_sha256",
+    "source_versions",
+    "formal_verifier",
+    "calibration_seeds",
+    "formal_seeds",
+    "baseline_success_seed",
+    "formal_days",
+    "endurance_days",
+    "conditions",
+    "intervention",
+    "windows",
+    "thresholds",
+    "reproducibility",
+    "basket",
+    "retention",
+    "performance"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "maes.village-plan.v1"
+    },
+    "status": {
+      "const": "frozen"
+    },
+    "scenario": {
+      "const": "village-standard"
+    },
+    "build_revision": {
+      "$ref": "#/$defs/git"
+    },
+    "binary_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "baseline": {
+      "const": "baseline-v2.json"
+    },
+    "files_sha256": {
+      "$ref": "#/$defs/hashes",
+      "required": [
+        "baseline-v2.json",
+        "baseline.schema.json",
+        "opening-state-v2.json",
+        "engine-parameters.json",
+        "performance-host.json",
+        "calibration-evidence.json",
+        "plan.schema.json"
+      ]
+    },
+    "source_versions": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/git"
+      },
+      "required": [
+        "circulation_production",
+        "fixed_crisis_validation",
+        "standard_profile",
+        "decisions",
+        "experiment_runner"
+      ]
+    },
+    "formal_verifier": {
+      "type": "object",
+      "required": [
+        "git_revision",
+        "paths_sha256",
+        "experiment_runner_sha256",
+        "scope"
+      ],
+      "properties": {
+        "git_revision": {
+          "$ref": "#/$defs/git"
+        },
+        "paths_sha256": {
+          "$ref": "#/$defs/hashes",
+          "required": [
+            "scripts/validation/audit_village_run.py",
+            "scripts/validation/village_journal.py",
+            "validation/village-v1/metrics.schema.json"
+          ]
+        },
+        "experiment_runner_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "scope": {
+          "type": "string"
+        }
+      }
+    },
+    "calibration_seeds": {
+      "const": [
+        "1001",
+        "1002",
+        "1003",
+        "1004",
+        "1005"
+      ]
+    },
+    "formal_seeds": {
+      "const": [
+        "1",
+        "7",
+        "17",
+        "42",
+        "101",
+        "2027",
+        "65537",
+        "104729",
+        "1000003",
+        "4294967291"
+      ]
+    },
+    "baseline_success_seed": {
+      "const": "42"
+    },
+    "formal_days": {
+      "const": 365
+    },
+    "endurance_days": {
+      "const": 3650
+    },
+    "conditions": {
+      "const": [
+        {
+          "id": "B0",
+          "comparison": null
+        },
+        {
+          "id": "S50",
+          "comparison": "B0",
+          "wheat_capacity_ratio": [
+            1,
+            2
+          ]
+        },
+        {
+          "id": "D150",
+          "comparison": "B0",
+          "household_food_need": 3
+        },
+        {
+          "id": "O150",
+          "comparison": "B0",
+          "wheat_capacity_ratio": [
+            3,
+            2
+          ]
+        },
+        {
+          "id": "SD",
+          "comparison": "B0",
+          "supplementary_comparisons": [
+            "S50",
+            "D150"
+          ],
+          "wheat_capacity_ratio": [
+            1,
+            2
+          ],
+          "household_food_need": 3
+        },
+        {
+          "id": "L20",
+          "comparison": "B0",
+          "opening_business_cash_ratio": [
+            1,
+            5
+          ],
+          "opening_remainder_recipient": "lender"
+        },
+        {
+          "id": "PMIN",
+          "comparison": "S50",
+          "supplementary_comparisons": [
+            "B0"
+          ],
+          "wheat_capacity_ratio": [
+            1,
+            2
+          ],
+          "retail_minimum_opening_reference_ratio": [
+            6,
+            5
+          ]
+        },
+        {
+          "id": "PFIX",
+          "comparison": "S50",
+          "supplementary_comparisons": [
+            "B0"
+          ],
+          "wheat_capacity_ratio": [
+            1,
+            2
+          ],
+          "fixed_retail_opening_quote": true
+        }
+      ]
+    },
+    "intervention": {
+      "const": {
+        "first_day": 31,
+        "last_day": 60,
+        "restore_day": 61
+      }
+    },
+    "windows": {
+      "const": {
+        "before": [
+          1,
+          30
+        ],
+        "intervention": [
+          31,
+          60
+        ],
+        "early_recovery": [
+          61,
+          90
+        ],
+        "late": [
+          91,
+          365
+        ],
+        "final_life": [
+          336,
+          365
+        ],
+        "final_circulation": [
+          276,
+          365
+        ]
+      }
+    },
+    "thresholds": {
+      "const": {
+        "all_conservation_residuals": 0,
+        "late_population_fulfillment_bps": 9500,
+        "late_minimum_individual_fulfillment_bps": 9000,
+        "max_consecutive_complete_fasting": 6,
+        "impairment_below_bps": 5000,
+        "impairment_days": 14,
+        "recovery_days": 14,
+        "recovery_population_fulfillment_bps": 9500,
+        "recovery_individual_fulfillment_bps": 9000,
+        "maximum_sector_cash_loss_bps": 1000,
+        "display_absolute_or_relative_error": "0.000000001",
+        "maximum_uncommitted_days_observed": 0,
+        "maximum_unexpected_exceptions": 0,
+        "maximum_past_due_unfulfilled_obligations": 0,
+        "maximum_unpaid_planned_support": 0,
+        "household_recurring_income_at_least_living_spend": true,
+        "government_recurring_revenue_at_least_actual_spend": true,
+        "required_stage_operating_balance_minimum": 0,
+        "circulation_activity_windows": [
+          [
+            276,
+            305
+          ],
+          [
+            306,
+            335
+          ],
+          [
+            336,
+            365
+          ]
+        ],
+        "required_stages": [
+          "farm",
+          "forest",
+          "bakery",
+          "tools",
+          "shop"
+        ],
+        "minimum_activity_per_stage_per_window": 1,
+        "replenishment_minimum_ratio": [
+          1,
+          1
+        ],
+        "maximum_accumulation_opening_ratio": [
+          1,
+          10
+        ],
+        "maximum_accumulation_average_use_days": 7,
+        "accumulation_ceiling": "max(ceil(opening/10),ceil(final_90_day_use*7/90))",
+        "maximum_canonical_display_relative_error": "0.000000001"
+      }
+    },
+    "reproducibility": {
+      "const": {
+        "B0": "all_formal_seeds_twice",
+        "S50": [
+          "42",
+          "42"
+        ],
+        "D150": [
+          "42",
+          "42"
+        ],
+        "compare_ordered_committed_state_events_decisions_economic_rejections_and_csv": true
+      }
+    },
+    "basket": {
+      "const": {
+        "one_each": [
+          "wheat",
+          "bread",
+          "wood",
+          "tools"
+        ],
+        "reference_channels": {
+          "wheat": "retail",
+          "bread": "retail",
+          "wood": "producer",
+          "tools": "producer"
+        },
+        "quote_average": "simple",
+        "denominator": "same_seed_B0_day_1",
+        "missing_quote": "null"
+      }
+    },
+    "retention": {
+      "const": {
+        "retain_all_formal_full_outputs": true,
+        "overwrite": false,
+        "automatic_sampling": false
+      }
+    },
+    "performance": {
+      "const": {
+        "build": "Release",
+        "parallel_runs": 1,
+        "warmup_365_runs": 1,
+        "measured_365_runs": 5,
+        "maximum_seconds_365": 60,
+        "maximum_seconds_3650": 600,
+        "daily_p95_ms": 200,
+        "daily_maximum_ms": 1000,
+        "peak_tree_rss_mib": 512,
+        "late_median_growth_mib": 64,
+        "maximum_full_output_mib_365": 512,
+        "maximum_full_output_mib_3650": 5120,
+        "offline_html_open_seconds": 5,
+        "host_record": "performance-host.json"
+      }
+    }
+  }
+}

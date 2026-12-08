@@ -1,0 +1,14 @@
+{
+  "previous_plan_sha256": "87b0528a738a08507880c2a15aa1b2a163e4fa7e8740a34feecc0880f66fe1f9",
+  "previous_build_revision": "642179102440cce7bc92cc82355875de763ecefd",
+  "reason": "The previous build exceeded the formal execution time budget. Use the optimized, already merged main without changing candidate Q or the acceptance contract.",
+  "reference_calibration": {
+    "seed": "1002",
+    "workflow_run_id": 47586343911,
+    "archive_sha256": "4d5010ad4dd3c10ec68754719dc2e4b4b9febfae0faaac4d0c277571f331d5ab",
+    "source_config_sha256": "4ece7e19766639c7c8e8ff0cb0d9961af447d65e4dfdfa15c33956c9827e3145",
+    "journal_sha256": "afb83c61ba791d63c55fc5eadbc45cab3c9ae981ba3fb3112b3f9daf390d5f3c",
+    "exported_days": 365
+  },
+  "formal_run_prerequisite": "Replay the full calibration journal byte-for-byte with the new binary, and audit all 365 days before running any formal shard."
+}
