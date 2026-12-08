@@ -21,16 +21,24 @@ import run_village_suite as runner  # noqa: E402
 class BaselineRevisionCollectionTest(unittest.TestCase):
     def test_mandatory_pass_does_not_replace_all_audits_and_economic_assessments(self):
         rows = [{"seed": run.seed, "technical_status": "passed",
+                 "merchant_capacity_status": "passed",
                  "economic_status": "passed" if run.seed == "42" else "failed"}
                 for run in runner.matrix("baseline")]
-        self.assertEqual(summarize_status(rows, "42")["issue_78_gate"], "passed")
+        self.assertEqual(summarize_status(rows, "42", True, True)["issue_78_gate"], "passed")
+        self.assertEqual(summarize_status(rows, "42", False, True)["issue_78_gate"], "failed")
+        self.assertEqual(summarize_status(rows, "42", True, False)["issue_78_gate"], "failed")
+        rows[0]["merchant_capacity_status"] = "failed"
+        self.assertEqual(summarize_status(rows, "42", True, True)["issue_78_gate"], "failed")
+        rows[0]["merchant_capacity_status"] = "unassessed"
+        self.assertEqual(summarize_status(rows, "42", True, True)["issue_78_gate"], "unassessed")
+        rows[0]["merchant_capacity_status"] = "passed"
         rows[0]["economic_status"] = "unassessed"
-        self.assertEqual(summarize_status(rows, "42")["issue_78_gate"], "unassessed")
+        self.assertEqual(summarize_status(rows, "42", True, True)["issue_78_gate"], "unassessed")
         rows[0]["economic_status"] = "failed"
         rows[0]["technical_status"] = "invalid"
-        self.assertEqual(summarize_status(rows, "42")["issue_78_gate"], "unassessed")
+        self.assertEqual(summarize_status(rows, "42", True, True)["issue_78_gate"], "unassessed")
         next(row for row in rows if row["seed"] == "42")["economic_status"] = "failed"
-        self.assertEqual(summarize_status(rows, "42")["issue_78_gate"], "failed")
+        self.assertEqual(summarize_status(rows, "42", True, True)["issue_78_gate"], "failed")
 
     @unittest.skipUnless(shutil.which("zstd"), "the Actions artifact format requires zstd")
     def test_collection_reads_a_partial_shard_and_rejects_a_damaged_shard_independently(self):
@@ -74,7 +82,9 @@ class BaselineRevisionCollectionTest(unittest.TestCase):
             # use the registered v2 inputs and the real archive format.
             with patch("collect_village_baseline_revision.load_runner", return_value=runner):
                 result = collect(temp, plan_path, Path(runner.__file__), REPO)
-            self.assertEqual(result["issue_78_gate"], "unassessed")
+            self.assertEqual(result["issue_78_gate"], "failed")
+            self.assertFalse(result["merchant_capacity_configuration_matches_design"])
+            self.assertFalse(result["household_labor_configuration_matches_design"])
             self.assertEqual((result["technical_passes"], result["economic_passes"]), (0, 0))
             rows = {row["seed"]: row for row in result["runs"]}
             self.assertEqual(len(rows), 10)
@@ -94,6 +104,8 @@ class BaselineRevisionCollectionTest(unittest.TestCase):
                 newer = collect(temp, REPO / "validation/village-v3/plan.json", Path(runner.__file__), REPO)
             self.assertEqual(newer["schema"], "maes.village-baseline-collection.v3")
             self.assertEqual(newer["technical_passes"], 0)
+            self.assertEqual(newer["mandatory_economic_status"], "unassessed")
+            self.assertEqual(newer["issue_78_gate"], "failed")
             mandatory = next(row for row in newer["runs"] if row["seed"] == "42")
             self.assertEqual(mandatory["technical_status"], "invalid")
             self.assertIn("run index does not match", mandatory["reason"])

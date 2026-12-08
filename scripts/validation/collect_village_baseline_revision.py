@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile
 
 from assess_village_economy import sha256
+from check_village_merchant_capacity import DESIGN_UNITS_PER_SLOT, check as check_merchant_capacity
 from run_village_baseline_revision_seed import stage_verifier
 from run_village_baseline_seed import load_runner
 
@@ -154,14 +155,20 @@ def replay_economy(output, payload, shard, plan_path, workspace):
     }
 
 
-def summarize_status(results, mandatory_seed):
+def summarize_status(results, mandatory_seed, merchant_config_matches, labor_config_matches):
     technical = sum(row["technical_status"] == "passed" for row in results)
     economic = sum(row["economic_status"] == "passed" for row in results)
     mandatory = next(row["economic_status"] for row in results if row["seed"] == mandatory_seed)
     assessed = sum(row["economic_status"] in ("passed", "failed") for row in results)
-    gate = "failed" if mandatory == "failed" else (
-        "passed" if assessed == technical == len(results) and mandatory == "passed" else "unassessed")
+    capacity_passes = sum(row["merchant_capacity_status"] == "passed" for row in results)
+    capacity_failed = any(row["merchant_capacity_status"] == "failed" for row in results)
+    gate = "failed" if mandatory == "failed" or capacity_failed or not (merchant_config_matches and labor_config_matches) else (
+        "passed" if assessed == technical == capacity_passes == len(results) and mandatory == "passed"
+        else "unassessed")
     return {"technical_passes": technical, "economic_passes": economic, "economic_assessments": assessed,
+            "merchant_capacity_passes": capacity_passes,
+            "merchant_capacity_configuration_matches_design": merchant_config_matches,
+            "household_labor_configuration_matches_design": labor_config_matches,
             "mandatory_economic_status": mandatory, "issue_78_gate": gate}
 
 
@@ -172,6 +179,9 @@ def collect(directory, plan_path, runner_path, repository):
     header = read(plan_path)
     runner = load_runner(runner_path, header["formal_verifier"]["experiment_runner_sha256"])
     plan, baseline = runner.verify_plan(plan_path)
+    settings = read(baseline)
+    configured_capacity = settings["market"]["merchant_units_per_labor"]
+    life = settings["life"]
     results = []
     with TemporaryDirectory(prefix=f"maes-{revision}-assessment-") as directory_name:
         workspace = Path(directory_name)
@@ -185,7 +195,8 @@ def collect(directory, plan_path, runner_path, repository):
             shard_name = f"B0-{run.seed}"
             archive = directory / f"issue-78-{revision}-{shard_name}.zip"
             result = {"seed": run.seed, "archive": archive.name,
-                      "technical_status": "missing", "economic_status": "unassessed"}
+                      "technical_status": "missing", "economic_status": "unassessed",
+                      "merchant_capacity_status": "unassessed"}
             results.append(result)
             if not archive.is_file():
                 continue
@@ -198,6 +209,10 @@ def collect(directory, plan_path, runner_path, repository):
                     if validated:
                         result.update(replay_audit(*validated, shard, stage), technical_status="passed")
                         result.update(replay_economy(*validated, shard, plan_path, stage))
+                        result["merchant_capacity_status"] = "invalid"
+                        capacity = check_merchant_capacity(validated[1])
+                        result["merchant_capacity"] = capacity
+                        result["merchant_capacity_status"] = "passed" if capacity["passed"] else "failed"
             except subprocess.CalledProcessError as error:
                 result["reason"] = (error.stderr or "").strip() or str(error)
                 if result["technical_status"] != "passed":
@@ -210,7 +225,9 @@ def collect(directory, plan_path, runner_path, repository):
             "profile_sha256": sha256(plan_path.parent / "economy-assessment-profile.json"),
             "source_config_sha256": sha256(baseline), "code_revision": plan["build_revision"],
             "expected_runs": len(results), "mandatory_seed": plan["baseline_success_seed"],
-            **summarize_status(results, plan["baseline_success_seed"]), "runs": results}
+            **summarize_status(results, plan["baseline_success_seed"], configured_capacity == str(DESIGN_UNITS_PER_SLOT),
+                               (life["labor_min"], life["labor_base"]) == ("4", "8")),
+            "runs": results}
 
 
 def main():
