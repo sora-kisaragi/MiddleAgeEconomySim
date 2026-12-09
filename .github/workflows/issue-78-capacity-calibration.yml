@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/issue-78-capacity-calibration.yml'
       - 'scripts/validation/check_village_merchant_capacity.py'
+      - 'validation/village-v1/calibration-v2/baseline-candidate-za.json'
+      - 'validation/village-v1/calibration-v2/baseline-candidate-zb.json'
       - 'validation/village-v1/calibration-v2/baseline-candidate-z.json'
 
 permissions:
@@ -25,13 +27,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - candidate: za
+            seed: '1002'
+            sha256: 'c3221c7f6e95b76c65baafe1cf806a48b0dba0ac0be775b5d89f923dbd370b4f'
+          - candidate: zb
+            seed: '1002'
+            sha256: '4abf8b2bb07ef4c8220003cab881b62c158c2d3c05b206ec48f29738bd966cf5'
           - candidate: z
+            seed: '1004'
             sha256: 'bd2ab7a25d694214b0e9b8f664c68479482176f1d8f8dd48bc58d75ff27434d7'
     defaults:
       run:
         shell: bash
     env:
-      CALIBRATION_SEED: '1002'
+      CALIBRATION_SEED: ${{ matrix.seed }}
       CANDIDATE: ${{ matrix.candidate }}
       CALIBRATION_SHA: ${{ matrix.sha256 }}
     steps:
@@ -96,7 +105,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: issue-78-capacity-calibration-${{ matrix.candidate }}-1002
+          name: issue-78-capacity-calibration-${{ matrix.candidate }}-${{ matrix.seed }}
           path: ${{ runner.temp }}/issue-78-capacity-artifacts
           if-no-files-found: error
           compression-level: 0
