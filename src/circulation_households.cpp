@@ -192,33 +192,6 @@ DecisionDraft foodDraft(const HouseholdCycle& cycle, ActorId actor, GameTime tim
         actor, time, "food", {cycle.config_hash, "traits.v1", "food.v1", "rule.v1"}, std::move(parameters), {}};
 }
 
-std::optional<Candidate> unfilledFoodCandidate(Observation observation, const FoodChoiceSettings& config,
-    const Personality& personality, const FoodIntentPreference& preference, ActorId person, std::uint64_t day) {
-    auto& quotes = observation.quotes;
-    quotes.erase(std::remove_if(quotes.begin(), quotes.end(),
-        [](const auto& offer) { return offer.available.value() != 0; }), quotes.end());
-    for (auto& offer : quotes) offer.available = observation.objective.remaining_units;
-    const auto plan = planHouseholdFood(observation, config, personality, preference);
-    auto choices = householdFoodCandidates(observation, plan);
-    if (choices.size() == 1) return std::nullopt;
-
-    auto& order = std::get<PlaceOrderAction>(choices.back().action);
-    const auto selected = std::find_if(quotes.begin(), quotes.end(),
-        [&](const auto& row) { return row.quote.id == order.quote_id; });
-    if (selected == quotes.end()) throw std::logic_error("unfilled food candidate has no quote");
-    std::vector<QuoteId> same_price;
-    for (const auto& row : quotes) {
-        if (row.quote.channel == selected->quote.channel && row.quote.product == selected->quote.product &&
-            row.quote.unit_price == selected->quote.unit_price) same_price.push_back(row.quote.id);
-    }
-    std::sort(same_price.begin(), same_price.end());
-    // Equal quotes should not give the first store everyone's unmet demand.
-    const auto count = same_price.size();
-    const auto position = ((person.value() - 1) % count + (day - 1) % count) % count;
-    order.quote_id = same_price[position];
-    return std::move(choices.back());
-}
-
 } // namespace
 
 using namespace economy;
@@ -371,17 +344,7 @@ FoodPurchases RuntimeGoods::buyHouseholdFood(const HouseholdCycle& cycle, ActorI
             if (decision_driver_) {
                 const auto& personality = *registry_.actor(person).personality;
                 const auto result = decision_driver_->search(person, "food-orders", params, [&](const Observation& observation) {
-                    const auto plan = planHouseholdFood(observation, config, personality, preference);
-                    auto candidates = householdFoodCandidates(observation, plan);
-                    if (candidates.size() != 1 || (plan.status != FoodPlanStatus::InsufficientStock &&
-                                                 plan.status != FoodPlanStatus::InsufficientFunds) ||
-                        service_.intent(*output.intent).current_plan) return candidates;
-                    // Keep one affordable unfilled order through the same ledger as a purchase.
-                    // Only consider its hypothetical stock after all real food orders are exhausted.
-                    if (auto unmet = unfilledFoodCandidate(observation, config, personality, *preference, person, day_)) {
-                        candidates.push_back(std::move(*unmet));
-                    }
-                    return candidates;
+                    return householdFoodCandidates(observation, planHouseholdFood(observation, config, personality, preference));
                 }, policy, cycle.max_orders_per_household);
                 for (const auto& attempted : result.attempts) {
                     if (std::holds_alternative<PlaceOrderAction>(attempted.selected.action)) consumeOrder(attempted);
