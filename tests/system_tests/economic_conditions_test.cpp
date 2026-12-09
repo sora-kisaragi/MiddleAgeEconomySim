@@ -39,11 +39,21 @@ public:
     }
 };
 
+struct ShoppingLedger {
+    std::size_t orders = 0;
+    Quantity projected_demand{0};
+    Quantity purchased{0};
+    Money cash{0};
+    std::optional<SettlementReason> last_order;
+    std::optional<ActorId> seller;
+};
+
 FoodShortfalls observeShopping(std::int64_t cash_opening, std::int64_t low_price, std::int64_t stocked_units,
                                std::size_t search_limit, bool pass, bool has_quotes = true,
-                               std::int64_t handling = 4, bool mixed_food = false) {
+                               std::int64_t handling = 4, bool mixed_food = false,
+                               ShoppingLedger* evidence = nullptr, const char* buyer_key = "p0") {
     auto fixture = fourPersonFixture();
-    const auto buyer = fixture.registry.actorByKey("p0").id;
+    const auto buyer = fixture.registry.actorByKey(buyer_key).id;
     const auto owner = fixture.registry.actorByKey("p3").id;
     const auto empty = fixture.registry.actorByKey("merchant").id;
     const auto stocked = fixture.registry.addBusiness("stocked", "Stocked store", owner, true);
@@ -64,15 +74,79 @@ FoodShortfalls observeShopping(std::int64_t cash_opening, std::int64_t low_price
     if (has_quotes) homes.retail = {{empty, wheat, Money(low_price), 1}, {stocked, wheat, Money(mixed_food ? 1 : 2), 1}};
     if (mixed_food) homes.retail.push_back({stocked, bread, Money(2), 1});
     if (pass) homes.policy = &decline;
+    if (evidence) runtime.enableDecisions(homes.run_id, homes.config_hash);
     runtime.beginDay(1);
     runtime.beginDay();
     if (!runtime.startLaborDay({{buyer, Quantity(8)}, {owner, Quantity(8)}}) || !runtime.ownerWork(stocked, 1, 3)) {
         throw std::logic_error("fixture failed to allocate shop labor");
     }
     runtime.openRetailQuotes(homes);
+    if (evidence) {
+        runtime.beginDecisionDay(1);
+        runtime.decisionOrder(8, {buyer});
+    }
     const auto purchase = runtime.buyHouseholdFood(homes, buyer, std::set<ActorId>{});
+    if (evidence) {
+        const auto orders = runtime.ledger().orderHistory();
+        evidence->orders = orders.size();
+        evidence->projected_demand = runtime.ledger().productDemand(wheat, 1);
+        evidence->purchased = runtime.ledger().goodsBalance(buyer, wheat);
+        evidence->cash = Money(runtime.cash(buyer));
+        if (!orders.empty()) {
+            evidence->last_order = orders.back().reason;
+            const auto order = runtime.ledger().order(orders.back().event.order_id);
+            evidence->seller = runtime.ledger().quote(order.quote_id).seller;
+        }
+        runtime.decisionOrder(9, {buyer});
+    }
     const auto meal = runtime.eatHouseholdMeal(homes, buyer);
     return runtime.observeEconomyDay({1, {}, {}, {}}, {{buyer, purchase}}, {{buyer, meal}}, homes).shortage.at(buyer);
+}
+
+TEST(EconomicConditionsTest, DecisionSearchPreservesOneAffordableUnfilledFoodOrder) {
+    ShoppingLedger affordable;
+    EXPECT_EQ(observeShopping(4, 2, 0, 5, false, true, 4, false, &affordable),
+        (FoodShortfalls{{FoodShortfallReason::StockShortage, Quantity(2)}}));
+    EXPECT_EQ(affordable.orders, 1u);
+    EXPECT_EQ(affordable.last_order, SettlementReason::InsufficientGoods);
+    EXPECT_EQ(affordable.projected_demand, Quantity(2));
+    EXPECT_EQ(affordable.purchased, Quantity(0));
+    EXPECT_EQ(affordable.cash, Money(4));
+
+    ShoppingLedger another_buyer;
+    EXPECT_EQ(observeShopping(4, 2, 0, 5, false, true, 4, false, &another_buyer, "p1"),
+        (FoodShortfalls{{FoodShortfallReason::StockShortage, Quantity(2)}}));
+    EXPECT_EQ(another_buyer.orders, 1u);
+    EXPECT_EQ(another_buyer.projected_demand, Quantity(2));
+    EXPECT_EQ(another_buyer.cash, Money(4));
+    ASSERT_TRUE(affordable.seller);
+    ASSERT_TRUE(another_buyer.seller);
+    EXPECT_NE(affordable.seller, another_buyer.seller);
+
+    ShoppingLedger cheaper_empty;
+    EXPECT_EQ(observeShopping(1, 1, 2, 5, false, true, 4, false, &cheaper_empty),
+        (FoodShortfalls{{FoodShortfallReason::CashShortage, Quantity(1)},
+                        {FoodShortfallReason::StockShortage, Quantity(1)}}));
+    EXPECT_EQ(cheaper_empty.orders, 1u);
+    EXPECT_EQ(cheaper_empty.last_order, SettlementReason::InsufficientGoods);
+    EXPECT_EQ(cheaper_empty.projected_demand, Quantity(1));
+    EXPECT_EQ(cheaper_empty.purchased, Quantity(0));
+    EXPECT_EQ(cheaper_empty.cash, Money(1));
+
+    ShoppingLedger unaffordable;
+    EXPECT_EQ(observeShopping(1, 2, 0, 5, false, true, 4, false, &unaffordable),
+        (FoodShortfalls{{FoodShortfallReason::CashShortage, Quantity(2)}}));
+    EXPECT_EQ(unaffordable.orders, 0u);
+    EXPECT_EQ(unaffordable.projected_demand, Quantity(0));
+    EXPECT_EQ(unaffordable.cash, Money(1));
+
+    ShoppingLedger stocked;
+    EXPECT_TRUE(observeShopping(4, 2, 2, 5, false, true, 4, false, &stocked).empty());
+    EXPECT_EQ(stocked.orders, 1u);
+    EXPECT_EQ(stocked.last_order, SettlementReason::None);
+    EXPECT_EQ(stocked.projected_demand, Quantity(2));
+    EXPECT_EQ(stocked.purchased, Quantity(2));
+    EXPECT_EQ(stocked.cash, Money(0));
 }
 
 TEST(EconomicConditionsTest, UsesTheSameOpeningBudgetWithAndWithoutStock) {
