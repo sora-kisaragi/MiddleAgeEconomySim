@@ -1,0 +1,267 @@
+{
+  "schema": "maes.village-plan.v1",
+  "status": "frozen",
+  "scenario": "village-standard",
+  "baseline": "baseline-v4.json",
+  "calibration_seeds": [
+    "1001",
+    "1002",
+    "1003",
+    "1004",
+    "1005"
+  ],
+  "formal_seeds": [
+    "1",
+    "7",
+    "17",
+    "42",
+    "101",
+    "2027",
+    "65537",
+    "104729",
+    "1000003",
+    "4294967291"
+  ],
+  "baseline_success_seed": "42",
+  "formal_days": 365,
+  "endurance_days": 3650,
+  "conditions": [
+    {
+      "id": "B0",
+      "comparison": null
+    },
+    {
+      "id": "S50",
+      "comparison": "B0",
+      "wheat_capacity_ratio": [
+        1,
+        2
+      ]
+    },
+    {
+      "id": "D150",
+      "comparison": "B0",
+      "household_food_need": 3
+    },
+    {
+      "id": "O150",
+      "comparison": "B0",
+      "wheat_capacity_ratio": [
+        3,
+        2
+      ]
+    },
+    {
+      "id": "SD",
+      "comparison": "B0",
+      "supplementary_comparisons": [
+        "S50",
+        "D150"
+      ],
+      "wheat_capacity_ratio": [
+        1,
+        2
+      ],
+      "household_food_need": 3
+    },
+    {
+      "id": "L20",
+      "comparison": "B0",
+      "opening_business_cash_ratio": [
+        1,
+        5
+      ],
+      "opening_remainder_recipient": "lender"
+    },
+    {
+      "id": "PMIN",
+      "comparison": "S50",
+      "supplementary_comparisons": [
+        "B0"
+      ],
+      "wheat_capacity_ratio": [
+        1,
+        2
+      ],
+      "retail_minimum_opening_reference_ratio": [
+        6,
+        5
+      ]
+    },
+    {
+      "id": "PFIX",
+      "comparison": "S50",
+      "supplementary_comparisons": [
+        "B0"
+      ],
+      "wheat_capacity_ratio": [
+        1,
+        2
+      ],
+      "fixed_retail_opening_quote": true
+    }
+  ],
+  "intervention": {
+    "first_day": 31,
+    "last_day": 60,
+    "restore_day": 61
+  },
+  "windows": {
+    "before": [
+      1,
+      30
+    ],
+    "intervention": [
+      31,
+      60
+    ],
+    "early_recovery": [
+      61,
+      90
+    ],
+    "late": [
+      91,
+      365
+    ],
+    "final_life": [
+      336,
+      365
+    ],
+    "final_circulation": [
+      276,
+      365
+    ]
+  },
+  "thresholds": {
+    "all_conservation_residuals": 0,
+    "late_population_fulfillment_bps": 9500,
+    "late_minimum_individual_fulfillment_bps": 9000,
+    "max_consecutive_complete_fasting": 6,
+    "impairment_below_bps": 5000,
+    "impairment_days": 14,
+    "recovery_days": 14,
+    "recovery_population_fulfillment_bps": 9500,
+    "recovery_individual_fulfillment_bps": 9000,
+    "maximum_sector_cash_loss_bps": 1000,
+    "display_absolute_or_relative_error": "0.000000001",
+    "maximum_uncommitted_days_observed": 0,
+    "maximum_unexpected_exceptions": 0,
+    "maximum_past_due_unfulfilled_obligations": 0,
+    "maximum_unpaid_planned_support": 0,
+    "household_recurring_income_at_least_living_spend": true,
+    "government_recurring_revenue_at_least_actual_spend": true,
+    "required_stage_operating_balance_minimum": 0,
+    "circulation_activity_windows": [
+      [
+        276,
+        305
+      ],
+      [
+        306,
+        335
+      ],
+      [
+        336,
+        365
+      ]
+    ],
+    "required_stages": [
+      "farm",
+      "forest",
+      "bakery",
+      "tools",
+      "shop"
+    ],
+    "minimum_activity_per_stage_per_window": 1,
+    "replenishment_minimum_ratio": [
+      1,
+      1
+    ],
+    "maximum_accumulation_opening_ratio": [
+      1,
+      10
+    ],
+    "maximum_accumulation_average_use_days": 7,
+    "accumulation_ceiling": "max(ceil(opening/10),ceil(final_90_day_use*7/90))",
+    "maximum_canonical_display_relative_error": "0.000000001"
+  },
+  "performance": {
+    "build": "Release",
+    "parallel_runs": 1,
+    "warmup_365_runs": 1,
+    "measured_365_runs": 5,
+    "maximum_seconds_365": 60,
+    "maximum_seconds_3650": 600,
+    "daily_p95_ms": 200,
+    "daily_maximum_ms": 1000,
+    "peak_tree_rss_mib": 512,
+    "late_median_growth_mib": 64,
+    "maximum_full_output_mib_365": 512,
+    "maximum_full_output_mib_3650": 5120,
+    "offline_html_open_seconds": 5,
+    "host_record": "performance-host.json"
+  },
+  "build_revision": "4b979ae0e8357e9ae73210d35e6ac03d8fca7455",
+  "binary_sha256": "331af40506d28b67c1a8e382ece85323c5698559410b4a9fedca60e64a117c0e",
+  "reproducibility": {
+    "B0": "all_formal_seeds_twice",
+    "S50": [
+      "42",
+      "42"
+    ],
+    "D150": [
+      "42",
+      "42"
+    ],
+    "compare_ordered_committed_state_events_decisions_economic_rejections_and_csv": true
+  },
+  "basket": {
+    "one_each": [
+      "wheat",
+      "bread",
+      "wood",
+      "tools"
+    ],
+    "reference_channels": {
+      "wheat": "retail",
+      "bread": "retail",
+      "wood": "producer",
+      "tools": "producer"
+    },
+    "quote_average": "simple",
+    "denominator": "same_seed_B0_day_1",
+    "missing_quote": "null"
+  },
+  "retention": {
+    "retain_all_formal_full_outputs": true,
+    "overwrite": false,
+    "automatic_sampling": false
+  },
+  "source_versions": {
+    "circulation_production": "19186101154f7aff150626e8d89b934dbaab0f5b",
+    "fixed_crisis_validation": "69d87044c13b9f46a4a2bf3a975ac313f9b87e19",
+    "standard_profile": "a33053cb8998cbda8d51ca2e2f25926e9a0f2f37",
+    "decisions": "3248b2b532e33c20e7c4e14c1813ccde695044c5",
+    "experiment_runner": "642179102440cce7bc92cc82355875de763ecefd"
+  },
+  "formal_verifier": {
+    "git_revision": "c3c83a4f5d0720599a6bab3ce9f763bdef6ad166",
+    "paths_sha256": {
+      "scripts/validation/audit_village_run.py": "c3a744eab01770a4fe087548a06cc0e52bedbacf438e9fc7454ac20e3deb85f4",
+      "scripts/validation/village_journal.py": "6f19a75269dbaeb64a431a9791308f76325acf6d9194d071bf44d891ca517aab",
+      "validation/village-v1/metrics.schema.json": "0e9e8705e1b4e4fb82aed9cd048dedbaa5827fe60ca5c308f30fd029abfddc34"
+    },
+    "experiment_runner_sha256": "0d5ef474d1ca80b5c48db1f16cefa6544f2279f71eff01aa9ce184e492e93025",
+    "scope": "independent reconciliation, daily metrics, and experiment identity"
+  },
+  "files_sha256": {
+    "baseline-v4.json": "48874a39a600987a72a30ae9a202dbab7a3b0ae3c58d3c55c96ba7fbc0c304e7",
+    "baseline.schema.json": "7e51a6b548ef23bee8f45bb901f39bc9a7403bc8fbf1d464effc20fdf74f6cf7",
+    "calibration-evidence.json": "c774f9ff8eb7e5a390729fcb011e61898133ee76186790c245aeeebb6caa378c",
+    "engine-parameters.json": "9c699bfdf4c8c92a78efd4ea47811a7ba223ead453083cfa2bc7d092a070a74e",
+    "engine-transition.json": "5a379114b5d1d612a1ac75444126c3c0bebcdc398b488304bac14ea8f9d55fe2",
+    "opening-state-v4.json": "68be11c5c5130779f4ae5e3e8edba6526003c3bde0a75f9b162c8ae677493cb1",
+    "performance-host.json": "3469fe255f35a8e32f3ff753850ab303135eef6d11a907532a028b0aa80f5f98",
+    "plan.schema.json": "e987324684b11e65ec6bd23273679c23c831474f392d5cbad893dcddc609333e"
+  }
+}
