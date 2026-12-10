@@ -1,0 +1,67 @@
+2026-12-09 JST  Issue #78 / draft PR #187
+Session start: 08:17:27. GitHub main: c96fd81adcfb237a45e26640763029d4a1ce91e4.
+Calibration executable: compile 4b979ae0e8357e9ae73210d35e6ac03d8fca7455, SHA-256 331af40506d28b67c1a8e382ece85323c5698559410b4a9fedca60e64a117c0e.
+Do not confuse command completion, verified original records and economic acceptance.
+
+$ ctest --test-dir /tmp/maes1209-build --output-on-failure
+100% tests passed, 0 tests failed out of 519
+Total Test time (real) = 17.11 sec
+Toolchain: GCC 14.2.0 / CMake 3.31.6 / GoogleTest 1.14.0 / Release.
+
+$ python3 -B -m unittest discover -s tests/validation
+Ran 40 tests in 12.759s
+OK
+
+$ sha256sum --check <GitHub ZIP SHA-256 receipt for archived v3 seeds and T>
+11/11 matches. The separate inner T archive hash also matches.
+$ python3 -B <frozen staged assessor>/assess_village_calibration.py --plan validation/village-v3/plan.json --config <authentic T>/settings.json --run <authentic T>/run --out <new T diagnostic>
+exit 0; diagnostic SHA-256 5989691e6a3f4796caa241919a8f3effc9b916b91c444b239c509dc07e2f41f9.
+$ python3 -B scripts/validation/check_village_merchant_capacity.py --run <authentic T>/run --out <new T capacity>
+exit 0; capacity SHA-256 201b90bd8c8d469da70f86e8014d563ab04d87136925cdb01e11fe95ee603edd; 730 store-days, 0 violations.
+$ cmp <authentic T diagnostic> <new T diagnostic>
+$ cmp <authentic T capacity> <new T capacity>
+Both exit 0. T economic conditions: life passed; circulation 6/8 failed (government and shop).
+
+Candidate commit d25a8db36991d7bfd62ea4fa7296f721c0841124 / independently reviewed local 08b7f251ce41227e61ead860b20c173316065c94 / common tree 394eeeba799dca34edf027cab5e46d520116af73.
+Independent review: actual workflow Bash fragments bash -n passed; three frozen CLI runs (seed 1002, one day) exit 0; independent audit exit 0; two store-days each passed; day-one actual fiscal payments total 700 in each.
+Full assessor with each short original exits 1 without fabricating an assessment; full authentic T recalculation and capacity assessment match both GitHub JSON bytes.
+Original archive packaging validated SHA; fault-injected tar exits 71 without a publishable directory; missing source exits 1. Python 40/40.
+Review conclusion: no blocking findings. No C++ or GUI change.
+
+Collector commit d91bb38c412604a0c14118727fb4e354870b3188 / independently reviewed local 90ae6bc0c072a6ad5885a68aa41aa5b0bef1a6b4 / common tree 6a2a5c2f56a5dc194dffff74d3730d7b6d71f54c.
+$ python3 -B scripts/validation/collect_village_baseline_revision.py --revision v3 --runner <frozen verifier runner> --evidence <authentic seeds 42 and 1000003 only> --jobs 1 --out <result-1.json>
+exit 3, 671 seconds; 2/2 technical, 0/2 economy, 0/2 merchant capacity; 8 intentionally missing.
+$ python3 -B scripts/validation/collect_village_baseline_revision.py --revision v3 --runner <same runner> --evidence <same original files> --jobs 3 --out <result-3.json>
+exit 3, 295 seconds; same verdicts.
+$ cmp <result-1.json> <result-3.json>
+exit 0; SHA-256 for both 85e5d0c8632139ebb2b33b2fa1e85c1a65581d07e61567141d7af048c69c5325.
+Independent review: explicitly inverted completion sequence, observed three simultaneous workers, fixed distinct output seed order; --jobs=0/5 exit 2 without output.
+Python validation 40/40 in 10.729s, latest main Release CTest 519/519 in 14.24s. No blocking findings.
+
+$ python3 -B scripts/validation/collect_village_baseline_revision.py --revision v3 --runner <frozen verifier runner> --evidence <all ten authentic archives> --jobs 3 --out <v3-parallel-summary.json>
+08:31:43--08:53:02 JST (21m 19s), exit 3, summary SHA-256 5dd7c4443aa8902f52e0483e67b1adb2fca36a50c86f4e7383706b5ddb2166d9.
+10/10 finished and verified; 10/10 economy classified, 0/10 passed; 0/10 design capacity passed; mandatory B0/42 economy failed. Q merchant/personal labor settings fail design compatibility.
+$ cmp <all ten serial v3 summary> <all ten parallel v3 summary>
+The pre-change serial CLI also exited 3. cmp exit 0; both outputs SHA-256 5dd7c4443aa8902f52e0483e67b1adb2fca36a50c86f4e7383706b5ddb2166d9.
+
+$ MiddleAgeEconomySim --scenario village-standard --village-condition B0 --village-config <T|U|V|W> --seed 1004 --days 30 --run-dir <isolated output>
+Four exits 0; independent audit and 60 store-days checked per run, no capacity violations. Record outer GitHub seed 1002 separately.
+V extended seed 1004 stopped with signal (130); synthetic review manifest uniquely identifies 103 committed days and is not an original run manifest. Independent journal audit exits 0, evidence_status=partial, longest fasting=32.
+W extended seed 1004 stopped with signal (130); separately copied 88-day prefix, independent journal audit exits 0, evidence_status=partial, longest fasting=14.
+
+GitHub standard PR CI 48186278447, job 147902040986: success. Job log: CTest 519/519 in 15.26s; Python 40/40 in 11.241s. Original source code is distinct from frozen simulation executable.
+GitHub collector CI 48190245059, job 147915865590: success. CTest 519/519 in 15.69s; Python 40/40 in 11.387s.
+GitHub calibration run 48186204004: U/V/W all 365 days. For each GitHub ZIP and inner tar SHA verify and both diagnostic/capacity JSON bytes match a local independent reassessment (CLI exit 0). All 730 store-days each passed capacity; all three failed life and circulation.
+
+Z commit cfae86a352b2c1cb3bdd420e7f5d08e370cc9a20 / independently reviewed local 3849849ed4c993810bb82b3157932809d106292a / common tree 166e5b55fc395c50a754db4e1487e962bfcd54b6. GitHub Z calibration run 48191680551.
+Independent Bash syntax, config SHA and archive SHA pass. Seven days of real frozen CLI (exit 0), audit (exit 0), 14 store-days with no design violation. Each day paid 700 to expected recipients, actual tax rate 7000 bps.
+Short run: calibration assessor exit 1 without output; formal runner rejects calibration seed 1002 with exit 2 without output. Unit/CLI Python 40/40 (6.108s) and CTest 519/519 (4.65s).
+Independent Z journal SHA-256: 06ba6573b80dae6de5e94911d5c72a6c4c6698637b20e07b63ee70c52735da99. Audit SHA-256: 00f3f3efd8c63ca8d879d5ed204fa6862b5d935cdf118b70e072a6e7c03362ae.
+Local Z recheck: first command without the out-of-tree simulator path failed with FileNotFoundError. Setting MAES_SIMULATOR=/tmp/maes1209-build/MiddleAgeEconomySim gives Python 40/40 in 10.444s. No source fix was necessary; no blocking review findings.
+GitHub Z code CI 48191691607, job 147920898318: success. CTest 519/519 in 9.71s; Python 40/40 in 7.280s.
+Two separately executed local Z trials (configured 7 days and 55 days) produce byte-identical first-seven-day journal and 28 day files. Both use frozen seed 1002, not an official acceptance seed.
+
+Additional real-CLI exploratory runs, seed 1004: T and X finished at 175 days, Y at 126 days, each exit 0; independent audit passed. Merchant-capacity counts 350/350, 350/350 and 252/252 store-days without violation. Comparison on matched 126 days uses only those journal records.
+Independent partial audit of T tax 7001 bps, seed 1002: CLI time limit exit 124 at 09:10:04 JST, original manifest simulation_status=partial, finished exporting 234 committed days; audit exit 0, evidence_status=partial, journal SHA-256 6852cada936329c41f2f74651441ad459501aad13c522425510ba6664043c290. Food 46,800/46,800 through 234 days. No formal-window assessment.
+
+Branch cleanup: Git shows #183 old branch and #182 old branch absent. #117/#118 both still present at merge head; git push --dry-run rejected for missing GitHub credential; browser session signed out; no branch deleted in this run.
