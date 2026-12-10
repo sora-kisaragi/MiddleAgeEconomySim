@@ -4,7 +4,7 @@
   "issue": 78,
   "pr": 187,
   "started_jst": "2026-12-10T08:17:10+09:00",
-  "indexed_jst": "2026-12-10T09:00:02+09:00",
+  "indexed_jst": "2026-12-10T09:10:25+09:00",
   "main": "c96fd81adcfb237a45e26640763029d4a1ce91e4",
   "wiki": "b968e88c9e6c93956d334067059b853a2d25349a",
   "acceptance_status": "incomplete",
@@ -169,6 +169,57 @@
         },
         "government": 1,
         "households": -1,
+        "shop": 0,
+        "tool_stock": {
+          "opening": "47",
+          "closing": "47",
+          "produced": "1800",
+          "consumed": "1800",
+          "accumulation_limit": "140",
+          "passed": true
+        },
+        "loans": 0,
+        "past_due_loans": 0,
+        "funding": []
+      },
+      "store_days": 730,
+      "violations": 0
+    },
+    {
+      "candidate": "Z",
+      "seed": 1004,
+      "actions_run_id": 48429676448,
+      "artifact_id": 16349692563,
+      "config_sha256": "bd2ab7a25d694214b0e9b8f664c68479482176f1d8f8dd48bc58d75ff27434d7",
+      "archive_zip_sha256": "3d4a5e23e554e1e7ff92c02e8f2436539bd42350a0d01917b3d3330df8dea09b",
+      "manifest_sha256": "b4f135c5055d6f421da297dda98f6b48b035b314e89794bb4635d974dbd553ec",
+      "journal_sha256": "d3816d965b05464a83e9c525a01242d98a9cb005160b637d2e15c23db128022f",
+      "diagnostic_sha256": "fcb101295a844793bdebfbd4ac879dc3958abd88692b6f474b96235d4f51f69e",
+      "merchant_check_sha256": "7650a8ea20d22960fc371446da61693c5854ed4632c95b64cfd3bf7956a4fa23",
+      "bytes_matched": true,
+      "committed_days": 365,
+      "exported_days": 365,
+      "life": {
+        "passed": true,
+        "fulfilled": "6000",
+        "need": "6000",
+        "individual_min": 60,
+        "maximum_fasting": 0
+      },
+      "circulation": {
+        "passed": false,
+        "checks": {
+          "household_recurring_cash": true,
+          "government_recurring_cash": false,
+          "planned_support_paid": true,
+          "stage_operating_cash": true,
+          "all_stages_active": true,
+          "replenishment_and_accumulation": true,
+          "sector_cash_loss": true,
+          "past_due_obligations": true
+        },
+        "government": -3,
+        "households": 3,
         "shop": 0,
         "tool_stock": {
           "opening": "47",
@@ -566,6 +617,36 @@
           "count_final_declines": 81,
           "min_individual_final_cash": 81,
           "min_individual_final_90_cash": 41,
+          "shortfall_units_all_days": 0
+        }
+      }
+    },
+    {
+      "label": "z1004",
+      "seed": "1004",
+      "source": "bd2ab7a25d694214b0e9b8f664c68479482176f1d8f8dd48bc58d75ff27434d7",
+      "journal": "d3816d965b05464a83e9c525a01242d98a9cb005160b637d2e15c23db128022f",
+      "groups": {
+        "owners": {
+          "count": 12,
+          "balance_at_start": 4200,
+          "balance_day_275": 10883,
+          "balance_day_365": 13433,
+          "final_diff": 2550,
+          "count_final_declines": 7,
+          "min_individual_final_cash": 66,
+          "min_individual_final_90_cash": 66,
+          "shortfall_units_all_days": 0
+        },
+        "nonowners": {
+          "count": 88,
+          "balance_at_start": 30800,
+          "balance_day_275": 24125,
+          "balance_day_365": 21578,
+          "final_diff": -2547,
+          "count_final_declines": 80,
+          "min_individual_final_cash": 80,
+          "min_individual_final_90_cash": 59,
           "shortfall_units_all_days": 0
         }
       }
