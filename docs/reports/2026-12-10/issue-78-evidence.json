@@ -1,0 +1,655 @@
+{
+  "schema": "maes.daily-validation-evidence.v1",
+  "date_jst": "2026-12-10",
+  "issue": 78,
+  "pr": 187,
+  "started_jst": "2026-12-10T08:17:10+09:00",
+  "indexed_jst": "2026-12-10T09:10:25+09:00",
+  "main": "c96fd81adcfb237a45e26640763029d4a1ce91e4",
+  "wiki": "b968e88c9e6c93956d334067059b853a2d25349a",
+  "acceptance_status": "incomplete",
+  "formal_new_version_runs": 0,
+  "mandatory_seed42_new_version": "not_run",
+  "source_review_commits": {
+    "fiscal": {
+      "review_commit": "f12655028cbb9a31bb10201011470318a1743480",
+      "published_commit": "36985a1b59cc4c643f7b369546271b63af43c660"
+    },
+    "household_trial": {
+      "review_commit": "7729193fd35ce5e38724090440b8d4af825433ab",
+      "published_commit": "8885fee21794fd0b11d6e7e60d8b0e327ab2b1ca",
+      "reverted": true
+    },
+    "rollback": {
+      "review_commit": "26da86a24e023a1598b6659d530aa9fff10f3275",
+      "published_commit": "6db14794b7dc4438cf03af9b167fbf7935751cce"
+    },
+    "fine_money": {
+      "review_commit": "1ec6a01aebbf822ce170b6fd77c3244308395a89",
+      "published_commit": "fa59de67afbb33d8982e947fe8063740ad6a700e"
+    }
+  },
+  "frozen_build_revision": "4b979ae0e8357e9ae73210d35e6ac03d8fca7455",
+  "frozen_binary_sha256": "331af40506d28b67c1a8e382ece85323c5698559410b4a9fedca60e64a117c0e",
+  "calibration_365": [
+    {
+      "candidate": "Z",
+      "seed": 1002,
+      "actions_run_id": 48191680551,
+      "artifact_id": 16234900926,
+      "config_sha256": "bd2ab7a25d694214b0e9b8f664c68479482176f1d8f8dd48bc58d75ff27434d7",
+      "archive_zip_sha256": "a27852651ace0b1836ec102170f9855621bce8bb9daa17db7bd8478fe8c040b6",
+      "manifest_sha256": "2eabe38ce114d2880d77594a8b5201b0e276d8f78bd1361eed7472d5926131b6",
+      "journal_sha256": "a56478f29a7dff92ab3d16ab681c61e456c164d5d8c68f412ad03a0304e8a5c9",
+      "diagnostic_sha256": "10eb559b4c0078bac47a838286138c185948e4e0ec3dc729cc09dd4e58eb75d1",
+      "merchant_check_sha256": "023f230c4e796fd76dbc68f826cc30a3e9866b474f2223766504d0567bfca9c9",
+      "bytes_matched": true,
+      "committed_days": 365,
+      "exported_days": 365,
+      "life": {
+        "passed": true,
+        "fulfilled": "6000",
+        "need": "6000",
+        "individual_min": 60,
+        "maximum_fasting": 0
+      },
+      "circulation": {
+        "passed": false,
+        "checks": {
+          "household_recurring_cash": false,
+          "government_recurring_cash": true,
+          "planned_support_paid": true,
+          "stage_operating_cash": true,
+          "all_stages_active": true,
+          "replenishment_and_accumulation": true,
+          "sector_cash_loss": true,
+          "past_due_obligations": true
+        },
+        "government": 1,
+        "households": -1,
+        "shop": 0,
+        "tool_stock": {
+          "opening": "47",
+          "closing": "47",
+          "produced": "1800",
+          "consumed": "1800",
+          "accumulation_limit": "140",
+          "passed": true
+        },
+        "loans": 0,
+        "past_due_loans": 0,
+        "funding": []
+      },
+      "store_days": 730,
+      "violations": 0
+    },
+    {
+      "candidate": "ZA",
+      "seed": 1002,
+      "actions_run_id": 48429676448,
+      "artifact_id": 16349122947,
+      "config_sha256": "c3221c7f6e95b76c65baafe1cf806a48b0dba0ac0be775b5d89f923dbd370b4f",
+      "archive_zip_sha256": "df08e791e6f2d052504cbbd87c6a779dc8b221c05e49217c50f46617504358d3",
+      "manifest_sha256": "38391f6c78c5892d4c0b9b6af777db7371baa5a462623ae171e8dec242938fc1",
+      "journal_sha256": "36108636c108e4b7a9d7ca4e59a23b3bd1fcf5f07999972e8be76974210ceafd",
+      "diagnostic_sha256": "dd09c2af247cccf816f46b220d9efeb87d270368dedde076a7b0491325e9f56c",
+      "merchant_check_sha256": "6fd34caebfc538ab0201e2eb21ff61580ad60e0a2886b839b01a78a0041660bb",
+      "bytes_matched": true,
+      "committed_days": 365,
+      "exported_days": 365,
+      "life": {
+        "passed": true,
+        "fulfilled": "6000",
+        "need": "6000",
+        "individual_min": 60,
+        "maximum_fasting": 0
+      },
+      "circulation": {
+        "passed": false,
+        "checks": {
+          "household_recurring_cash": true,
+          "government_recurring_cash": false,
+          "planned_support_paid": true,
+          "stage_operating_cash": true,
+          "all_stages_active": true,
+          "replenishment_and_accumulation": true,
+          "sector_cash_loss": true,
+          "past_due_obligations": true
+        },
+        "government": -2,
+        "households": 2,
+        "shop": 0,
+        "tool_stock": {
+          "opening": "47",
+          "closing": "47",
+          "produced": "1800",
+          "consumed": "1800",
+          "accumulation_limit": "140",
+          "passed": true
+        },
+        "loans": 0,
+        "past_due_loans": 0,
+        "funding": []
+      },
+      "store_days": 730,
+      "violations": 0
+    },
+    {
+      "candidate": "ZB",
+      "seed": 1002,
+      "actions_run_id": 48429676448,
+      "artifact_id": 16347822445,
+      "config_sha256": "4abf8b2bb07ef4c8220003cab881b62c158c2d3c05b206ec48f29738bd966cf5",
+      "archive_zip_sha256": "804cb91d36d3e23dc38e041b773a0ef3902dda55ed083ae4e33adf56388eabed",
+      "manifest_sha256": "77f5ba4a8cec36b24b60a60bd7c1ce4d9f25ba30432aeb3aea461cce40e3330b",
+      "journal_sha256": "fd3b2ab6f37592798067f16d45e8f098918f21571c095d513b999fc7ea35a85d",
+      "diagnostic_sha256": "b97dbbb3327aeefd2eef3094c1dea44dee8e3f59973be8857a7d954877182334",
+      "merchant_check_sha256": "26792d7aed017697f5ae8ef280e51089cce66f8c57cbdb8d911adf686923a825",
+      "bytes_matched": true,
+      "committed_days": 365,
+      "exported_days": 365,
+      "life": {
+        "passed": true,
+        "fulfilled": "6000",
+        "need": "6000",
+        "individual_min": 60,
+        "maximum_fasting": 0
+      },
+      "circulation": {
+        "passed": false,
+        "checks": {
+          "household_recurring_cash": false,
+          "government_recurring_cash": true,
+          "planned_support_paid": true,
+          "stage_operating_cash": true,
+          "all_stages_active": true,
+          "replenishment_and_accumulation": true,
+          "sector_cash_loss": true,
+          "past_due_obligations": true
+        },
+        "government": 1,
+        "households": -1,
+        "shop": 0,
+        "tool_stock": {
+          "opening": "47",
+          "closing": "47",
+          "produced": "1800",
+          "consumed": "1800",
+          "accumulation_limit": "140",
+          "passed": true
+        },
+        "loans": 0,
+        "past_due_loans": 0,
+        "funding": []
+      },
+      "store_days": 730,
+      "violations": 0
+    },
+    {
+      "candidate": "Z",
+      "seed": 1004,
+      "actions_run_id": 48429676448,
+      "artifact_id": 16349692563,
+      "config_sha256": "bd2ab7a25d694214b0e9b8f664c68479482176f1d8f8dd48bc58d75ff27434d7",
+      "archive_zip_sha256": "3d4a5e23e554e1e7ff92c02e8f2436539bd42350a0d01917b3d3330df8dea09b",
+      "manifest_sha256": "b4f135c5055d6f421da297dda98f6b48b035b314e89794bb4635d974dbd553ec",
+      "journal_sha256": "d3816d965b05464a83e9c525a01242d98a9cb005160b637d2e15c23db128022f",
+      "diagnostic_sha256": "fcb101295a844793bdebfbd4ac879dc3958abd88692b6f474b96235d4f51f69e",
+      "merchant_check_sha256": "7650a8ea20d22960fc371446da61693c5854ed4632c95b64cfd3bf7956a4fa23",
+      "bytes_matched": true,
+      "committed_days": 365,
+      "exported_days": 365,
+      "life": {
+        "passed": true,
+        "fulfilled": "6000",
+        "need": "6000",
+        "individual_min": 60,
+        "maximum_fasting": 0
+      },
+      "circulation": {
+        "passed": false,
+        "checks": {
+          "household_recurring_cash": true,
+          "government_recurring_cash": false,
+          "planned_support_paid": true,
+          "stage_operating_cash": true,
+          "all_stages_active": true,
+          "replenishment_and_accumulation": true,
+          "sector_cash_loss": true,
+          "past_due_obligations": true
+        },
+        "government": -3,
+        "households": 3,
+        "shop": 0,
+        "tool_stock": {
+          "opening": "47",
+          "closing": "47",
+          "produced": "1800",
+          "consumed": "1800",
+          "accumulation_limit": "140",
+          "passed": true
+        },
+        "loans": 0,
+        "past_due_loans": 0,
+        "funding": []
+      },
+      "store_days": 730,
+      "violations": 0
+    }
+  ],
+  "calibration_interrupted": [
+    {
+      "label": "local-z-1001",
+      "audit_exit": 0,
+      "source_exit": null,
+      "audit_status": "partial",
+      "commit": 179,
+      "export": 179,
+      "original_journal_sha256": "6f384f679c9c2413f6409c03049a1b13554c247e8730df951db5e5e9d7a24861",
+      "verified_prefix_journal_sha256": "3a4f02dd7deb833fb2a04ef37d5b9b6e4e2cbf86c64d8bb43adf7d180fc220e3",
+      "raw_tail_bytes": 438211,
+      "food": 35800,
+      "need": 35800
+    },
+    {
+      "label": "local-za-1004",
+      "audit_exit": 0,
+      "source_exit": null,
+      "audit_status": "partial",
+      "commit": 144,
+      "export": 144,
+      "original_journal_sha256": "3c2ec259b9bc1ad35975da14ed846497702ac30ac5fa73beac8e4e0df616269c",
+      "verified_prefix_journal_sha256": "89cec64439c1aec56e1c37416a7a8b45b8b817b072257f3f293fe68860d8cfb6",
+      "raw_tail_bytes": 589391,
+      "food": 28800,
+      "need": 28800
+    },
+    {
+      "label": "local-zb-1004",
+      "audit_exit": 0,
+      "source_exit": null,
+      "audit_status": "partial",
+      "commit": 181,
+      "export": 181,
+      "original_journal_sha256": "0ec1e606f53e411c01cbd41f9038bdcfd314810965e5f2a3657a62541010f10c",
+      "verified_prefix_journal_sha256": "326109b9e52d3a40f15200ab09253fb1eafd3a8f118ac8dd7678c65598d913a3",
+      "raw_tail_bytes": 387652,
+      "food": 36200,
+      "need": 36200
+    },
+    {
+      "label": "local-t10-1002",
+      "audit_exit": 0,
+      "source_exit": null,
+      "audit_status": "partial",
+      "commit": 80,
+      "export": 80,
+      "original_journal_sha256": "768949ce0e93d7ef6d2c3772f0e86f722fc7a3b3da3050cd1de9e89cb605d470",
+      "verified_prefix_journal_sha256": "099aa6fe591c1f7b622cd1dcc26566f372314aa6c48c70cdcdfa2e69f9b228e8",
+      "raw_tail_bytes": 370939,
+      "food": 16000,
+      "need": 16000
+    }
+  ],
+  "fiscal_rolling_z": {
+    "total": 276,
+    "both_nonnegative": 54,
+    "impossible": 105,
+    "zero_joint_margin": 91,
+    "positive_joint_margin": 80,
+    "gov": [
+      -136,
+      13
+    ],
+    "household": [
+      -43,
+      16
+    ],
+    "joint_margin": [
+      -152,
+      9
+    ]
+  },
+  "old_households_shadow": {
+    "42": {
+      "seed": "42",
+      "journal_sha256": "bab04aab21e39ee455d87c28d0e932a6c344d20dae069aa934005db03d9818df",
+      "shop_ids": [
+        109,
+        110
+      ],
+      "rate": 4,
+      "stock_person_days": 653,
+      "qualified": 653,
+      "rejections": {},
+      "days_min_joint_increase": 103,
+      "days_max_joint_increase": 118,
+      "first_min_joint_increase": 251,
+      "first_max_joint_increase": 248,
+      "max_added_joint_slots": 5
+    },
+    "104729": {
+      "seed": "104729",
+      "journal_sha256": "a0f87862e89fac9e2e9c4dd74b3fb9d96843cc8eb310f9fe4b2e020344c97d20",
+      "shop_ids": [
+        109,
+        110
+      ],
+      "rate": 4,
+      "stock_person_days": 643,
+      "qualified": 643,
+      "rejections": {},
+      "days_min_joint_increase": 85,
+      "days_max_joint_increase": 119,
+      "first_min_joint_increase": 248,
+      "first_max_joint_increase": 246,
+      "max_added_joint_slots": 4
+    }
+  },
+  "trial_s50": {
+    "forecast-s50-verified-base": {
+      "file_checks": {
+        "audit_json": "ee75231c3ed77e3221f639a3517dae5a53cf77e5521d0af8f0c05098eeb81997",
+        "journal": "d63048473695eca3b81b35b85ba021bb58bb0fd30af6b12b25cad4c01bd40d88",
+        "store_capacity": "d62a408885efaa03621776d1b7e56561d0599847c4f2b07f8a34b20025780951",
+        "forecast_trace": "a2f271c865d5133dfd8043cda858cd9741c6b4a7229605aa0cd0070833b34954"
+      },
+      "npcs": 100,
+      "seed": 1002,
+      "days": 90,
+      "store_days": 180,
+      "violations": 0,
+      "food": 11760,
+      "need": 18000
+    },
+    "forecast-s50-verified-balanced": {
+      "file_checks": {
+        "audit_json": "1c11e7232067569c94da216c600e74174f03a6c8d1c0b94e3286837717e38cab",
+        "journal": "5ad02e0a88e43eed823230d403c68b283502e92b2aa4df8279ef10864bb370db",
+        "store_capacity": "c6459d8e2630639f5edfbd6e5e60e82adb2b91588ee0ddb44d4a7886a2f7e826",
+        "forecast_trace": "d23d5d179df7a78d8a3764607a4b1b87cca5c187144031a3b48803ad2271f4ff"
+      },
+      "npcs": 100,
+      "seed": 1002,
+      "days": 90,
+      "store_days": 180,
+      "violations": 0,
+      "food": 11760,
+      "need": 18000
+    }
+  },
+  "s50_fixed_flow_comparison": [
+    {
+      "path": "forecast-s50-verified-balanced",
+      "1-30": {
+        "food": 6000,
+        "shop_operating_cash": {
+          "109": 0,
+          "110": 0
+        },
+        "shop_closing_cash": {
+          "109": 5000,
+          "110": 5000
+        },
+        "shop_minimum_cash": {
+          "109": 5000,
+          "110": 5000
+        },
+        "total_bread_and_wheat_produced": [
+          3000,
+          3000
+        ]
+      },
+      "31-60": {
+        "food": 2880,
+        "shop_operating_cash": {
+          "109": -809,
+          "110": -809
+        },
+        "shop_closing_cash": {
+          "109": 4191,
+          "110": 4191
+        },
+        "shop_minimum_cash": {
+          "109": 4191,
+          "110": 4191
+        },
+        "total_bread_and_wheat_produced": [
+          1440,
+          1440
+        ]
+      },
+      "61-90": {
+        "food": 2880,
+        "shop_operating_cash": {
+          "109": -795,
+          "110": -825
+        },
+        "shop_closing_cash": {
+          "109": 3396,
+          "110": 3366
+        },
+        "shop_minimum_cash": {
+          "109": 3396,
+          "110": 3366
+        },
+        "total_bread_and_wheat_produced": [
+          1440,
+          1440
+        ]
+      }
+    },
+    {
+      "path": "forecast-s50-verified-base",
+      "1-30": {
+        "food": 6000,
+        "shop_operating_cash": {
+          "109": 0,
+          "110": 0
+        },
+        "shop_closing_cash": {
+          "109": 5000,
+          "110": 5000
+        },
+        "shop_minimum_cash": {
+          "109": 5000,
+          "110": 5000
+        },
+        "total_bread_and_wheat_produced": [
+          3000,
+          3000
+        ]
+      },
+      "31-60": {
+        "food": 2880,
+        "shop_operating_cash": {
+          "109": -111,
+          "110": -149
+        },
+        "shop_closing_cash": {
+          "109": 4889,
+          "110": 4851
+        },
+        "shop_minimum_cash": {
+          "109": 4889,
+          "110": 4851
+        },
+        "total_bread_and_wheat_produced": [
+          1440,
+          1440
+        ]
+      },
+      "61-90": {
+        "food": 2880,
+        "shop_operating_cash": {
+          "109": -15,
+          "110": -45
+        },
+        "shop_closing_cash": {
+          "109": 4874,
+          "110": 4806
+        },
+        "shop_minimum_cash": {
+          "109": 4874,
+          "110": 4806
+        },
+        "total_bread_and_wheat_produced": [
+          1440,
+          1440
+        ]
+      }
+    }
+  ],
+  "household_cash_distribution": [
+    {
+      "label": "t1002",
+      "seed": "1002",
+      "source": "b0c61d5b4099f8ba43e4ad69d0b59fdc527972f69a59f6c18e6e2152746e60ed",
+      "journal": "86b613a7845d12adc5a9ea7b28dcb414110f74f0cd94d627a613ca44bf6e7b8a",
+      "groups": {
+        "owners": {
+          "count": 12,
+          "balance_at_start": 4200,
+          "balance_day_275": 16673,
+          "balance_day_365": 21114,
+          "final_diff": 4441,
+          "count_final_declines": 4,
+          "min_individual_final_cash": 59,
+          "min_individual_final_90_cash": 59,
+          "shortfall_units_all_days": 0
+        },
+        "nonowners": {
+          "count": 88,
+          "balance_at_start": 30800,
+          "balance_day_275": 18343,
+          "balance_day_365": 13914,
+          "final_diff": -4429,
+          "count_final_declines": 88,
+          "min_individual_final_cash": 8,
+          "min_individual_final_90_cash": 0,
+          "shortfall_units_all_days": 4
+        }
+      }
+    },
+    {
+      "label": "z1002",
+      "seed": "1002",
+      "source": "bd2ab7a25d694214b0e9b8f664c68479482176f1d8f8dd48bc58d75ff27434d7",
+      "journal": "a56478f29a7dff92ab3d16ab681c61e456c164d5d8c68f412ad03a0304e8a5c9",
+      "groups": {
+        "owners": {
+          "count": 12,
+          "balance_at_start": 4200,
+          "balance_day_275": 10898,
+          "balance_day_365": 13456,
+          "final_diff": 2558,
+          "count_final_declines": 7,
+          "min_individual_final_cash": 59,
+          "min_individual_final_90_cash": 59,
+          "shortfall_units_all_days": 0
+        },
+        "nonowners": {
+          "count": 88,
+          "balance_at_start": 30800,
+          "balance_day_275": 24118,
+          "balance_day_365": 21559,
+          "final_diff": -2559,
+          "count_final_declines": 81,
+          "min_individual_final_cash": 81,
+          "min_individual_final_90_cash": 54,
+          "shortfall_units_all_days": 0
+        }
+      }
+    },
+    {
+      "label": "za1002",
+      "seed": "1002",
+      "source": "c3221c7f6e95b76c65baafe1cf806a48b0dba0ac0be775b5d89f923dbd370b4f",
+      "journal": "36108636c108e4b7a9d7ca4e59a23b3bd1fcf5f07999972e8be76974210ceafd",
+      "groups": {
+        "owners": {
+          "count": 12,
+          "balance_at_start": 4200,
+          "balance_day_275": 10917,
+          "balance_day_365": 13483,
+          "final_diff": 2566,
+          "count_final_declines": 7,
+          "min_individual_final_cash": 56,
+          "min_individual_final_90_cash": 56,
+          "shortfall_units_all_days": 0
+        },
+        "nonowners": {
+          "count": 88,
+          "balance_at_start": 30800,
+          "balance_day_275": 24142,
+          "balance_day_365": 21578,
+          "final_diff": -2564,
+          "count_final_declines": 81,
+          "min_individual_final_cash": 81,
+          "min_individual_final_90_cash": 57,
+          "shortfall_units_all_days": 0
+        }
+      }
+    },
+    {
+      "label": "zb1002",
+      "seed": "1002",
+      "source": "4abf8b2bb07ef4c8220003cab881b62c158c2d3c05b206ec48f29738bd966cf5",
+      "journal": "fd3b2ab6f37592798067f16d45e8f098918f21571c095d513b999fc7ea35a85d",
+      "groups": {
+        "owners": {
+          "count": 12,
+          "balance_at_start": 4200,
+          "balance_day_275": 12823,
+          "balance_day_365": 16011,
+          "final_diff": 3188,
+          "count_final_declines": 6,
+          "min_individual_final_cash": 59,
+          "min_individual_final_90_cash": 59,
+          "shortfall_units_all_days": 0
+        },
+        "nonowners": {
+          "count": 88,
+          "balance_at_start": 30800,
+          "balance_day_275": 22193,
+          "balance_day_365": 19004,
+          "final_diff": -3189,
+          "count_final_declines": 81,
+          "min_individual_final_cash": 81,
+          "min_individual_final_90_cash": 41,
+          "shortfall_units_all_days": 0
+        }
+      }
+    },
+    {
+      "label": "z1004",
+      "seed": "1004",
+      "source": "bd2ab7a25d694214b0e9b8f664c68479482176f1d8f8dd48bc58d75ff27434d7",
+      "journal": "d3816d965b05464a83e9c525a01242d98a9cb005160b637d2e15c23db128022f",
+      "groups": {
+        "owners": {
+          "count": 12,
+          "balance_at_start": 4200,
+          "balance_day_275": 10883,
+          "balance_day_365": 13433,
+          "final_diff": 2550,
+          "count_final_declines": 7,
+          "min_individual_final_cash": 66,
+          "min_individual_final_90_cash": 66,
+          "shortfall_units_all_days": 0
+        },
+        "nonowners": {
+          "count": 88,
+          "balance_at_start": 30800,
+          "balance_day_275": 24125,
+          "balance_day_365": 21578,
+          "final_diff": -2547,
+          "count_final_declines": 80,
+          "min_individual_final_cash": 80,
+          "min_individual_final_90_cash": 59,
+          "shortfall_units_all_days": 0
+        }
+      }
+    }
+  ]
+}
