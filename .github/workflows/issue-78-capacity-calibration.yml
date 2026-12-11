@@ -1,13 +1,10 @@
-name: Issue 78 four-item capacity calibration
+name: Issue 78 v4 calibration on independent seeds
 
 on:
   push:
-    branches: ['feature/daily-baseline-economy-20261209']
+    branches: ['feature/daily-baseline-economy-20261211']
     paths:
       - '.github/workflows/issue-78-capacity-calibration.yml'
-      - 'scripts/validation/check_village_merchant_capacity.py'
-      - 'validation/village-v1/calibration-v2/baseline-candidate-t10.json'
-      - 'validation/village-v1/calibration-v2/baseline-candidate-z10.json'
 
 permissions:
   contents: read
@@ -25,20 +22,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - candidate: t10
-            seed: '1002'
-            sha256: '7d6eb0375f8d1474876de69aa797ccbb5100f9e109f0873ae584ed114ea93f6a'
-          - candidate: z10
-            seed: '1002'
-            sha256: '48874a39a600987a72a30ae9a202dbab7a3b0ae3c58d3c55c96ba7fbc0c304e7'
+        seed: ['1001', '1004']
     defaults:
       run:
         shell: bash
     env:
       CALIBRATION_SEED: ${{ matrix.seed }}
-      CANDIDATE: ${{ matrix.candidate }}
-      CALIBRATION_SHA: ${{ matrix.sha256 }}
+      CANDIDATE: z10
+      CALIBRATION_SHA: '48874a39a600987a72a30ae9a202dbab7a3b0ae3c58d3c55c96ba7fbc0c304e7'
     steps:
       - name: Install the frozen toolchain and runtime
         run: |
@@ -53,10 +44,19 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           out="$RUNNER_TEMP/issue-78-capacity-calibration"
           mkdir "$out"
-          cp "validation/village-v1/calibration-v2/baseline-candidate-$CANDIDATE.json" "$out/settings.json"
+          plan=validation/village-v4/plan.json
+          python3 - "$plan" "$CALIBRATION_SEED" "$CALIBRATION_SHA" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as source:
+              plan = json.load(source)
+          if (sys.argv[2] not in plan["calibration_seeds"] or sys.argv[2] in plan["formal_seeds"]
+                  or plan["baseline"] != "baseline-v4.json"
+                  or plan["files_sha256"][plan["baseline"]] != sys.argv[3]):
+              raise SystemExit("not a registered Z10 calibration input")
+          PY
+          cp validation/village-v4/baseline-v4.json "$out/settings.json"
           printf '%s  %s\n' "$CALIBRATION_SHA" "$out/settings.json" | sha256sum --check --strict
           printf '%s  %s\n' "$CALIBRATION_SHA" settings.json > "$out/config.sha256"
-          plan=validation/village-v3/plan.json
           revision=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["build_revision"])' "$plan")
           git worktree add --detach "$RUNNER_TEMP/frozen-source" "$revision"
           cmake -S "$RUNNER_TEMP/frozen-source" -B "$RUNNER_TEMP/frozen-build" \
@@ -75,7 +75,7 @@ jobs:
       - name: Independently assess the complete calibration and merchant books
         run: |
           out="$RUNNER_TEMP/issue-78-capacity-calibration"
-          plan="$GITHUB_WORKSPACE/validation/village-v3/plan.json"
+          plan="$GITHUB_WORKSPACE/validation/village-v4/plan.json"
           stage=$(mktemp -d "$RUNNER_TEMP/issue-78-assessor.XXXXXX")
           revision=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_versions"]["experiment_runner"])' "$plan")
           expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["formal_verifier"]["experiment_runner_sha256"])' "$plan")
@@ -83,7 +83,7 @@ jobs:
           git show "$revision:scripts/validation/run_village_suite.py" > "$stage/scripts/validation/run_village_suite.py"
           printf '%s  %s\n' "$expected" "$stage/scripts/validation/run_village_suite.py" | sha256sum --check --strict
           cp scripts/validation/{assess_village_calibration,assess_village_economy,audit_village_run,village_journal}.py "$stage/scripts/validation/"
-          cp validation/village-v1/metrics.schema.json validation/village-v3/economy-assessment-profile.json "$stage/validation/village-v1/"
+          cp validation/village-v1/metrics.schema.json validation/village-v4/economy-assessment-profile.json "$stage/validation/village-v1/"
           timeout --signal=KILL 15m python3 -B "$stage/scripts/validation/assess_village_calibration.py" \
             --plan "$plan" --config "$out/settings.json" --run "$out/run" --out "$out/diagnostic.json"
           timeout --signal=KILL 10m python3 -B scripts/validation/check_village_merchant_capacity.py \
@@ -101,7 +101,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: issue-78-capacity-calibration-${{ matrix.candidate }}-${{ matrix.seed }}
+          name: issue-78-capacity-calibration-z10-${{ matrix.seed }}
           path: ${{ runner.temp }}/issue-78-capacity-artifacts
           if-no-files-found: error
           compression-level: 0
