@@ -82,6 +82,8 @@ class BaselineRevisionCollectionTest(unittest.TestCase):
             # use the registered v2 inputs and the real archive format.
             with patch("collect_village_baseline_revision.load_runner", return_value=runner):
                 result = collect(temp, plan_path, Path(runner.__file__), REPO)
+                parallel = collect(temp, plan_path, Path(runner.__file__), REPO, jobs=3)
+            self.assertEqual(json.dumps(parallel), json.dumps(result))
             self.assertEqual(result["issue_78_gate"], "failed")
             self.assertFalse(result["merchant_capacity_configuration_matches_design"])
             self.assertFalse(result["household_labor_configuration_matches_design"])

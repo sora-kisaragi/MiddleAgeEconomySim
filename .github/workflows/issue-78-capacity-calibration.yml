@@ -2,11 +2,12 @@ name: Issue 78 four-item capacity calibration
 
 on:
   push:
-    branches: ['feature/daily-baseline-economy-20261204']
+    branches: ['feature/daily-baseline-economy-20261209']
     paths:
       - '.github/workflows/issue-78-capacity-calibration.yml'
       - 'scripts/validation/check_village_merchant_capacity.py'
-      - 'validation/village-v1/calibration-v2/baseline-candidate-t.json'
+      - 'validation/village-v1/calibration-v2/baseline-candidate-t10.json'
+      - 'validation/village-v1/calibration-v2/baseline-candidate-z10.json'
 
 permissions:
   contents: read
@@ -16,17 +17,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  candidate-t:
+  candidate:
     if: github.repository == 'sora-kisaragi/MiddleAgeEconomySim'
     runs-on: ubuntu-24.04
     container: debian:trixie
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - candidate: t10
+            seed: '1002'
+            sha256: '7d6eb0375f8d1474876de69aa797ccbb5100f9e109f0873ae584ed114ea93f6a'
+          - candidate: z10
+            seed: '1002'
+            sha256: '48874a39a600987a72a30ae9a202dbab7a3b0ae3c58d3c55c96ba7fbc0c304e7'
     defaults:
       run:
         shell: bash
     env:
-      CALIBRATION_SEED: '1002'
-      CALIBRATION_SHA: 'b0c61d5b4099f8ba43e4ad69d0b59fdc527972f69a59f6c18e6e2152746e60ed'
+      CALIBRATION_SEED: ${{ matrix.seed }}
+      CANDIDATE: ${{ matrix.candidate }}
+      CALIBRATION_SHA: ${{ matrix.sha256 }}
     steps:
       - name: Install the frozen toolchain and runtime
         run: |
@@ -41,7 +53,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           out="$RUNNER_TEMP/issue-78-capacity-calibration"
           mkdir "$out"
-          cp validation/village-v1/calibration-v2/baseline-candidate-t.json "$out/settings.json"
+          cp "validation/village-v1/calibration-v2/baseline-candidate-$CANDIDATE.json" "$out/settings.json"
           printf '%s  %s\n' "$CALIBRATION_SHA" "$out/settings.json" | sha256sum --check --strict
           printf '%s  %s\n' "$CALIBRATION_SHA" settings.json > "$out/config.sha256"
           plan=validation/village-v3/plan.json
@@ -82,13 +94,14 @@ jobs:
           cd "$RUNNER_TEMP"
           if [ ! -d issue-78-capacity-calibration ]; then exit 1; fi
           stage=$(mktemp -d "$RUNNER_TEMP/issue-78-calibration-artifacts.XXXXXX")
-          tar -cf - issue-78-capacity-calibration | zstd -T2 -3 -o "$stage/T-1002.tar.zst"
-          (cd "$stage"; sha256sum T-1002.tar.zst > T-1002.sha256)
+          name="$CANDIDATE-$CALIBRATION_SEED"
+          tar -cf - issue-78-capacity-calibration | zstd -T2 -3 -o "$stage/$name.tar.zst"
+          (cd "$stage"; sha256sum "$name.tar.zst" > "$name.sha256")
           mv "$stage" issue-78-capacity-artifacts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: issue-78-capacity-calibration-T-1002
+          name: issue-78-capacity-calibration-${{ matrix.candidate }}-${{ matrix.seed }}
           path: ${{ runner.temp }}/issue-78-capacity-artifacts
           if-no-files-found: error
           compression-level: 0
