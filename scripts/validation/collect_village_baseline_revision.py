@@ -17,14 +17,21 @@ from assess_village_economy import sha256
 from check_village_merchant_capacity import DESIGN_UNITS_PER_SLOT, check as check_merchant_capacity
 from run_village_baseline_revision_seed import stage_verifier
 from run_village_baseline_seed import load_runner
+from run_village_baseline_v4_seed import registered_control, require_control
 
 
 _REPOSITORY = Path(__file__).resolve().parents[2]
-_PLAN = _REPOSITORY / "validation/village-v2/plan.json"
 
 
 def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def verify_v4_capacity(original, replayed):
+    # Actor IDs are integers during replay and strings in the saved JSON object.
+    normalized = json.loads(json.dumps(replayed))
+    if json.dumps(read(original), sort_keys=True) != json.dumps(normalized, sort_keys=True):
+        raise ValueError("original v4 merchant capacity verdict differs from independent replay")
 
 
 def regular_tar_member(member, destination):
@@ -173,7 +180,7 @@ def summarize_status(results, mandatory_seed, merchant_config_matches, labor_con
             "mandatory_economic_status": mandatory, "issue_78_gate": gate}
 
 
-def collect_seed(directory, revision, runner, plan, plan_path, shard, workspace, run):
+def collect_seed(directory, revision, runner, plan, plan_path, shard, workspace, run, control=None):
     shard_name = f"B0-{run.seed}"
     archive = directory / f"issue-78-{revision}-{shard_name}.zip"
     result = {"seed": run.seed, "archive": archive.name,
@@ -186,12 +193,16 @@ def collect_seed(directory, revision, runner, plan, plan_path, shard, workspace,
         with TemporaryDirectory(prefix=f"{run.identifier}-", dir=workspace) as seed_dir:
             stage = Path(seed_dir)
             root = extract(archive, shard_name, stage)
+            if control is not None:
+                require_control(root.parent / "control-receipt.json", control)
             validated = verify_technical(root, runner, plan, plan_path, run, result)
             if validated:
                 result.update(replay_audit(*validated, shard, stage), technical_status="passed")
                 result.update(replay_economy(*validated, shard, plan_path, stage))
                 result["merchant_capacity_status"] = "invalid"
                 capacity = check_merchant_capacity(validated[1])
+                if control is not None:
+                    verify_v4_capacity(validated[0] / "merchant-capacity.json", capacity)
                 result["merchant_capacity"] = capacity
                 result["merchant_capacity_status"] = "passed" if capacity["passed"] else "failed"
     except subprocess.CalledProcessError as error:
@@ -209,11 +220,12 @@ def collect(directory, plan_path, runner_path, repository, *, jobs=1):
     if not 1 <= jobs <= 4:
         raise ValueError("collection jobs must be between 1 and 4")
     revision = plan_path.parent.name.removeprefix("village-")
-    if revision not in ("v2", "v3"):
+    if revision not in ("v2", "v3", "v4"):
         raise ValueError("unknown baseline artifact revision")
     header = read(plan_path)
     runner = load_runner(runner_path, header["formal_verifier"]["experiment_runner_sha256"])
     plan, baseline = runner.verify_plan(plan_path)
+    control = registered_control(plan_path, plan) if revision == "v4" else None
     settings = read(baseline)
     configured_capacity = settings["market"]["merchant_units_per_labor"]
     life = settings["life"]
@@ -226,7 +238,7 @@ def collect(directory, plan_path, runner_path, repository, *, jobs=1):
                 or profile["assessor_sha256"] != sha256(shard.with_name("assess_village_economy.py"))):
             raise ValueError("plan and assessor do not match the registered profile")
         def verify(run):
-            return collect_seed(directory, revision, runner, plan, plan_path, shard, workspace, run)
+            return collect_seed(directory, revision, runner, plan, plan_path, shard, workspace, run, control)
 
         runs = runner.matrix("baseline")
         if jobs == 1:
@@ -248,7 +260,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("evidence", "runner", "out"):
         parser.add_argument(f"--{name}", required=True, type=Path)
-    parser.add_argument("--revision", choices=("v2", "v3"), default="v2")
+    parser.add_argument("--revision", choices=("v2", "v3", "v4"), default="v2")
     parser.add_argument("--jobs", type=int, choices=range(1, 5), default=1,
                         help="maximum archives to unpack and verify at once")
     args = parser.parse_args()
@@ -258,7 +270,7 @@ def main():
             raise ValueError("evidence must be a directory of the original Actions ZIP files")
         if args.out.is_symlink() or args.out.exists():
             raise ValueError("the collection output must be new")
-        plan = _PLAN if args.revision == "v2" else _REPOSITORY / "validation/village-v3/plan.json"
+        plan = _REPOSITORY / f"validation/village-{args.revision}/plan.json"
         result = collect(directory, plan, args.runner.resolve(strict=True), _REPOSITORY, jobs=args.jobs)
         with args.out.open("x", encoding="utf-8") as output:
             output.write(json.dumps(result, ensure_ascii=False, indent=2) + "\n")

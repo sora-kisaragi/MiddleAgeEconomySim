@@ -1,0 +1,72 @@
+2026-12-11 JST / Issue #78 / draft PR #190
+Start 08:24:38 JST. main 978957d6a57ee45a111cdbf4861c6dfa24c7d355.
+Frozen plan v4 SHA-256: 4ec331872f8ef3f213a05e7fb26e66fc8f144089537ca9069a2ed7d2521b120e.
+Published source c937b35fb48995084308aeb6bd91f8e7aa316f13 / reviewed source 0deb754fa411e6871ae9e1c07bda5bf4b71a233c / identical tree 22223a3bed3fbd80f5b1423eb640fa8fa3014898.
+No formal v4 seed started; no workflow_dispatch sent. No merge, Issue closure, or settings changes.
+
+$ ctest --test-dir <GCC 14.2.0 / CMake 3.31.6 / GTest 1.14.0 Release build> --output-on-failure
+100% tests passed, 0 tests failed out of 519; real time 10.72 s.
+$ MAES_SIMULATOR=<verified Release CLI> python3 -B -m unittest discover -s tests/validation
+Independent final code: Ran 44 tests in 6.656s; OK.
+$ <GitHub CI #291, build job 149609619543: GNU 14.3.0, Python 3.14.4>
+100% tests passed out of 519; total time 9.63 s. Ran 44 tests in 7.219s, OK. Build job concluded success.
+
+$ git worktree add --detach <fresh source> 4b979ae0e8357e9ae73210d35e6ac03d8fca7455
+$ CC=gcc-14 CXX=g++-14 cmake -S <fresh source> -B <fresh build> -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=<local GTest 1.14.0>
+$ cmake --build <fresh build> --target MiddleAgeEconomySim --parallel 2
+$ sha256sum <fresh binary> <GitHub Release binary>; cmp <fresh binary> <GitHub Release binary>
+Start 08:46:44; end 08:48:46 JST. Configure/build/cmp each exit 0.
+SHA-256 both: 331af40506d28b67c1a8e382ece85323c5698559410b4a9fedca60e64a117c0e.
+GitHub run 47947935159, retained binary artifact 16117303499; compared the actual executable.
+
+$ sha256sum --check <original outer ZIP hashes and inner tar.zst checksums>
+$ python3 -B <frozen v3 staged checker>/assess_village_calibration.py --plan validation/village-v3/plan.json --config <respective candidate> --run <original> --out <new assessment>
+$ python3 -B scripts/validation/check_village_merchant_capacity.py --run <original> --out <new capacity>
+$ cmp <original assessment> <new assessment>; cmp <original capacity> <new capacity>
+GitHub run 48435486872: T10 16352442306 and Z10 16351986988; each command exited 0.
+Recomputed original assessment SHA-256: T10 68a9365ed6e69e9bddfc930f2b098e6aae50dd35a6389f2e855fa6ca456dad18; Z10 242a91b5e53f4ebf995eec3c21072c070edddfd000335e70c52833feb247f4c8.
+Recomputed original capacity SHA-256: T10 28fc19cbfaad2a5d6f8cbc3906f5d04b7725a76211950d2ec84af1c951e45831; Z10 71e17bb1edfb7e8f66585cce55fefa735b9aff3c1976c96978edc07af1793c5e.
+
+$ python3 -B scripts/validation/run_village_baseline_v4_seed.py --runner <hash-verified legacy> --binary <frozen CLI> --verify-control <actual archived Z10/1002> --out <new evidence dir>
+Exact final source; 08:41:22–08:42:38 JST, exit 0. Original 365-day manifest and journal identities, independent audit and merchant-capacity check passed. Capacity JSON byte-identical.
+Control receipt SHA-256 69d0ca4f000f0bb204c662666492e0b01b8ede79cafaaec5b835ae6268f3f9e0. Separate v4 calibration assessor exit 0; its diagnostic SHA-256 77bf4dc1abdee7bbec133ac6a7218a8f8b2a0b811175b270ec79fce15bec02a9.
+$ timeout --signal=INT --kill-after=12s 45s python3 -B scripts/validation/run_village_baseline_v4_seed.py --runner <hash-verified legacy> --binary <frozen CLI> --control --out <new smoke dir>
+08:44:22–08:45:07 JST, deliberate interruption, timeout exit 124. Actual production CLI entered through the new wrapper. 17 committed days and 16,219,384 committed bytes match the original prefix SHA-256 13bab8562e6dc360abf9c21de908a98943a211bf03c515a85f4ac6649ca39ec4. No control receipt produced; not a completed run.
+
+Independent review 2fd0e88: nonempty JSON capacity IDs needed string keys, then addressed. Review b2c101e found copied schema version/host field mismatch, then addressed.
+Independent review f501612: strict schema, Python 44/44, CTest 519/519; one real old v3/42 archive renamed v4 with valid v4 control rejected by identity check (collector exit 3, unassessed). Existing v3 replay remained economic fail, not technical failure.
+Independent final review 0deb754: strict Draft 2020-12, Bash syntax, branch dependency and exact formal seed set; no required findings. Real archived Z10/1002 --verify-control 08:37:53–08:39:34 JST exit 0; subsequent v4 score and capacity comparison exit 0, original journal and manifest byte-identical. Missing approval, bad receipt and a calibration seed used as formal all exit 2 without a formal output.
+Independent download/hash test used the real historical ZIP and the workflow shell commands with a local stub at the GitHub API boundary: correct digest exit 0, changed digest exit 1 before final rename. No formal GitHub workflow started.
+Root v3 archive analysis: two authenticated originals (42, 104729), technical 2/2; assessed 2, economics 0/2, capacity 0/2 with old settings, gate failed, exit 3. Other 8 archives not included in this local recheck. Historical official B0 10/10 computational, 0/10 economic preserved.
+Root empty v4 collector exit 3; 10 missing, unassessed. Old v3 archive rejected under v4 during negative check. These are negative verification outcomes.
+
+$ python3 -B <historical artifact checker> <run 47246949138 original 10 outer ZIPs and exact v1 binary>
+$ python3 -B <archive packer> <the 10 outer ZIPs and the binary ZIP in three packages>
+All original outer and inner SHA-256 hashes valid. All 1,462 manifest entries on each of ten runs and the archived audit outputs match; original stored economy pass 0/10. Restored each member from the three storage ZIPs and compared to the original SHA-256. All three archived successfully. No v1 run started today.
+
+$ python3 -B scripts/validation/assess_village_economy.py --plan validation/village-v1/plan.json --run <old v1 B0-42 original> --out <new score>; cmp <old score> <new score>
+Both exit 0. Score SHA-256 24fb32713d51c87bcf61191e0e321fde9d6c198928f7126b4bb97bafba537745 and verdict failed. Village 5,520/6,000. Final 90 days: government recurring cash, replenishment and accumulation, and sector cash loss checks failed.
+
+$ <frozen executable or simulation_failure_cli> --regenerate-report <original archived Z10/1002> --report-out <new HTML>
+Each exit 0, 09:06:57–09:07:14 JST. Both HTMLs byte-identical SHA-256 486dfcac7d65abd45e05e1fbd149e9869f48fc8897642ef0b6b53e9b29538462. Parsed 730 game-derived rendered rows and compared to the archived day files, rows SHA-256 c1021a10cadc817a6f8f37b607514dc36e141dfd8eb17c68397f682c7405dfda.
+$ <frozen executable> --scenario village-standard --village-config <Z10> --village-condition B0 --seed 1002 --recover-journal <45-second actual partial control journal>
+Exit 0; last_committed_day=17, incomplete_day=18, partial_tail=no, records=31459, exact agreement with independent CRC framing.
+
+Alternate seed calibration workflow: public 3a4dcde64d558cfbb2f19f26cd74eaebbbf64a89; independent 4a69ca7df1a9c98e1bd5089ffa49fb5087ec4db0; identical tree 3b9e8899dd9fe0eadbba25b54fcb22a4dd131c48.
+Independent review 09:02:15–09:05:15 JST, no required findings. Exact build guard accepts 1001 and 1004; rejects 42 and wrong plan configuration hash (exit 1); modified bytes fail sha256sum (exit 1). All 5 run blocks passed bash -n.
+Both 3-day calibration CLI runs and independent audits/capacity checks exit 0, each 6 store-days with no violation; workflow's 365-day assessor rejects both short archives (exit 1), its always-run archive preserves distinct raw artifacts and passes zstd/SHA checks. Exact v4 assessment block on the authentic archived 1002 control succeeds for full 365 days: diagnostic SHA-256 77bf4dc1abdee7bbec133ac6a7218a8f8b2a0b811175b270ec79fce15bec02a9; capacity SHA-256 still 71e17bb1edfb7e8f66585cce55fefa735b9aff3c1976c96978edc07af1793c5e.
+
+Z10/1002: start=2026-12-11T08:26:25+09:00, end=2026-12-11T09:11:31+09:00, cli_exit=124. 331日確定で中断。確認範囲の食料66,200/66,200、完全欠食の最長0日。最終30日・90日の判定は未実施。配信原本と確定範囲のジャーナル・日次1,324ファイルがバイト一致。部分コピーの独立監査は終了0。保存済み。
+  committed_prefix_sha256=fe8106d5660bf5e9e86ced4203740a6114cf11d84f0935b332951dfc8565bdaf, CRC frames=582514, committed_bytes=314630754; native_recovery_exit=124, {}.
+  derived-only independent audit: exit 0, 331/331 committed/exported, partial. Standalone 365-day capacity checker exit 2.
+  archive SHA-256=7e70004bf0ca08a8b33c9001412b29dc31130daf447a5ad6e1b6e8a7569aff8e  issue-78-2026-12-11-z10-local-1002.tar.zst
+Z10/1004: start=2026-12-11T08:26:25+09:00, end=2026-12-11T09:11:29+09:00, cli_exit=124. 324日確定で中断。確認範囲の食料64,800/64,800、完全欠食の最長0日。最終30日・90日の判定は未実施。部分コピーの独立監査は終了0。保存済み。
+  committed_prefix_sha256=916132a8ce75ce064b630cb3e507de7dc030f5cad53cc0e1757d299d97d9bac1, CRC frames=570205, committed_bytes=307980114; native_recovery_exit=124, {}.
+  derived-only independent audit: exit 0, 324/324 committed/exported, partial. Standalone 365-day capacity checker exit 2.
+  archive SHA-256=4bab00444db0a55d5323c6c731c69506c85802654b84e2769361a0725fd1ac89  issue-78-2026-12-11-z10-local-1004.tar.zst
+Z10/1001: start=2026-12-11T08:35:45+09:00, end=2026-12-11T09:16:43+09:00, cli_exit=124. 315日確定で中断。確認範囲の食料63,000/63,000、完全欠食の最長0日。最終30日・90日の判定は未実施。部分コピーの独立監査は終了0。保存済み。
+  committed_prefix_sha256=620dbbff3ea5be0254191b75cf202690f65fbc339a08f01693634ecbc043bd70, CRC frames=554371, committed_bytes=299424302; native_recovery_exit=124, {}.
+  derived-only independent audit: exit 0, 315/315 committed/exported, partial. Standalone 365-day capacity checker exit 2.
+  archive SHA-256=844caa5ba72c4a1a59c7438459fdd05e33a11697dfe5180ce62ba937159f25db  issue-78-2026-12-11-z10-local-1001.tar.zst
+09:17:32 JSTの確認では1001は365日の実CLI実行中、1004は365日の実CLI実行中です。365日原本の回収は確認済み0件です。
+実処理検証と原本保存の記録確定: 09:18:22 JST、開始から53分44秒。本報告を同じドラフトに追加しました。

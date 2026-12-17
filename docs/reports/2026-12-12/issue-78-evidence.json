@@ -1,0 +1,451 @@
+{
+  "work_date_jst": "2026-12-12",
+  "started_at_jst": "2026-12-12T08:13:27+09:00",
+  "related_issue": 78,
+  "same_draft_pr": 190,
+  "reviewed_pr_head_before_documentation": "d115c6ae97768a104e57c65a29cbdcdce1a783f9",
+  "frozen_plan_sha256": "4ec331872f8ef3f213a05e7fb26e66fc8f144089537ca9069a2ed7d2521b120e",
+  "calibration_workflow_run_id": 48678156493,
+  "calibration_workflow_code_sha": "3a4dcde64d558cfbb2f19f26cd74eaebbbf64a89",
+  "artifacts": {
+    "1001": 16473675453,
+    "1004": 16472941731
+  },
+  "calibration_results": [
+    {
+      "seed": "1001",
+      "manifest_file_count": 1462,
+      "archive_sha256": "58a4101ec0729f69537e78788f08dfd7d8bf45414ef8de4b8b0c188ac1ba23ad",
+      "score_sha256": "06a93f51e96738e2c3c23223897482392905f95105aa876f0976ba0f9a60ec1c",
+      "capacity_sha256": "cd38794af785961d28c77e16639b5bff0e6e32a94c57cef1fe12114f12ab2a22",
+      "checked": {
+        "manifest_sha256": "fb0279a24c3648b0d9f786cc83c11a5314ccfc27a77bd6c12d3205de49698791",
+        "journal_sha256": "8d0c6b2959aef5ff3a4e554ffc00c844b385d7e887f58706a0f03f47bedd45d6",
+        "last_committed_day": 365,
+        "last_exported_day": 365,
+        "incomplete_day": null,
+        "exit_reason": "finished"
+      },
+      "prefix_day": 315,
+      "prefix_sha256": "620dbbff3ea5be0254191b75cf202690f65fbc339a08f01693634ecbc043bd70",
+      "all_year_shortfall": 0,
+      "food_fulfilled": 6000,
+      "least_person": 60,
+      "longest_fast": 0,
+      "cash_aggregate": [
+        "1500000"
+      ],
+      "households_cash_delta": 0,
+      "households_cash_decreasing": 93,
+      "households_cash_increasing": 7,
+      "households_cash_unchanged": 0,
+      "least_end_cash": [
+        [
+          921,
+          1,
+          -480
+        ],
+        [
+          1079,
+          100,
+          -486
+        ],
+        [
+          1127,
+          99,
+          -510
+        ]
+      ],
+      "life": true,
+      "capacity": {
+        "schema": "maes.village-merchant-capacity.v1",
+        "run_id": "run",
+        "seed": "1001",
+        "journal_sha256": "8d0c6b2959aef5ff3a4e554ffc00c844b385d7e887f58706a0f03f47bedd45d6",
+        "committed_days": 365,
+        "merchant_days": 730,
+        "configured_units_per_slot": {
+          "109": 4,
+          "110": 4
+        },
+        "design_units_per_slot": 4,
+        "configuration_matches_design": true,
+        "design_violation_merchant_days": 0,
+        "design_violation_days": [],
+        "examples": [],
+        "passed": true
+      },
+      "circulation": {
+        "checks": {
+          "household_recurring_cash": true,
+          "government_recurring_cash": true,
+          "planned_support_paid": true,
+          "stage_operating_cash": true,
+          "all_stages_active": true,
+          "replenishment_and_accumulation": true,
+          "sector_cash_loss": true,
+          "past_due_obligations": true
+        },
+        "recurring_flows": {
+          "government_planned_spending": "630000",
+          "government_spending": "630000",
+          "government_tax": "630000",
+          "household_distributions": "171000",
+          "household_living_spend": "900000",
+          "household_support": "630000",
+          "household_tax": "630000",
+          "household_wages": "729000",
+          "tool_durability_created": "1800",
+          "tool_durability_worn": "1800",
+          "unpaid_living_support": "0"
+        },
+        "stocks": {
+          "1": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "9000",
+            "consumed": "9000",
+            "accumulation_limit": "700",
+            "passed": true
+          },
+          "3": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "9000",
+            "consumed": "9000",
+            "accumulation_limit": "700",
+            "passed": true
+          },
+          "4": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "4680",
+            "consumed": "4680",
+            "accumulation_limit": "364",
+            "passed": true
+          },
+          "tool_durability": {
+            "opening": "47",
+            "closing": "47",
+            "produced": "1800",
+            "consumed": "1800",
+            "accumulation_limit": "140",
+            "passed": true
+          }
+        },
+        "sector_cash": {
+          "farm": {
+            "opening_cash": "200397",
+            "closing_cash": "200547",
+            "minimum_day_end_cash": "200397",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "forest": {
+            "opening_cash": "100300",
+            "closing_cash": "100150",
+            "minimum_day_end_cash": "100120",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "bakery": {
+            "opening_cash": "100300",
+            "closing_cash": "100300",
+            "minimum_day_end_cash": "100150",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "tools": {
+            "opening_cash": "100180",
+            "closing_cash": "100180",
+            "minimum_day_end_cash": "100180",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "shop": {
+            "opening_cash": "100000",
+            "closing_cash": "100000",
+            "minimum_day_end_cash": "100000",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "households": {
+            "opening_cash": "349647",
+            "closing_cash": "349647",
+            "minimum_day_end_cash": "349631",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "government": {
+            "opening_cash": "499176",
+            "closing_cash": "499176",
+            "minimum_day_end_cash": "499139",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "lender": {
+            "opening_cash": "50000",
+            "closing_cash": "50000",
+            "minimum_day_end_cash": "50000",
+            "funding": {},
+            "within_cash_loss_limit": null
+          }
+        },
+        "funding_events": [],
+        "outstanding_loans": [],
+        "past_due_loans": []
+      }
+    },
+    {
+      "seed": "1004",
+      "manifest_file_count": 1462,
+      "archive_sha256": "c6e91e0ae76556f585cf775ee8bdfc0bd91bf035fd0e34692d31d2edbaaf7e5e",
+      "score_sha256": "5d969b377ef1d682568757ad1d497826965ffc7dd5f3a7d7dd67ac73512fc8a4",
+      "capacity_sha256": "110de1aaed1ebb84b2004fedff83bc7734cd30a33a137104a38b8115577ab490",
+      "checked": {
+        "manifest_sha256": "db6d32da6f7d748cf90839bb65c7c4e5767ae7813547b6c7a254abda267ebec5",
+        "journal_sha256": "726ecbecefe1b8d22149f8979802604a07a5e2b889750743d6417c5247a31e27",
+        "last_committed_day": 365,
+        "last_exported_day": 365,
+        "incomplete_day": null,
+        "exit_reason": "finished"
+      },
+      "prefix_day": 324,
+      "prefix_sha256": "916132a8ce75ce064b630cb3e507de7dc030f5cad53cc0e1757d299d97d9bac1",
+      "all_year_shortfall": 0,
+      "food_fulfilled": 6000,
+      "least_person": 60,
+      "longest_fast": 0,
+      "cash_aggregate": [
+        "1500000"
+      ],
+      "households_cash_delta": 0,
+      "households_cash_decreasing": 93,
+      "households_cash_increasing": 7,
+      "households_cash_unchanged": 0,
+      "least_end_cash": [
+        [
+          921,
+          1,
+          -480
+        ],
+        [
+          1079,
+          100,
+          -486
+        ],
+        [
+          1127,
+          99,
+          -510
+        ]
+      ],
+      "life": true,
+      "capacity": {
+        "schema": "maes.village-merchant-capacity.v1",
+        "run_id": "run",
+        "seed": "1004",
+        "journal_sha256": "726ecbecefe1b8d22149f8979802604a07a5e2b889750743d6417c5247a31e27",
+        "committed_days": 365,
+        "merchant_days": 730,
+        "configured_units_per_slot": {
+          "109": 4,
+          "110": 4
+        },
+        "design_units_per_slot": 4,
+        "configuration_matches_design": true,
+        "design_violation_merchant_days": 0,
+        "design_violation_days": [],
+        "examples": [],
+        "passed": true
+      },
+      "circulation": {
+        "checks": {
+          "household_recurring_cash": true,
+          "government_recurring_cash": true,
+          "planned_support_paid": true,
+          "stage_operating_cash": true,
+          "all_stages_active": true,
+          "replenishment_and_accumulation": true,
+          "sector_cash_loss": true,
+          "past_due_obligations": true
+        },
+        "recurring_flows": {
+          "government_planned_spending": "630000",
+          "government_spending": "630000",
+          "government_tax": "630000",
+          "household_distributions": "171000",
+          "household_living_spend": "900000",
+          "household_support": "630000",
+          "household_tax": "630000",
+          "household_wages": "729000",
+          "tool_durability_created": "1800",
+          "tool_durability_worn": "1800",
+          "unpaid_living_support": "0"
+        },
+        "stocks": {
+          "1": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "9000",
+            "consumed": "9000",
+            "accumulation_limit": "700",
+            "passed": true
+          },
+          "3": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "9000",
+            "consumed": "9000",
+            "accumulation_limit": "700",
+            "passed": true
+          },
+          "4": {
+            "opening": "0",
+            "closing": "0",
+            "produced": "4680",
+            "consumed": "4680",
+            "accumulation_limit": "364",
+            "passed": true
+          },
+          "tool_durability": {
+            "opening": "47",
+            "closing": "47",
+            "produced": "1800",
+            "consumed": "1800",
+            "accumulation_limit": "140",
+            "passed": true
+          }
+        },
+        "sector_cash": {
+          "farm": {
+            "opening_cash": "200397",
+            "closing_cash": "200547",
+            "minimum_day_end_cash": "200397",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "forest": {
+            "opening_cash": "100300",
+            "closing_cash": "100150",
+            "minimum_day_end_cash": "100120",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "bakery": {
+            "opening_cash": "100300",
+            "closing_cash": "100300",
+            "minimum_day_end_cash": "100150",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "tools": {
+            "opening_cash": "100180",
+            "closing_cash": "100180",
+            "minimum_day_end_cash": "100180",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "shop": {
+            "opening_cash": "100000",
+            "closing_cash": "100000",
+            "minimum_day_end_cash": "100000",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "households": {
+            "opening_cash": "349647",
+            "closing_cash": "349647",
+            "minimum_day_end_cash": "349631",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "government": {
+            "opening_cash": "499176",
+            "closing_cash": "499176",
+            "minimum_day_end_cash": "499139",
+            "funding": {},
+            "within_cash_loss_limit": true
+          },
+          "lender": {
+            "opening_cash": "50000",
+            "closing_cash": "50000",
+            "minimum_day_end_cash": "50000",
+            "funding": {},
+            "within_cash_loss_limit": null
+          }
+        },
+        "funding_events": [],
+        "outstanding_loans": [],
+        "past_due_loans": []
+      }
+    }
+  ],
+  "cross_seed_export_comparison": {
+    "identical_days_by_file_or_field": {
+      "actors.csv": 365,
+      "inventory.csv": 365,
+      "sectors.csv": 365,
+      "day.json:next_day": 365,
+      "day.json:cash_residual": 365,
+      "day.json:economy": 365,
+      "day.json:cash": 365,
+      "day.json:products": 365,
+      "day.json:day": 365,
+      "day.json:schema": 365,
+      "day.json:run_id": 365,
+      "day.json:debt_residual": 365,
+      "day.json:inventory_residual": 365
+    },
+    "first_different_day_by_file_or_field": {
+      "day.json": 1,
+      "day.json:decisions": 1
+    },
+    "differing_opening_config_fields": [
+      "seed"
+    ]
+  },
+  "cross_seed_decision_comparison": {
+    "decisions_compared": 263778,
+    "changed_fields": {
+      "input_hash": 227278
+    },
+    "days_with_different_lengths": []
+  },
+  "cross_seed_opening_trait_comparison": {
+    "both_residents": 100,
+    "different_personality": 100,
+    "trait_slot_changes": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+    ]
+  },
+  "checks_with_exit_code_zero": [
+    "outer GitHub SHA-256",
+    "inner tar.zst SHA-256",
+    "frozen runner verify_plan and verify_run",
+    "assess_village_calibration.py",
+    "check_village_merchant_capacity.py",
+    "compare generated and archived diagnostic bytes",
+    "compare verified prior journal prefix",
+    "direct scan of 365 days of cash, inventory, debt and food"
+  ],
+  "ci_293": {
+    "run_id": 48680452485,
+    "job_id": 149629614394,
+    "result": "success",
+    "ctest_passed": 519,
+    "ctest_seconds": 9.76,
+    "python_tests_passed": 44,
+    "python_seconds": 7.295
+  },
+  "formal_runs_started_today": 0,
+  "formal_v4_observed_count": 0,
+  "formal_promotion_authorized": false,
+  "formal_mandatory_seed_status": "unassessed"
+}

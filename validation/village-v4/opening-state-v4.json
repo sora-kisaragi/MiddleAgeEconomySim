@@ -1,0 +1,123 @@
+{
+  "schema": "maes.village-opening.v1",
+  "profile_sha256": "48874a39a600987a72a30ae9a202dbab7a3b0ae3c58d3c55c96ba7fbc0c304e7",
+  "opening_cash_total": "1500000",
+  "actor_count": 114,
+  "population": 100,
+  "store_count": 2,
+  "products": [
+    {
+      "product_id": "1",
+      "label": "パン",
+      "food_units": "2"
+    },
+    {
+      "product_id": "3",
+      "label": "小麦",
+      "food_units": "1"
+    },
+    {
+      "product_id": "4",
+      "label": "木材",
+      "food_units": "0"
+    },
+    {
+      "product_id": "2",
+      "label": "道具",
+      "food_units": "0"
+    }
+  ],
+  "opening_inventory": [],
+  "tools": [
+    {
+      "tool_id": "1",
+      "owner": "103",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "150",
+      "state": "0"
+    },
+    {
+      "tool_id": "2",
+      "owner": "104",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "150",
+      "state": "0"
+    },
+    {
+      "tool_id": "3",
+      "owner": "105",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "150",
+      "state": "0"
+    },
+    {
+      "tool_id": "4",
+      "owner": "106",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "150",
+      "state": "0"
+    },
+    {
+      "tool_id": "5",
+      "owner": "107",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "150",
+      "state": "0"
+    },
+    {
+      "tool_id": "6",
+      "owner": "108",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "150",
+      "state": "0"
+    },
+    {
+      "tool_id": "7",
+      "owner": "101",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "150",
+      "state": "0"
+    },
+    {
+      "tool_id": "8",
+      "owner": "102",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "150",
+      "state": "0"
+    },
+    {
+      "tool_id": "9",
+      "owner": "111",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "150",
+      "state": "0"
+    },
+    {
+      "tool_id": "10",
+      "owner": "112",
+      "product_id": "2",
+      "initial_durability": "20",
+      "remaining_durability": "20",
+      "book_value": "150",
+      "state": "0"
+    }
+  ]
+}

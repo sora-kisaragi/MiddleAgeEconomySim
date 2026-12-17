@@ -1,0 +1,67 @@
+{
+  "schema": "maes.village-engine-parameters.v1",
+  "equations_version": "proposal-20261111-v1",
+  "rule_policy_version": "rule.v1",
+  "archive": "MAES-JOURNAL-V1",
+  "opening_debt": "0",
+  "initial_non_tool_inventory": [],
+  "opening_tool_acquired_day": "0",
+  "recipes": {
+    "grain": {
+      "inputs": {},
+      "output": "wheat",
+      "units": "2",
+      "manual_slots": "2",
+      "assisted_slots": "1"
+    },
+    "wood": {
+      "inputs": {},
+      "output": "wood",
+      "units": "2",
+      "manual_slots": "2",
+      "assisted_slots": "1"
+    },
+    "bread": {
+      "inputs": {
+        "wheat": "2",
+        "wood": "1"
+      },
+      "output": "bread",
+      "units": "2",
+      "manual_slots": "2",
+      "assisted_slots": "1"
+    },
+    "tool": {
+      "inputs": {
+        "wood": "2"
+      },
+      "output": "tools",
+      "units": "1",
+      "manual_slots": "2",
+      "assisted_slots": "1"
+    }
+  },
+  "finance": {
+    "payroll_tax_basis_points_denominator": "10000",
+    "lending_maturity_days": "30",
+    "lending_net_income_window_days": "7",
+    "lending_appetite_bps": [
+      "1000",
+      "5000"
+    ],
+    "lending_future_net_share_bps": "4000",
+    "owner_contribution_bps": [
+      "0",
+      "2500"
+    ]
+  },
+  "life": {
+    "start_fasting_streak": "0",
+    "start_shortage_streak": "0"
+  },
+  "market": {
+    "forecast_days": "7",
+    "merchant_initial_unit_cost_estimate": "5",
+    "order_count_is_distinct_from_candidate_search": true
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "previous_plan_sha256": "ba50cd5e11bf3f2e749cc6aa58ec942162bc248658aa5f90c672152a7baf483e",
+  "reason": "Replace Q with design-conforming Z10; binary and acceptance criteria are unchanged.",
+  "reference_calibration": {
+    "candidate": "Z10",
+    "artifact_id": 16351986988,
+    "workflow_run_id": 48435486872,
+    "workflow_head": "fa59de67afbb33d8982e947fe8063740ad6a700e",
+    "seed": "1002",
+    "exported_days": 365,
+    "source_config_sha256": "48874a39a600987a72a30ae9a202dbab7a3b0ae3c58d3c55c96ba7fbc0c304e7",
+    "archive_sha256": "9f142732cfff62a44f219e532fe61bfee33d6559aecd8014b1e2f4cb77fa54a6",
+    "manifest_sha256": "3a75b8dd5cf05b6e3e110a1a8a7df41a3f47ad2aadb4800a35c8da43b264ad8c",
+    "journal_sha256": "2d421d68288827c82ba07d1f91804f9a823da0adc5a760d6b5f9163b2e3684ff",
+    "diagnostic_sha256": "242a91b5e53f4ebf995eec3c21072c070edddfd000335e70c52833feb247f4c8",
+    "merchant_capacity_sha256": "71e17bb1edfb7e8f66585cce55fefa735b9aff3c1976c96978edc07af1793c5e",
+    "life_passed": true,
+    "circulation_passed": true,
+    "capacity_passed": true
+  },
+  "merchant_capacity_checker_sha256": "47b29b6fbc47a4ef10d1ff2bc6cd353c2b5da71df05b894f93416c6933d268e4"
+}

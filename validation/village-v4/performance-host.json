@@ -1,0 +1,17 @@
+{
+  "schema": "maes.performance-host.v1",
+  "observed_on": "2026-12-11",
+  "build_type": "Release",
+  "official_timing_executed": false,
+  "limits_recorded_in": "plan.json",
+  "formal_artifact": {
+    "git_revision": "4b979ae0e8357e9ae73210d35e6ac03d8fca7455",
+    "sha256": "331af40506d28b67c1a8e382ece85323c5698559410b4a9fedca60e64a117c0e"
+  },
+  "reference": {
+    "workflow_run_id": 47947935159,
+    "artifact_id": 16117303499,
+    "purpose": "Retained frozen Release binary, verified by SHA-256 and embedded build revision"
+  },
+  "timing_note": "No v4 formal timing or hardware benchmark was executed. No v2/v3 measurements are attributed to v4."
+}
