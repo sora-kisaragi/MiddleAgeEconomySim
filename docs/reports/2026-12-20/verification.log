@@ -1,0 +1,45 @@
+2026-12-20 JST  履歴取得の期間限定化
+統合起点 6621481be43f5c4eec2d7ae2619bd1c6bc309496
+実装対象 7b19a204b43db187ab2d47979fa5c775aab33e2b
+第3ラウンド起点 978957d6a57ee45a111cdbf4861c6dfa24c7d355
+起点間で src、include、C++テスト、village-v3 に差分なし。v4のPython検証が4件追加された。
+reviewed.patch SHA-256 143a14164edf5f27a402950dd66307bbfad050354fc54bce39fc5f7086db3f9a
+history.patch と同じ実装に労働履歴の回帰テストを加えた差分を1回だけ適用。
+
+Ubuntu 24.04.4、GCC 13.3.0、GoogleTest 1.14.0、Python 3.12.3
+ローカルには CMake、CTest、GCC 14 がないため、第3ラウンドの直接ビルド手順を使用。
+製品28翻訳単位を g++-13 -std=c++17 -O3 -DNDEBUG -Iinclude で再コンパイル。
+ECONOMY_BUILD_REVISION は実装対象の完全な SHA。全オブジェクトをリンクして sim を作成。
+tests/{agent_tests,market_tests,system_tests} の72翻訳単位を g++-13 -std=c++17 -pthread
+で再コンパイルし、main.o 以外の製品と手元の gmock-all.o、gtest-all.o、gmock_main.o にリンク。
+ビルドは終了0。以下はリポジトリ直下から実行。$b はビルド出力先の絶対パス。PATH に zstd を追加。
+
+$ "$b/unit_tests" --gtest_color=no
+[==========] 508 tests from 82 test suites ran. (1837 ms total)
+[  PASSED  ] 508 tests.
+終了0。追加の LaborLedgerTest.RecentLaborMatchesFullHistoryAcrossDaysAndPageBoundaries を含む。
+独立レビューでも上記1件と CanonicalDecisionRequestTest.* の7件、balanced 3日を再実行し成功。指摘なし。
+
+$ MAES_SIMULATOR="$b/sim" python3 -B -m unittest discover -s tests/validation -v
+Ran 44 tests in 15.724s
+OK
+終了0、スキップなし。
+
+$ "$b/sim" --scenario village-standard --village-config validation/village-v3/baseline-v3.json --village-condition B0 --seed 42 --days 9 --csv "$b/gate/daily.csv" --timeline "$b/gate/timeline.csv" --journal "$b/gate/journal.bin" >"$b/gate/stdout" 2>"$b/gate/stderr"
+終了0。変更前の保存原本と以下の5ファイルを cmp で照合し、すべて終了0。
+1f7d28b0c5e9c8b05fef98b64117477710852e2eb977cb1e5db24f18879edb7a  journal.bin
+6b5bbb43eeeab9cdcd8c9b3e540da599640bff5e96b93f1ba75dd45e9ecff47a  daily.csv
+ca6a9cf935a2938447db380ea30c63640998b7e63b9b3c613390730e1550994c  timeline.csv
+15caf56e18b297694ac05f48bc9fd1d722fc29c2f368dd60c494d8570ec8ee9b  stdout
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  stderr
+
+CLI --help と --scenario {balanced,shortage,oversupply} --days 3 --csv は終了0。
+指数の丸め表示は順に 100/100/100、110/120/130、90/80/70。--days 0 は期待どおり終了2。
+
+第3ラウンドの保存原本から照合した SHA-256
+d342bcd581abf03b4903433060c801eb6c47c215e04704ef4955306830763f02  protocol.md
+bc90499aa18fbe89a4e8dd8cab1eba727d0ea4572df069b5de20461220329f33  探索用バイナリ
+3db81d9e331ce94939b49a15641b6ae6ffbe19fb6884b5f9b490780d08c28b59  Q・42の91日CSV
+5b1419df6800ec6fb9145313bfb8cf033e8b3119ef7e7c08822d49786437df9e  Q・42の365日ジャーナル（旧監査と一致）
+35件の設定・日次CSV・ジャーナルのハッシュを再照合。年次11件の先頭91日間は短期の原本と
+ジャーナル・日次CSV・日別指標がバイト一致。旧監査の再集計2件は regimes.csv の件数から除外。

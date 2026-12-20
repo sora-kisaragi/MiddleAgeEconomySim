@@ -163,3 +163,30 @@ TEST(LaborRuntimeTest, ProductionNeverImplicitlyAllocatesOwnerWorkEvenOnInvalidR
     ASSERT_TRUE(runtime.ownerWork(a));ASSERT_TRUE(runtime.move(a,"raw",1,GoodsFlowKind::Production));
     EXPECT_EQ(runtime.remainingCapacity(p),0);EXPECT_EQ(runtime.balance(a,"raw"),1);
 }
+
+TEST_F(LaborLedgerTest, RecentLaborMatchesFullHistoryAcrossDaysAndPageBoundaries) {
+    SettlementService service(registry, cash(), {}, goods());
+    EXPECT_TRUE(service.recentLabor(0).empty());
+    for (day = 1; day <= 40; ++day) {
+        start(service);
+        ASSERT_EQ(service.execute(hire(service, a, worker, 1, 1)).status, SettlementStatus::Succeeded);
+        ASSERT_EQ(laborDay(service, LaborDayAction::Close, {}, 12).status, SettlementStatus::Succeeded);
+    }
+    const auto full = service.laborHistory();
+    ASSERT_GT(full.size(), 64U);
+    for (unsigned first : {0, 1, 2, 32, 33, 34, 40, 41}) {
+        const auto recent = service.recentLabor(first);
+        std::size_t index = 0;
+        for (const auto& entry : full) {
+            if (entry.time.day < first) continue;
+            ASSERT_LT(index, recent.size());
+            EXPECT_EQ(recent[index].command_id, entry.command_id);
+            EXPECT_EQ(recent[index].time.day, entry.time.day);
+            EXPECT_EQ(recent[index].kind, entry.kind);
+            EXPECT_EQ(recent[index].worker, entry.worker);
+            EXPECT_EQ(recent[index].employer, entry.employer);
+            ++index;
+        }
+        EXPECT_EQ(index, recent.size());
+    }
+}

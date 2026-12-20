@@ -1458,6 +1458,9 @@ std::vector<LaborSlot> SettlementService::laborSlots() const {
     return result;
 }
 std::vector<LaborEntry> SettlementService::laborHistory() const {return state_->labor_history.copyEntries();}
+std::vector<LaborEntry> SettlementService::recentLabor(std::uint64_t first_day) const {
+    return state_->labor_history.copyRecentSuffix([first_day](const auto& row) { return row.time.day >= first_day; });
+}
 
 std::vector<ToolRecord> SettlementService::productionTools(ActorId actor, ProductId product, std::uint64_t day,
     std::uint64_t initial_usable_day, std::uint64_t acquisition_delay) const {

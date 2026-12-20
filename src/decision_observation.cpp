@@ -68,17 +68,17 @@ DecisionHistory buildHistory(const ActorRegistry& registry, const SettlementServ
     input.income = Money(0);
     input.spending = Money(0);
     input.last_employer.reset();
-    for (const auto& sale : service.trades()) {
+    for (const auto& sale : service.recentTrades(first)) {
         if (!inWindow(sale.time)) continue;
         if (sale.seller == actor.id) input.sales = input.sales.add(sale.amount);
         if (sale.buyer == actor.id) input.spending = input.spending.add(sale.amount);
     }
-    for (const auto& income : service.incomeHistory()) {
+    for (const auto& income : service.recentIncome(first)) {
         if (!inWindow(income.time)) continue;
         if (income.recipient == actor.id) input.income = input.income.add(income.net);
         if (income.payer == actor.id) input.spending = input.spending.add(income.gross);
     }
-    for (const auto& entry : service.laborHistory()) {
+    for (const auto& entry : service.recentLabor(time.day - 1)) {
         if (inWindow(entry.time) && entry.time.day == time.day - 1 && entry.worker == actor.id &&
             entry.kind == LaborEntryKind::Allocated && entry.wage.value() &&
             registry.actor(entry.employer).kind == ActorKind::Business) {
