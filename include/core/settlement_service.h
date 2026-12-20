@@ -513,6 +513,7 @@ public:
     SettlementResult execute(const EmploymentCommand& command);
     std::vector<LaborSlot> laborSlots() const;
     std::vector<LaborEntry> laborHistory() const;
+    std::vector<LaborEntry> recentLabor(std::uint64_t first_day) const;
     Quantity remainingCapacity(ActorId worker) const;
     std::optional<Quantity> laborCapacity(ActorId worker, std::uint64_t day) const;
     LoanRecord loan(LoanId id) const;
