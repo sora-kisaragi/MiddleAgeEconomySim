@@ -79,6 +79,11 @@ if(TARGET ${PROJECT_NAME})
     COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${PROJECT_NAME}>"
       "-DFAILURE_PROGRAM=$<TARGET_FILE:simulation_failure_cli>"
       "-DOUTPUT_DIR=${CMAKE_BINARY_DIR}/run-output-cli-test" -P "${CMAKE_SOURCE_DIR}/tests/cli_run_output.cmake")
+  add_test(NAME CliScenario.ArchiveTimeline
+    COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${PROJECT_NAME}>"
+      "-DOUTPUT_DIR=${CMAKE_BINARY_DIR}/archive-timeline-cli-test"
+      "-DCONFIG=${CMAKE_SOURCE_DIR}/validation/village-v4/baseline-v4.json"
+      -P "${CMAKE_SOURCE_DIR}/tests/cli_archive_timeline.cmake")
   add_test(NAME CliScenario.RunReport
     COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:${PROJECT_NAME}>"
       "-DFAILURE_PROGRAM=$<TARGET_FILE:simulation_failure_cli>"

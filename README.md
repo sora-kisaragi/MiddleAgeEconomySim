@@ -233,6 +233,9 @@ CSVの列は `day,price_index,change_percent,total_money` です。ヘッダに�
 計算と書き出しが異なる結果になった場合、確定日と出力済み日を別に表示します。
 manifestが欠けていても、`--scenario balanced --recover-journal balanced-run/journal.bin` で日確定を確認できます。
 
+日次処理の段階も調べる場合は、`--run-dir balanced-run --timeline balanced-trace.csv` のように
+保存フォルダと別の新規ファイルを指定できます。タイムラインは診断用で、正本やmanifestには含めません。
+
 ## 保存済みの実行からHTMLを再生成（#58）
 
 ```sh

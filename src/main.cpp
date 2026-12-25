@@ -3,6 +3,7 @@
 #include <memory>
 #include <filesystem>
 #include <csignal>
+#include <algorithm>
 #include "system/runtime_timeline.h"
 #include "system/daily_csv_writer.h"
 #include "system/run_output.h"
@@ -12,6 +13,7 @@
 #include "system/simulation_options.h"
 #include "core/actor_registry.h"
 #include "core/product_catalog.h"
+#include "run_output_files.h"
 #ifndef ECONOMY_LEGACY_CLI_TEST_STUB
 #include "circulation/configured_village.h"
 #endif
@@ -19,6 +21,28 @@
 namespace {
 volatile std::sig_atomic_t stop_signal = 0;
 void requestStop(int signal) { stop_signal = signal; }
+
+bool sameOrDescendant(const std::filesystem::path& parent, const std::filesystem::path& path) {
+    return std::mismatch(parent.begin(), parent.end(), path.begin(), path.end()).first == parent.end();
+}
+
+void validateArchiveTimeline(const SimulationOptions& options) {
+    namespace fs = std::filesystem;
+    if (options.run_directory.empty() || options.timeline_path.empty()) return;
+    const auto run = fs::weakly_canonical(fs::absolute(options.run_directory));
+    const auto trace = fs::weakly_canonical(fs::absolute(options.timeline_path));
+    if (sameOrDescendant(run, trace) || sameOrDescendant(trace, run)) {
+        throw std::invalid_argument("Runtime timeline must be separate from the run directory");
+    }
+    // Check both entries before opening the diagnostic stream; preserve existing
+    // archives/diagnostics, including dangling symlinks.
+    if (fs::exists(fs::symlink_status(options.run_directory))) {
+        throw std::invalid_argument("Run directory already exists");
+    }
+    if (fs::exists(fs::symlink_status(options.timeline_path))) {
+        throw std::invalid_argument("Archive runtime timeline output already exists");
+    }
+}
 }
 
 int main(int argc, char* argv[]) {
@@ -73,6 +97,7 @@ int main(int argc, char* argv[]) {
                 return 4;
             }
         }
+        validateArchiveTimeline(options);
         const bool controlled_fixture = options.scenario == "village-control" || options.scenario == "village-wheat-shock";
         const bool standard_scenario = options.scenario == "village-standard";
         const bool village_scenario = standard_scenario || controlled_fixture || options.scenario == "village-fixture" ||
@@ -197,7 +222,14 @@ int main(int argc, char* argv[]) {
     const auto& actor_registry = legacy_registry;
 #endif
     if (!options.timeline_path.empty()) {
-        timeline_file.open(options.timeline_path);
+        if (options.run_directory.empty()) {
+            timeline_file.open(options.timeline_path);
+        } else {
+            // Claim the new path without truncating an existing diagnostic,
+            // even if another archive run claims it after path validation.
+            economy::run_files::saveNewFile(options.timeline_path, "");
+            timeline_file.open(options.timeline_path, std::ios::out | std::ios::app);
+        }
         if (!timeline_file) throw std::runtime_error("Cannot open runtime timeline CSV: " + options.timeline_path);
         std::vector<economy::ActorId> ids;
         for (std::size_t id = 1; id <= actor_registry.actorCount(); ++id) ids.emplace_back(id);
