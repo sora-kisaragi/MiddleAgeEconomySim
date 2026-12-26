@@ -34,10 +34,12 @@ struct MerchantProductPlan {
     std::int64_t target_margin_bps;
 };
 
+enum class MerchantBudgetOffers { VisibleWholesale, MeetsTargetMargin };
+
 std::vector<MerchantProductPlan> planMerchantRestocking(ActorId merchant, std::uint64_t day,
     const std::vector<MerchantProductFacts>& products, const std::vector<ObservedQuote>& offers, Money cash,
     Money tomorrow_reserve, Money repayment_reserve, const MerchantPreferenceRanges& settings,
-    const Personality& personality);
+    const Personality& personality, MerchantBudgetOffers budget_offers = MerchantBudgetOffers::VisibleWholesale);
 
 SetNextPriceAction planMerchantNextPrice(std::uint64_t today, const MerchantProductFacts& product,
     const MerchantPreferenceRanges& settings, const Personality& personality);

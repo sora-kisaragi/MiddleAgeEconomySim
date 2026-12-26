@@ -69,7 +69,7 @@ void validateMerchantPreferenceRanges(const MerchantPreferenceRanges& ranges) {
 std::vector<MerchantProductPlan> planMerchantRestocking(ActorId merchant, std::uint64_t day,
     const std::vector<MerchantProductFacts>& products, const std::vector<ObservedQuote>& offers, Money cash,
     Money tomorrow_reserve, Money repayment_reserve, const MerchantPreferenceRanges& settings,
-    const Personality& personality) {
+    const Personality& personality, MerchantBudgetOffers budget_offers) {
     std::set<ProductId> seen;
     std::vector<MerchantProductPlan> result;
     const auto inventory_days = coefficient(settings.inventory_days, Trait::InventoryPreference, personality);
@@ -97,7 +97,10 @@ std::vector<MerchantProductPlan> planMerchantRestocking(ActorId merchant, std::u
         for (const auto* offer : wholesaleOffers(offers, plan.product)) {
             if (!needed || !available_cash) break;
             const auto& quote = offer->quote;
-            if (quote.day != day || quote.seller == merchant || !counted.insert(quote.seller).second) continue;
+            if (quote.day != day || quote.seller == merchant ||
+                (budget_offers == MerchantBudgetOffers::MeetsTargetMargin &&
+                 !marginOK(plan.today_price, quote.unit_price, plan.target_margin_bps)) ||
+                !counted.insert(quote.seller).second) continue;
             const auto price = quote.unit_price.value();
             const auto bought = std::min({needed, offer->available.value(), available_cash / price});
             available_cash -= bought * price;
