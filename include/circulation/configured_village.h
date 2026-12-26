@@ -43,7 +43,7 @@ public:
     void initialize(std::vector<Person>& people, std::vector<Business>& businesses,
                     Government& government, LoanProvider& lender, Market& market) const;
     void install(RuntimeGoods& goods) const;
-    VillageDay prepare(std::uint64_t day, const RuntimeGoods& goods) const;
+    VillageDay prepare(std::uint64_t day, const RuntimeGoods& goods, bool observe_primary_inputs = false) const;
     Quantity wheatCapacity(std::uint64_t day) const;
     void fund(std::uint64_t day, RuntimeGoods& goods, const LoanProvider& lender) const;
     void distribute(std::uint64_t day, RuntimeGoods& goods) const;
@@ -53,6 +53,7 @@ private:
     void initializeProjection();
     const MerchantPreferenceRanges& merchantPreferences() const;
     ActorId actor(const std::string& key) const { return fixture_.registry.actorByKey(key).id; }
+    std::vector<MaterialOffer> expectedProducerInputs(std::uint64_t day) const;
     std::map<ActorId, BusinessPlan> plan(std::uint64_t day, const RuntimeGoods& goods) const;
     std::pair<std::string, FixtureQuote> retailListing(ActorId merchant) const;
     MerchantProductFacts merchantFacts(ActorId merchant, std::uint64_t day, const RuntimeGoods& goods) const;
