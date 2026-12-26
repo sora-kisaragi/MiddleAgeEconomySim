@@ -23,6 +23,7 @@ struct Cell {
     std::optional<Money> day_four_wholesale{};
     bool observe_restock_limits = false;
     bool verify_wholesale_rejections = false;
+    bool suspend_day_four_owner_work = false;
 };
 
 struct DayObservation {
@@ -58,6 +59,9 @@ struct DayObservation {
     std::int64_t household_closing_stock;
     std::int64_t household_purchases;
     std::int64_t household_consumption;
+    bool has_seller_capacity;
+    std::int64_t shop_labor_allocated;
+    std::int64_t shop_labor_used;
 };
 
 struct Result {
@@ -67,6 +71,7 @@ struct Result {
     std::vector<DayObservation> days;
     std::vector<CommittedFoodPoint> committed_food;
     std::vector<std::int64_t> committed_debt;
+    std::string third_day_journal;
     std::string fourth_day_journal;
 };
 
@@ -124,6 +129,7 @@ void runCell(const Cell& cell, Result& result, std::uint64_t days = 4) {
         SCOPED_TRACE(testing::Message() << cell.name << " day " << day);
         const bool suppress_supply = day == 2 && cell.disrupt_supply;
         const bool suppress_wage = (day == 2 && cell.disrupt_wage) || (day >= 3 && cell.keep_wage_disrupted);
+        const bool suspend_shop_work = day == 4 && cell.suspend_day_four_owner_work;
         const bool financing = day == 4 && !cell.keep_wage_disrupted;
         const auto prior_accounts = goods->accounting(shop);
         const auto household_stock = goods->balance(resident, "パン");
@@ -150,7 +156,8 @@ void runCell(const Cell& cell, Result& result, std::uint64_t days = 4) {
         employment.businesses.clear();
         employment.looking_for_work.clear();
         employment.allowed_employers.clear();
-        employment.businesses.emplace(shop, EmploymentTarget{Quantity(1), Quantity(1), Quantity(1), Money(2), Money(0)});
+        employment.businesses.emplace(shop, EmploymentTarget{
+            Quantity(1), Quantity(suspend_shop_work ? 0 : 1), Quantity(1), Money(2), Money(0)});
         if (!suppress_wage) {
             employment.businesses.emplace(employer, EmploymentTarget{Quantity(1), Quantity(0), Quantity(1), Money(9), Money(9)});
             employment.looking_for_work.insert(resident);
@@ -213,13 +220,25 @@ void runCell(const Cell& cell, Result& result, std::uint64_t days = 4) {
             result.first_day_journal = readJournal(path);
             ASSERT_FALSE(result.first_day_journal.empty());
         }
+        if (day == 3 && cell.observe_restock_limits) {
+            result.third_day_journal = readJournal(path);
+            ASSERT_FALSE(result.third_day_journal.empty());
+        }
         if (day == 4) {
             result.fourth_day_journal = readJournal(path);
             ASSERT_FALSE(result.fourth_day_journal.empty());
         }
         std::int64_t gross = 0, tax = 0, wage_net = 0, support = 0, principal = 0;
+        std::int64_t shop_allocated = 0, shop_used = 0;
         const auto& ledger = goods->ledger();
         if (cell.observe_restock_limits) {
+            for (const auto& row : goods->laborHistory()) {
+                if (row.time.day != day || row.employer != shop) continue;
+                EXPECT_EQ(row.worker, *fixture.registry.actor(shop).owner_person_id);
+                EXPECT_EQ(row.wage, Money(0));
+                if (row.kind == LaborEntryKind::Allocated) shop_allocated += row.units.value();
+                if (row.kind == LaborEntryKind::Consumed) shop_used += row.units.value();
+            }
             const auto quote = ledger.findQuote(supplier, bread, day, TradeChannel::Wholesale);
             ASSERT_TRUE(quote);
             EXPECT_EQ(quote->unit_price.value(), wholesale_price);
@@ -362,7 +381,7 @@ void runCell(const Cell& cell, Result& result, std::uint64_t days = 4) {
         EXPECT_EQ(budget.need_to_buy, Quantity(2));
         EXPECT_EQ(budget.opening_cash.value(), household_cash + wage_net + support + principal);
         EXPECT_TRUE(budget.has_priced_offer);
-        EXPECT_TRUE(budget.has_seller_capacity);
+        EXPECT_EQ(budget.has_seller_capacity, !suspend_shop_work);
         EXPECT_EQ(budget.has_stock, shop_stock + acquired > 0);
 
         ASSERT_TRUE(ledger.lastCommittedData().economy);
@@ -396,7 +415,8 @@ void runCell(const Cell& cell, Result& result, std::uint64_t days = 4) {
                                accounts.profit - prior_accounts.profit, shop_cash, shop_stock, supplier_cash,
                                supplier_stock, goods->cash(supplier), residual_debt, limits,
                                suppress_supply ? 0 : stages.restock.merchants.at(shop).confirmed_stock_budget->value(),
-                               household_stock, goods->balance(resident, "パン"), purchased, consumed_bread});
+                               household_stock, goods->balance(resident, "パン"), purchased, consumed_bread,
+                               budget.has_seller_capacity, shop_allocated, shop_used});
         std::cout << "EWI_RECOVERY," << cell.name << ',' << day << ',' << price << ',' << household_cash << ','
                   << wage_net << ',' << tax << ',' << support << ',' << principal << ',' << budget.opening_cash.value()
                   << ',' << budget.has_stock << ',' << acquired << ',' << spending << ',' << goods->cash(resident)
@@ -586,6 +606,78 @@ TEST(EwiRecoveryTest, SeparatesWholesaleChangeFromTheRetailPricingRegimeThroughT
                       << ',' << d.household_consumption << ',' << d.household_closing_stock << '\n';
         }
     }
+}
+
+TEST(EwiRecoveryTest, SeparatesPositiveMarginFromCommittedHandlingCapacity) {
+    const auto cell = [](const char* name, std::int64_t wholesale, bool suspend_owner) {
+        return Cell{name, false, false, false, true, VillageExercise::Control,
+                    Money(wholesale), true, false, suspend_owner};
+    };
+    Result margin_with_work, margin_without_work, no_margin_with_work, no_margin_without_work;
+    ASSERT_NO_FATAL_FAILURE(runCell(cell("margin-work", 5, false), margin_with_work));
+    ASSERT_NO_FATAL_FAILURE(runCell(cell("margin-no-work", 5, true), margin_without_work));
+    ASSERT_NO_FATAL_FAILURE(runCell(cell("no-margin-work", 8, false), no_margin_with_work));
+    ASSERT_NO_FATAL_FAILURE(runCell(cell("no-margin-no-work", 8, true), no_margin_without_work));
+
+    const auto prepared_at_open = [](const DayObservation& day) {
+        return std::tie(day.reference_price, day.opening_cash, day.before_purchase, day.net_wage,
+                        day.tax, day.support, day.loan_principal, day.shop_opening_cash,
+                        day.shop_opening_stock, day.supplier_opening_cash, day.supplier_opening_stock,
+                        day.household_opening_stock, day.confirmed_restock_budget);
+    };
+    ASSERT_EQ(margin_with_work.days.size(), 4U);
+    EXPECT_EQ(margin_with_work.third_day_journal, margin_without_work.third_day_journal);
+    EXPECT_EQ(no_margin_with_work.third_day_journal, no_margin_without_work.third_day_journal);
+    const auto& anchor = margin_with_work.days.back();
+    ASSERT_TRUE(anchor.restock_limits);
+    const auto verify = [&](const char* name, const Result& result, std::int64_t wholesale, bool has_work) {
+        SCOPED_TRACE(name);
+        ASSERT_EQ(result.days.size(), 4U);
+        EXPECT_EQ(result.before_wholesale_change, margin_with_work.before_wholesale_change);
+        const auto& day = result.days.back();
+        ASSERT_TRUE(day.restock_limits);
+        const auto& limits = *day.restock_limits;
+        EXPECT_EQ(prepared_at_open(day), prepared_at_open(anchor));
+        EXPECT_EQ(day.reference_price, 8);
+        EXPECT_EQ(day.wholesale_price, wholesale);
+        EXPECT_EQ(day.confirmed_restock_budget, 20);
+        EXPECT_EQ(day.support, 2);
+        EXPECT_EQ(day.loan_principal, 3);
+        EXPECT_EQ(day.debt_remaining, 3);
+        EXPECT_EQ(day.shop_opening_stock, 0);
+        EXPECT_GE(day.supplier_opening_stock, 1);
+        EXPECT_GE(day.shop_opening_cash, wholesale);
+        EXPECT_GE(day.before_purchase, day.reference_price);
+        EXPECT_EQ(limits.target, Quantity(1));
+        EXPECT_EQ(limits.margin_bps, anchor.restock_limits->margin_bps);
+        EXPECT_GE(limits.usable_budget.value(), wholesale);
+        // The current policy measures markup against wholesale cost: (8 - 5) / 5 = 60%.
+        EXPECT_GT(limits.margin_bps, 0);
+        EXPECT_LE(limits.margin_bps, 6000);
+        EXPECT_EQ(day.shop_labor_allocated, has_work ? 1 : 0);
+        EXPECT_EQ(limits.handling, Quantity(has_work ? 4 : 0));
+        EXPECT_EQ(limits.desired, Quantity(has_work ? 1 : 0));
+        EXPECT_EQ(day.has_seller_capacity, has_work);
+        EXPECT_EQ(day.shop_labor_used, (day.replenished + day.household_purchases + 3) / 4);
+        if (!has_work) {
+            EXPECT_EQ(day.replenished, 0);
+            EXPECT_EQ(day.household_purchases, 0);
+            EXPECT_EQ(day.restock_spending, 0);
+        }
+        std::cout << "HANDLING_MARGIN," << name << ',' << wholesale << ',' << day.reference_price << ','
+                  << limits.margin_bps << ',' << day.shop_labor_allocated << ',' << day.shop_labor_used << ','
+                  << limits.handling.value() << ',' << limits.target.value() << ',' << limits.desired.value()
+                  << ',' << limits.usable_budget.value() << ',' << day.supplier_opening_stock
+                  << ',' << day.wholesale_closing_stock << ',' << day.replenished << ',' << day.restock_spending
+                  << ',' << day.shop_sales << ',' << day.shop_cost_of_sales << ',' << day.shop_closing_cash
+                  << ',' << day.supplier_closing_cash << ',' << day.shop_closing_stock << ',' << day.before_purchase
+                  << ',' << day.resident_closing_cash << ',' << day.household_purchases << ',' << day.fulfilled
+                  << ',' << day.debt_remaining << '\n';
+    };
+    verify("margin-work", margin_with_work, 5, true);
+    verify("margin-no-work", margin_without_work, 5, false);
+    verify("no-margin-work", no_margin_with_work, 8, true);
+    verify("no-margin-no-work", no_margin_without_work, 8, false);
 }
 
 TEST(EwiRecoveryTest, RejectsLocalWholesaleChangeForTheStandardVillage) {
