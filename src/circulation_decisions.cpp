@@ -21,6 +21,8 @@ void RuntimeGoods::enableDecisions(const std::string& run_id, const std::string&
         DriverOptions{run_id, {config_hash, "traits.v1", "village.v1", "rule.v1"}},
         [&](std::uint64_t day, unsigned phase) { return GameTime(day, phase, ++sequence_); },
         [&] { return CommandId(++command_); });
+    decision_driver_->useLocalActorOrder(local_order_trial_.reverse_job_seekers,
+                                       local_order_trial_.reverse_household_buyers);
 }
 
 void RuntimeGoods::beginDecisionDay(std::uint64_t day) {

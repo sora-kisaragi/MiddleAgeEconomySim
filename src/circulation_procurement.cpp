@@ -86,7 +86,8 @@ ProcurementResult RuntimeGoods::procureInputs(const ProcurementCycle& cycle, con
     for (const auto& quote : service_.publicQuotes(day_)) {
         if (quote.channel == TradeChannel::ProducerInput) facts.offers.push_back({quote, service_.saleableQuantity(quote.seller, quote.product)});
     }
-    const auto offers = economy::circulation::detail::eligibleOffers(cycle.settings, producer, facts);
+    const auto offers = economy::circulation::detail::eligibleOffers(cycle.settings, producer, facts,
+        local_order_trial_.reverse_equal_price_inputs);
     for (const auto& [product, amount] : recipe.inputs) {
         facts.owned_material.emplace(product, service_.goodsBalance(actor, product));
         if (const auto existing = service_.productIntent(actor, day_, product)) {

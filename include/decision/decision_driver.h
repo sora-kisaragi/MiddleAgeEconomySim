@@ -2,6 +2,8 @@
 
 #include "decision/decision_execution.h"
 
+class RuntimeGoods;
+
 namespace economy {
 
 using DecisionCandidates = std::function<std::vector<Candidate>(const Observation&)>;
@@ -41,6 +43,13 @@ public:
                                 std::optional<std::size_t> max_attempts = std::nullopt);
 
 private:
+    friend class ::RuntimeGoods;
+    // Only the in-memory RuntimeGoods trial, which rejects journaling, can
+    // configure these overrides. Public driver options remain replay-safe.
+    void useLocalActorOrder(bool job_seekers, bool household_buyers) noexcept {
+        reverse_job_seekers_ = job_seekers;
+        reverse_household_buyers_ = household_buyers;
+    }
     void enterSlot(ActorId actor, const std::string& slot);
     GameTime nextTime();
     std::string idFor(ActorId actor, const std::string& slot, GameTime time) const;
@@ -69,6 +78,8 @@ private:
     std::map<IntentId, SearchScope> searches_;
     std::size_t actor_index_ = 0;
     bool stopped_ = false;
+    bool reverse_job_seekers_ = false;
+    bool reverse_household_buyers_ = false;
 };
 
 class RecordedDecisionPolicy final : public IDecisionPolicy {
