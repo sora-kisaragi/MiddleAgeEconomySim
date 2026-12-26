@@ -9,7 +9,9 @@
 #include <chrono>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <initializer_list>
 #include <iterator>
+#include <optional>
 
 using namespace economy;
 
@@ -220,16 +222,16 @@ TEST(MerchantHandlingTest, ConfiguredDayReservesRoomForSalesWhenRestocking) {
     EXPECT_TRUE(runtime->audit());
 }
 
-TEST(MerchantHandlingTest, ObservesBudgetRoutingBetweenTwoProductsInACommittedDay) {
+struct BudgetRoutingCell {
+    const char* name;
+    bool publish_wheat;
+    std::int64_t wheat_retail;
+    bool observe;
+    std::optional<std::int64_t> confirmed_wheat_target{};
+};
+
+void exerciseBudgetRouting(std::initializer_list<BudgetRoutingCell> cells) {
     using namespace economy::circulation;
-    struct Cell {
-        const char* name;
-        bool publish_wheat;
-        std::int64_t wheat_retail;
-        bool observe;
-    };
-    const Cell cells[] = {{"below-target", true, 7, true}, {"no-wheat-offer", false, 7, true},
-                          {"attractive-wheat", true, 8, true}, {"below-target-off", true, 7, false}};
     constexpr std::int64_t shop_owner_labor = 2;
     constexpr std::int64_t shop_opening_handling = 8;
     std::string common_opening, baseline_journal;
@@ -319,6 +321,22 @@ TEST(MerchantHandlingTest, ObservesBudgetRoutingBetweenTwoProductsInACommittedDa
         // List bread first so the planner must order by shortage share rather than the fixture's input order.
         day.restock.merchants.at(shop) = {{facts(bread, 2, 8), facts(wheat, 1, cell.wheat_retail)},
                                          Money(10), Money(0)};
+        if (cell.confirmed_wheat_target) {
+            auto& plan = day.restock.merchants.at(shop);
+            plan.confirmed_target = {{wheat, Quantity(*cell.confirmed_wheat_target)}, {bread, Quantity(2)}};
+            if (cell.observe) {
+                // Isolate the forecast target from the confirmed target using the public planning function.
+                const auto forecast = planMerchantRestocking(shop, 1, plan.products, {}, Money(0),
+                    plan.tomorrow_reserve, plan.repayment_reserve, day.restock.preferences,
+                    *registry.actor(*registry.actor(shop).owner_person_id).personality);
+                ASSERT_EQ(forecast.size(), 2U);
+                for (const auto& item : forecast) {
+                    EXPECT_EQ(item.target, Quantity(item.product == wheat ? 1 : 2));
+                    std::cout << "BUDGET_FORECAST_TARGET," << cell.name << ','
+                              << (item.product == wheat ? "wheat" : "bread") << ',' << item.target.value() << '\n';
+                }
+            }
+        }
         day.restock.observe_limits = cell.observe;
         auto pipeline = day.stages();
         pipeline.funding = [] {};
@@ -383,9 +401,14 @@ TEST(MerchantHandlingTest, ObservesBudgetRoutingBetweenTwoProductsInACommittedDa
             const auto intent = ledger.productIntent(shop, 1, product);
             // With funding for one unit, the first eligible product in shortage order is funded.
             const bool funded = i == (wheat_can_use_the_budget ? 0U : 1U);
-            EXPECT_EQ(intent.has_value(), funded);
-            EXPECT_EQ(acquired[i], funded ? 1 : 0);
-            EXPECT_EQ(spent[i], funded ? 7 : 0);
+            if (!cell.confirmed_wheat_target) {
+                EXPECT_EQ(intent.has_value(), funded);
+                EXPECT_EQ(acquired[i], funded ? 1 : 0);
+                EXPECT_EQ(spent[i], funded ? 7 : 0);
+            } else if (i == 0U && *cell.confirmed_wheat_target == 0) {
+                EXPECT_FALSE(intent);
+                EXPECT_EQ(acquired[i], 0);
+            }
             if (intent) {
                 EXPECT_EQ(intent->initial_budget, Money(7));
                 EXPECT_EQ(intent->purchased_units.value(), acquired[i]);
@@ -395,11 +418,14 @@ TEST(MerchantHandlingTest, ObservesBudgetRoutingBetweenTwoProductsInACommittedDa
             }
             if (cell.observe) {
                 const auto& limits = restocked.observed_limits.at(product);
+                const auto target = i == 0U ? cell.confirmed_wheat_target.value_or(1) : 2;
                 EXPECT_EQ(limits.margin_bps, 1000);
-                EXPECT_EQ(limits.target, Quantity(i + 1));
-                EXPECT_EQ(limits.desired, Quantity(1));
+                EXPECT_EQ(limits.target, Quantity(target));
+                EXPECT_EQ(limits.desired, Quantity(target == 0 ? 0 : 1));
                 EXPECT_EQ(limits.handling.value(), shop_opening_handling - (i == 0U ? 0 : acquired[0]));
-                EXPECT_EQ(limits.usable_budget, Money(funded ? 7 : 0));
+                if (!cell.confirmed_wheat_target) {
+                    EXPECT_EQ(limits.usable_budget, Money(funded ? 7 : 0));
+                }
                 std::cout << "BUDGET_ROUTE," << cell.name << ',' << (i == 0U ? "wheat" : "bread")
                           << ',' << wholesale.has_value() << ',' << retail->unit_price.value() << ','
                           << limits.handling.value() << ',' << limits.target.value() << ',' << limits.desired.value()
@@ -418,10 +444,20 @@ TEST(MerchantHandlingTest, ObservesBudgetRoutingBetweenTwoProductsInACommittedDa
         if (!cell.observe) {
             EXPECT_TRUE(restocked.observed_limits.empty());
             EXPECT_EQ(journal, baseline_journal);
-        } else if (cell.publish_wheat && cell.wheat_retail == 7) {
+        } else if (baseline_journal.empty()) {
             baseline_journal = journal;
         }
     }
+}
+
+TEST(MerchantHandlingTest, ObservesBudgetRoutingBetweenTwoProductsInACommittedDay) {
+    exerciseBudgetRouting({{"below-target", true, 7, true}, {"no-wheat-offer", false, 7, true},
+                           {"attractive-wheat", true, 8, true}, {"below-target-off", true, 7, false}});
+}
+
+TEST(MerchantHandlingTest, ObservesBudgetRoutingWithAConfirmedZeroRestockTarget) {
+    exerciseBudgetRouting({{"confirmed-zero", true, 8, true, 0}, {"confirmed-zero-no-wheat", false, 8, true, 0},
+                           {"confirmed-one", true, 8, true, 1}, {"confirmed-zero-off", true, 8, false, 0}});
 }
 
 } // namespace
