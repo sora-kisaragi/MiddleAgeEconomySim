@@ -32,7 +32,9 @@ struct ProcurementResult {
 struct PrimaryInputSupplyRow {
     ActorId seller;
     ProductId product;
-    Quantity capacity_offer; // synthetic planning offer, not a reservation
+    Quantity capacity_offer; // unadjusted capacity estimate
+    Quantity planning_offer; // synthetic planning quantity, not a reservation
+    Money planning_unit_price;
     Quantity planned_output;
     Quantity opening_stock;
     Quantity actual_output{0};
