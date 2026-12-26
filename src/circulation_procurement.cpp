@@ -23,6 +23,36 @@ bool suppliesProduct(const Settings& config, ActorId seller, ProductId product) 
     return producer != config.producers.end() && config.recipes.at(producer->second.recipe).output == product;
 }
 
+void validateLocalInputTrial(const ProcurementCycle& cycle, std::uint64_t day, const LocalOrderTrial& trial,
+                             bool drives_decisions) {
+    if ((trial.reverse_input_buyers || trial.input_limits) && day != 1) {
+        throw std::invalid_argument("local input trial requires the opening day");
+    }
+    if (trial.reverse_input_buyers && !drives_decisions) {
+        throw std::invalid_argument("local input order requires the configured decision driver");
+    }
+    if (!trial.input_limits) return;
+    const auto& caps = *trial.input_limits;
+    const auto& config = cycle.settings.values();
+    const auto supplier = config.producers.find(caps.seller);
+    const auto quoted = std::any_of(cycle.quotes.begin(), cycle.quotes.end(), [&](const ProcurementQuote& quote) {
+        return quote.seller == caps.seller && quote.product == caps.product;
+    });
+    if (supplier == config.producers.end() || !config.recipes.at(supplier->second.recipe).inputs.empty() ||
+        caps.product == config.products.tools || !suppliesProduct(config, caps.seller, caps.product) ||
+        !quoted || caps.maximum_by_buyer.empty()) {
+        throw std::invalid_argument("local input trial needs a quoted primary input");
+    }
+    for (const auto& entry : caps.maximum_by_buyer) {
+        const auto buyer = entry.first;
+        const auto producer = config.producers.find(buyer);
+        if (buyer == caps.seller || producer == config.producers.end() || !cycle.plans.count(buyer) ||
+            !config.recipes.at(producer->second.recipe).inputs.count(caps.product)) {
+            throw std::invalid_argument("local input trial buyer does not plan this input");
+        }
+    }
+}
+
 } // namespace
 
 using namespace economy;
@@ -60,9 +90,11 @@ void RuntimeGoods::validateProcurementCycle(const ProcurementCycle& cycle, std::
             throw std::invalid_argument("procurement plan does not match a configured producer");
         }
     }
+    validateLocalInputTrial(cycle, day, local_order_trial_, drivesDecisions());
 }
 
 ProcurementResult RuntimeGoods::procureInputs(const ProcurementCycle& cycle, const ProcurementPlan& plan) {
+    validateLocalInputTrial(cycle, day_, local_order_trial_, drivesDecisions());
     const auto actor = plan.operation.business;
     const auto& config = cycle.settings.values();
     const auto& producer = config.producers.at(actor);
@@ -82,9 +114,24 @@ ProcurementResult RuntimeGoods::procureInputs(const ProcurementCycle& cycle, con
     }
     result.batches_with_labor = feasibleWithoutMaterials(recipe, plan.operation.planned_batches, service_.availableLabor(actor), tool_batches);
 
+    const auto available = [&](const Quote& quote) {
+        auto quantity = service_.saleableQuantity(quote.seller, quote.product);
+        const auto& limits = local_order_trial_.input_limits;
+        if (!limits || quote.seller != limits->seller || quote.product != limits->product) return quantity;
+        const auto cap = limits->maximum_by_buyer.find(actor);
+        if (cap == limits->maximum_by_buyer.end()) return quantity;
+        auto room = cap->second.value();
+        for (const auto& trade : service_.recentTrades(day_)) {
+            if (trade.time.day == day_ && trade.time.phase == 5 && trade.buyer == actor &&
+                trade.seller == quote.seller && trade.product == quote.product) {
+                room -= std::min(room, trade.quantity.value());
+            }
+        }
+        return Quantity(std::min(room, quantity.value()));
+    };
     PlanningFacts facts{actor, day_, plan.operation.version, Money(0), Quantity(0), Quantity(0), {}, {}, {}, {}};
     for (const auto& quote : service_.publicQuotes(day_)) {
-        if (quote.channel == TradeChannel::ProducerInput) facts.offers.push_back({quote, service_.saleableQuantity(quote.seller, quote.product)});
+        if (quote.channel == TradeChannel::ProducerInput) facts.offers.push_back({quote, available(quote)});
     }
     const auto offers = economy::circulation::detail::eligibleOffers(cycle.settings, producer, facts,
         local_order_trial_.reverse_equal_price_inputs);
@@ -118,7 +165,7 @@ ProcurementResult RuntimeGoods::procureInputs(const ProcurementCycle& cycle, con
                                                   intent.remainingBudget()));
         }
         for (auto& offer : fresh) {
-            offer.available = service_.saleableQuantity(offer.quote.seller, offer.quote.product);
+            offer.available = available(offer.quote);
             const auto cap = limits.find(offer.quote.product);
             if (cap == limits.end()) continue;
             const auto price = offer.quote.unit_price.value();

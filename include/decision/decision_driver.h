@@ -46,9 +46,10 @@ private:
     friend class ::RuntimeGoods;
     // Only the in-memory RuntimeGoods trial, which rejects journaling, can
     // configure these overrides. Public driver options remain replay-safe.
-    void useLocalActorOrder(bool job_seekers, bool household_buyers) noexcept {
+    void useLocalActorOrder(bool job_seekers, bool household_buyers, bool input_buyers = false) noexcept {
         reverse_job_seekers_ = job_seekers;
         reverse_household_buyers_ = household_buyers;
+        reverse_input_buyers_ = input_buyers;
     }
     void enterSlot(ActorId actor, const std::string& slot);
     GameTime nextTime();
@@ -80,6 +81,7 @@ private:
     bool stopped_ = false;
     bool reverse_job_seekers_ = false;
     bool reverse_household_buyers_ = false;
+    bool reverse_input_buyers_ = false;
 };
 
 class RecordedDecisionPolicy final : public IDecisionPolicy {

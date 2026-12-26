@@ -22,7 +22,8 @@ void RuntimeGoods::enableDecisions(const std::string& run_id, const std::string&
         [&](std::uint64_t day, unsigned phase) { return GameTime(day, phase, ++sequence_); },
         [&] { return CommandId(++command_); });
     decision_driver_->useLocalActorOrder(local_order_trial_.reverse_job_seekers,
-                                       local_order_trial_.reverse_household_buyers);
+                                       local_order_trial_.reverse_household_buyers,
+                                       local_order_trial_.reverse_input_buyers);
 }
 
 void RuntimeGoods::beginDecisionDay(std::uint64_t day) {
@@ -30,6 +31,9 @@ void RuntimeGoods::beginDecisionDay(std::uint64_t day) {
 }
 
 std::vector<ActorId> RuntimeGoods::decisionOrder(unsigned phase, std::vector<ActorId> actors) {
+    if (phase == 5 && local_order_trial_.reverse_input_buyers && (day_ != 1 || !decision_driver_)) {
+        throw std::invalid_argument("local input order requires the configured opening day");
+    }
     if (decision_driver_) return decision_driver_->enterPhase(phase, std::move(actors));
     return actors;
 }
