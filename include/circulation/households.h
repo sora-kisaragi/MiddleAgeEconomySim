@@ -12,6 +12,16 @@ struct RetailListing {
     std::uint64_t version;
 };
 
+// Phase-8 read-only evidence of the quoted basket, distinct from settlement.
+struct FoodBudgetObservation {
+    Quantity need_to_buy;
+    std::optional<Money> reference_cost; // unlimited stock, no handling or cash limit
+    Money opening_cash;
+    bool has_priced_offer;
+    bool has_stock;
+    bool has_seller_capacity;
+};
+
 struct FoodPurchases {
     std::optional<IntentId> intent;
     Money spending{0};
@@ -21,6 +31,7 @@ struct FoodPurchases {
     Quantity capacity_blocked{0};
     bool search_limit_reached = false;
     std::optional<FoodShortfallEvidence> evidence;
+    std::optional<FoodBudgetObservation> budget_observation{};
 };
 
 struct HouseholdCycle {
@@ -36,6 +47,7 @@ struct HouseholdCycle {
     std::map<ActorId, FoodPurchases> purchases{};
     std::map<ActorId, CompletedLifeDay> meals{};
     const IDecisionPolicy* policy = nullptr;
+    bool observe_food_budget = false;
 };
 
 std::map<ProductId, Quantity> selectMeal(const std::map<ProductId, Quantity>& inventory, Quantity need,

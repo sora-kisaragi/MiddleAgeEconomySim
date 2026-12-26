@@ -3,6 +3,8 @@
 #include "core/runtime_goods.h"
 #include "decision/decision_driver.h"
 
+#include <limits>
+
 namespace economy::circulation {
 
 std::map<ProductId, Quantity> selectMeal(const std::map<ProductId, Quantity>& inventory, Quantity need,
@@ -281,8 +283,26 @@ FoodPurchases RuntimeGoods::buyHouseholdFood(const HouseholdCycle& cycle, ActorI
         }
     };
     Limits opening_handling, opening_idle;
-    if (idle_sellers) {
+    if (idle_sellers || cycle.observe_food_budget) {
         opening = buildObservation(registry_, service_, person, GameTime(day_, 8, sequence_ + 1), params);
+    }
+    if (cycle.observe_food_budget) {
+        const auto reference = foodPotential(*opening, config, Money(std::numeric_limits<std::int64_t>::max()),
+                                             current.food_required, true);
+        FoodBudgetObservation observation{reference.remaining_need, {}, initial_cash, false, false, false};
+        if (reference.purchase_credit == reference.remaining_need) observation.reference_cost = reference.cost;
+        for (const auto& row : opening->quotes) {
+            const auto& quote = row.quote;
+            if (quote.channel != TradeChannel::Retail ||
+                (quote.product != config.wheat && quote.product != config.bread)) continue;
+            observation.has_priced_offer = true;
+            observation.has_stock |= row.available.value() > 0;
+            const auto available = service_.merchantHandling(quote.seller, day_);
+            observation.has_seller_capacity |= !available || available->remaining.value() > 0;
+        }
+        output.budget_observation = observation;
+    }
+    if (idle_sellers) {
         handlingLimits(*opening, opening_handling, opening_idle);
         const auto full = foodPotential(*opening, config, initial_cash, current.food_required, true);
         const bool sellers = std::any_of(opening->quotes.begin(), opening->quotes.end(), [&](const auto& offer) {
