@@ -282,8 +282,30 @@ bool simulateDay(std::vector<Person>& people, std::vector<Business>& businesses,
         enter(DailyPhase::RawMaterials);
         std::map<economy::ActorId, economy::circulation::ProcurementResult> acquired;
         if (procurement) {
+            std::map<economy::QuoteId, economy::circulation::PrimaryInputSupplyRow*> observed_quotes;
+            if (procurement->supply_observation) {
+                auto& observation = *procurement->supply_observation;
+                observation.procurement_completed = false;
+                for (auto& row : observation.sellers) {
+                    const auto produced = produced_primary.find(row.seller);
+                    row.actual_output = produced == produced_primary.end() ? economy::Quantity(0) : produced->second.output;
+                    row.sold = economy::Quantity(0);
+                    row.available_before_procurement = runtime->ledger().saleableQuantity(row.seller, row.product);
+                    const auto quote = runtime->ledger().findQuote(
+                        row.seller, row.product, day, economy::TradeChannel::ProducerInput);
+                    if (quote) observed_quotes.emplace(quote->id, &row);
+                }
+            }
             for (const auto actor : phaseBusinesses(5, procurement->plans)) {
                 acquired.emplace(actor, runtime->procureInputs(*procurement, procurement->plans.at(actor)));
+            }
+            if (procurement->supply_observation) {
+                for (const auto& trade : runtime->ledger().recentTrades(day)) {
+                    if (trade.time.day != day || trade.time.phase != 5) continue;
+                    const auto row = observed_quotes.find(trade.quote_id);
+                    if (row != observed_quotes.end()) row->second->sold = row->second->sold.add(trade.quantity);
+                }
+                procurement->supply_observation->procurement_completed = true;
             }
         } else {
             // 貿易ルートによる商品移動

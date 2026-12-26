@@ -248,7 +248,7 @@ Quantity ConfiguredVillage::wheatCapacity(ActorId farm, std::uint64_t day) const
     return Quantity(exercise_ == VillageExercise::WheatShock && day >= 31 && day <= 60 ? batches / 2 : batches);
 }
 
-std::map<ActorId, BusinessPlan> ConfiguredVillage::plan(std::uint64_t day, const RuntimeGoods& goods) const {
+std::vector<MaterialOffer> ConfiguredVillage::expectedProducerInputs(std::uint64_t day) const {
     const auto& config = fixture_.settings.values();
     std::vector<MaterialOffer> expected_inputs;
     std::uint64_t quote_id = 0;
@@ -261,6 +261,12 @@ std::map<ActorId, BusinessPlan> ConfiguredVillage::plan(std::uint64_t day, const
         expected_inputs.push_back({Quote{QuoteId(++quote_id), setup.seller, setup.product,
             prices_.at(key), day, day, setup.channel, setup.store}, forecast});
     }
+    return expected_inputs;
+}
+
+std::map<ActorId, BusinessPlan> ConfiguredVillage::plan(std::uint64_t day, const RuntimeGoods& goods) const {
+    const auto& config = fixture_.settings.values();
+    const auto expected_inputs = expectedProducerInputs(day);
     std::map<ActorId, BusinessPlan> plans;
     for (const auto& [actor_id, producer] : config.producers) {
         const auto& recipe = config.recipes.at(producer.recipe);
@@ -317,7 +323,7 @@ MerchantProductFacts ConfiguredVillage::merchantFacts(ActorId merchant, std::uin
         {}, Money(5), {prices_.at(key), min_price, max_price, fixed, 500, 1000, 250, 700}};
 }
 
-VillageDay ConfiguredVillage::prepare(std::uint64_t day, const RuntimeGoods& goods) const {
+VillageDay ConfiguredVillage::prepare(std::uint64_t day, const RuntimeGoods& goods, bool observe_primary_inputs) const {
     const auto& settings = fixture_.settings;
     const auto limit = standard_ ? standard_->order_limit : order_limit;
     const auto meal_limit = standard_ ? standard_->meal_limit : 64;
@@ -359,6 +365,19 @@ VillageDay ConfiguredVillage::prepare(std::uint64_t day, const RuntimeGoods& goo
         } else {
             result.procurement.plans.emplace(actor_id, ProcurementPlan{plan_for_business, replacement});
             result.processing.plans.emplace(actor_id, plan_for_business);
+        }
+    }
+    if (observe_primary_inputs) {
+        auto& observation = result.procurement.supply_observation.emplace();
+        for (const auto& offer : expectedProducerInputs(day)) {
+            const auto& quote = offer.quote;
+            const auto primary = result.primary.plans.find(quote.seller);
+            if (primary == result.primary.plans.end()) continue;
+            const auto& recipe = settings.values().recipes.at(primary->second.recipe);
+            if (quote.product != recipe.output || quote.product == settings.values().products.tools) continue;
+            observation.sellers.push_back({quote.seller, quote.product, offer.available,
+                primary->second.planned_batches.multiply(recipe.units_per_batch),
+                goods.ledger().saleableQuantity(quote.seller, quote.product)});
         }
     }
     for (const auto& [actor_id, life] : people_) result.employment.plan.looking_for_work.insert(actor_id);

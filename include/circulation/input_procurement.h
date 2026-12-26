@@ -29,6 +29,22 @@ struct ProcurementResult {
     std::optional<OperatingReason> blocked_operation;
 };
 
+struct PrimaryInputSupplyRow {
+    ActorId seller;
+    ProductId product;
+    Quantity capacity_offer; // synthetic planning offer, not a reservation
+    Quantity planned_output;
+    Quantity opening_stock;
+    Quantity actual_output{0};
+    Quantity available_before_procurement{0};
+    Quantity sold{0};
+};
+
+struct PrimaryInputSupplyObservation {
+    std::vector<PrimaryInputSupplyRow> sellers;
+    bool procurement_completed = false;
+};
+
 struct ProcurementCycle {
     std::uint64_t day;
     std::string run_id;
@@ -38,6 +54,7 @@ struct ProcurementCycle {
     std::vector<ProcurementQuote> quotes;
     std::map<ActorId, ProcurementPlan> plans;
     std::map<ActorId, ProcurementResult> results{};
+    std::optional<PrimaryInputSupplyObservation> supply_observation{};
 };
 
 } // namespace economy::circulation
