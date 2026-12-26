@@ -17,6 +17,7 @@ struct Cell {
     bool disrupt_wage;
     bool keep_wage_disrupted = false;
     bool observe = true;
+    VillageExercise price_exercise = VillageExercise::FreeMarket;
 };
 
 struct DayObservation {
@@ -27,6 +28,19 @@ struct DayObservation {
     bool has_stock;
     std::int64_t spending;
     std::int64_t fulfilled;
+    std::int64_t wholesale_price;
+    std::int64_t net_wage;
+    std::int64_t tax;
+    std::int64_t support;
+    std::int64_t loan_principal;
+    std::int64_t resident_closing_cash;
+    std::int64_t restock_spending;
+    std::int64_t shop_closing_cash;
+    std::int64_t shop_closing_stock;
+    std::int64_t wholesale_closing_stock;
+    std::int64_t shop_sales;
+    std::int64_t shop_cost_of_sales;
+    std::int64_t shop_profit;
 };
 
 struct Result {
@@ -41,7 +55,7 @@ std::string readJournal(const std::filesystem::path& path) {
 }
 
 void runCell(const Cell& cell, Result& result) {
-    ConfiguredVillage village(Money(0));
+    ConfiguredVillage village(Money(0), Money(100), cell.price_exercise);
     const auto& fixture = village.fixture();
     const auto actor = [&](const char* key) { return fixture.registry.actorByKey(key).id; };
     const auto resident = actor("p1"), employer = actor("farm"), supplier = actor("bakery"),
@@ -90,6 +104,7 @@ void runCell(const Cell& cell, Result& result) {
         const bool suppress_supply = day == 2 && cell.disrupt_supply;
         const bool suppress_wage = (day == 2 && cell.disrupt_wage) || (day >= 3 && cell.keep_wage_disrupted);
         const bool financing = day == 4 && !cell.keep_wage_disrupted;
+        const auto prior_accounts = goods->accounting(shop);
         const auto household_cash = goods->cash(resident), employer_cash = goods->cash(employer),
                    supplier_cash = goods->cash(supplier), government_cash = goods->cash(gov),
                    lender_cash = goods->cash(creditor), shop_cash = goods->cash(shop),
@@ -213,6 +228,17 @@ void runCell(const Cell& cell, Result& result) {
         EXPECT_EQ(goods->cash(creditor), lender_cash - principal);
         EXPECT_EQ(goods->cash(supplier), supplier_cash + wholesale_cost);
         EXPECT_EQ(goods->cash(shop), shop_cash + spending - wholesale_cost);
+        const auto accounts = goods->accounting(shop);
+        const auto shop_sales = accounts.sales.subtract(prior_accounts.sales).value();
+        const auto cost_of_sales = accounts.cost_of_sales.subtract(prior_accounts.cost_of_sales).value();
+        std::int64_t book_sold = 0;
+        for (const auto& row : goods->costHistory()) {
+            if (row.time.day == day && row.actor == shop && row.product == bread && row.kind == CostEntryKind::Sale) {
+                book_sold += row.cost.value();
+            }
+        }
+        EXPECT_EQ(shop_sales, spending);
+        EXPECT_EQ(cost_of_sales, book_sold);
         const auto& bought = stages.households.purchases.at(resident);
         EXPECT_EQ(bought.spending.value(), spending);
         const auto meal = ledger.lastCommittedLife(resident);
@@ -258,7 +284,10 @@ void runCell(const Cell& cell, Result& result) {
             }
         }
         result.days.push_back({price, household_cash, budget.opening_cash.value(), acquired, budget.has_stock,
-                               spending, meal->fulfilled.value()});
+                               spending, meal->fulfilled.value(), wholesale_price, wage_net, tax, support, principal,
+                               goods->cash(resident), wholesale_cost, goods->cash(shop), goods->balance(shop, "パン"),
+                               goods->balance(supplier, "パン"), shop_sales, cost_of_sales,
+                               accounts.profit - prior_accounts.profit});
         std::cout << "EWI_RECOVERY," << cell.name << ',' << day << ',' << price << ',' << household_cash << ','
                   << wage_net << ',' << tax << ',' << support << ',' << principal << ',' << budget.opening_cash.value()
                   << ',' << budget.has_stock << ',' << acquired << ',' << spending << ',' << goods->cash(resident)
@@ -294,6 +323,44 @@ TEST(EwiRecoveryTest, SeparatesShocksAndFollowsCommittedFoodAndCashAfterRelease)
     Result unobserved;
     ASSERT_NO_FATAL_FAILURE(runCell({"control-off", false, false, false, false}, unobserved));
     EXPECT_EQ(unobserved.journal, control.journal);
+}
+
+
+TEST(EwiRecoveryTest, ComparesEndogenousAndFixedRetailPriceUnderTheSameRestockingRules) {
+    Result endogenous, fixed;
+    ASSERT_NO_FATAL_FAILURE(runCell({"endogenous", false, false}, endogenous));
+    ASSERT_NO_FATAL_FAILURE(runCell({"fixed", false, false, false, true, VillageExercise::Control}, fixed));
+    ASSERT_EQ(endogenous.days.size(), 4U);
+    ASSERT_EQ(fixed.days.size(), endogenous.days.size());
+    const auto same_nonprice = [](const DayObservation& day) {
+        return std::tie(day.wholesale_price, day.net_wage, day.tax, day.support, day.loan_principal);
+    };
+    const auto same_day1 = [&](const DayObservation& day) {
+        return std::tuple_cat(same_nonprice(day), std::tie(day.reference_price, day.opening_cash, day.before_purchase,
+            day.replenished, day.has_stock, day.spending, day.fulfilled, day.resident_closing_cash, day.restock_spending,
+            day.shop_closing_cash, day.shop_closing_stock, day.wholesale_closing_stock,
+            day.shop_sales, day.shop_cost_of_sales, day.shop_profit));
+    };
+    EXPECT_EQ(same_day1(endogenous.days[0]), same_day1(fixed.days[0]));
+    bool changed_offer = false;
+    for (std::size_t i = 0; i < endogenous.days.size(); ++i) {
+        SCOPED_TRACE(i + 1);
+        EXPECT_EQ(same_nonprice(endogenous.days[i]), same_nonprice(fixed.days[i]));
+        EXPECT_EQ(fixed.days[i].reference_price, 8);
+        changed_offer |= endogenous.days[i].reference_price != fixed.days[i].reference_price;
+        const auto write = [i](const char* label, const DayObservation& day) {
+            std::cout << "RETAIL_MARGIN," << label << ',' << i + 1 << ',' << day.reference_price << ','
+                      << day.wholesale_price << ',' << day.before_purchase << ',' << day.resident_closing_cash << ','
+                      << day.replenished << ',' << day.has_stock << ',' << day.shop_closing_stock << ','
+                      << day.wholesale_closing_stock << ',' << day.spending << ',' << day.fulfilled << ','
+                      << day.restock_spending << ',' << day.shop_sales << ',' << day.shop_cost_of_sales << ','
+                      << day.shop_sales - day.shop_cost_of_sales << ',' << day.shop_profit << ',' << day.shop_closing_cash
+                      << '\n';
+        };
+        write("endogenous", endogenous.days[i]);
+        write("fixed", fixed.days[i]);
+    }
+    EXPECT_TRUE(changed_offer);
 }
 
 } // namespace
