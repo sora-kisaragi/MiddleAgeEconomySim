@@ -84,8 +84,9 @@ const std::vector<ActorId>& DecisionDriver::enterPhase(unsigned phase, std::vect
     if (!actors.empty()) std::rotate(actors.begin(), actors.begin() + (day_ - 1) % actors.size(), actors.end());
     const bool reverse_people = (phase == 3 && reverse_job_seekers_) ||
                                 (phase == 8 && reverse_household_buyers_);
-    if (reverse_people && std::all_of(actors.begin(), actors.end(), [&](ActorId actor) {
-            return registry_.actor(actor).kind == ActorKind::Person;
+    const bool reverse_businesses = phase == 5 && reverse_input_buyers_;
+    if ((reverse_people || reverse_businesses) && std::all_of(actors.begin(), actors.end(), [&](ActorId actor) {
+            return registry_.actor(actor).kind == (reverse_businesses ? ActorKind::Business : ActorKind::Person);
         })) {
         std::reverse(actors.begin(), actors.end());
     }

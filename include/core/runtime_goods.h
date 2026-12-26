@@ -25,13 +25,22 @@ struct CompletedLifeDay;
 struct EconomicCycle;
 struct EconomyDay;
 
+struct LocalPrimaryInputLimits {
+    ActorId seller;
+    ProductId product;
+    std::map<ActorId, Quantity> maximum_by_buyer;
+};
+
 // Explicit in-memory research switches. All-off is the production default.
 struct LocalOrderTrial {
     bool reverse_job_seekers = false;
     bool reverse_household_buyers = false;
     bool reverse_equal_price_inputs = false;
+    bool reverse_input_buyers = false;
+    std::optional<LocalPrimaryInputLimits> input_limits{};
     bool active() const noexcept {
-        return reverse_job_seekers || reverse_household_buyers || reverse_equal_price_inputs;
+        return reverse_job_seekers || reverse_household_buyers || reverse_equal_price_inputs ||
+            reverse_input_buyers || input_limits.has_value();
     }
 };
 }

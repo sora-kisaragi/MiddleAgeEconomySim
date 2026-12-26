@@ -42,6 +42,8 @@ class ConfiguredVillage {
 public:
     explicit ConfiguredVillage(Money household_opening_cash = Money(25), Money enterprise_opening_cash = Money(100),
                                VillageExercise exercise = VillageExercise::FreeMarket);
+    // Explicit fixture for local four-person comparisons; the normal CLI does not use this overload.
+    explicit ConfiguredVillage(FourPersonFixture local_fixture);
     explicit ConfiguredVillage(StandardVillageInput input, VillageConditionId condition = VillageConditionId::Baseline);
     const FourPersonFixture& fixture() const noexcept { return fixture_; }
     GoodsSetup goodsSetup() const;

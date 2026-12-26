@@ -135,6 +135,14 @@ ConfiguredVillage::ConfiguredVillage(StandardVillageInput input, VillageConditio
     initializeProjection();
 }
 
+ConfiguredVillage::ConfiguredVillage(FourPersonFixture local_fixture)
+    : fixture_(std::move(local_fixture)), exercise_(VillageExercise::FreeMarket) {
+    if (fixture_.registry.population() != 4) {
+        throw std::invalid_argument("local village fixture must have four people");
+    }
+    initializeProjection();
+}
+
 const MerchantPreferenceRanges& ConfiguredVillage::merchantPreferences() const {
     return standard_ ? standard_->merchant_preferences : preferences;
 }
