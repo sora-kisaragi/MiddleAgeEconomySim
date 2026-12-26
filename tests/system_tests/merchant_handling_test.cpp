@@ -1,10 +1,15 @@
+#include "circulation/configured_village.h"
 #include "circulation/employment.h"
 #include "circulation/fixture.h"
 #include "circulation/merchant_handling.h"
 #include "core/settlement_service.h"
 #include "system/simulation.h"
 
+#include <array>
+#include <chrono>
+#include <fstream>
 #include <gtest/gtest.h>
+#include <iterator>
 
 using namespace economy;
 
@@ -213,6 +218,202 @@ TEST(MerchantHandlingTest, ConfiguredDayReservesRoomForSalesWhenRestocking) {
     EXPECT_EQ(trades.front().time.phase, 7u);
     for (auto row = trades.begin() + 1; row != trades.end(); ++row) EXPECT_EQ(row->time.phase, 8u);
     EXPECT_TRUE(runtime->audit());
+}
+
+TEST(MerchantHandlingTest, ObservesBudgetRoutingBetweenTwoProductsInACommittedDay) {
+    using namespace economy::circulation;
+    struct Cell {
+        const char* name;
+        bool publish_wheat;
+        std::int64_t wheat_retail;
+        bool observe;
+    };
+    const Cell cells[] = {{"below-target", true, 7, true}, {"no-wheat-offer", false, 7, true},
+                          {"attractive-wheat", true, 8, true}, {"below-target-off", true, 7, false}};
+    constexpr std::int64_t shop_owner_labor = 2;
+    constexpr std::int64_t shop_opening_handling = 8;
+    std::string common_opening, baseline_journal;
+    for (const auto& cell : cells) {
+        SCOPED_TRACE(cell.name);
+        auto configured = fourPersonFixture();
+        const auto configured_actor = [&](const char* key) { return configured.registry.actorByKey(key).id; };
+        const auto configured_shop = configured_actor("merchant");
+        const auto& products = configured.settings.values().products;
+        configured.quotes.at("bread-wholesale").price = Money(7);
+        configured.quotes.emplace("wheat-retail", FixtureQuote{configured_shop, products.wheat,
+            TradeChannel::Retail, Money(cell.wheat_retail), configured.registry.storeFor(configured_shop)});
+        if (cell.publish_wheat) {
+            configured.quotes.emplace("wheat-wholesale", FixtureQuote{configured_actor("farm"), products.wheat,
+                TradeChannel::Wholesale, Money(7), {}});
+        }
+        configured.opening_cash.at(configured.registry.accountFor(configured_shop).id) = Money(17);
+        configured.opening_cash.at(configured.registry.accountFor(configured_actor("government")).id) = Money(83);
+        ConfiguredVillage village(std::move(configured));
+        const auto& fixture = village.fixture();
+        const auto& registry = fixture.registry;
+        const auto actor = [&](const char* key) { return registry.actorByKey(key).id; };
+        const auto farm = actor("farm"), bakery = actor("bakery"), shop = actor("merchant");
+        const auto wheat = fixture.settings.values().products.wheat;
+        const auto bread = fixture.settings.values().products.bread;
+        auto stock = village.goodsSetup();
+        stock.balances.emplace(std::make_pair(farm, wheat), Quantity(3));
+        stock.balances.emplace(std::make_pair(bakery, bread), Quantity(3));
+        stock.balances.emplace(std::make_pair(shop, bread), Quantity(1));
+        stock.book_values.emplace(std::make_pair(shop, bread), Money(7));
+        for (const auto& [person, life] : fixture.settings.values().life) {
+            stock.balances.emplace(std::make_pair(person, bread), Quantity(1));
+        }
+        auto goods = std::make_shared<RuntimeGoods>(registry, stock, fixture.product_labels,
+                                                    fixture.opening_cash, fixture.fiscal);
+        std::vector<Person> people;
+        std::vector<Business> businesses;
+        Government government;
+        LoanProvider lender;
+        Market market;
+        village.initialize(people, businesses, government, lender, market);
+        village.install(*goods);
+        for (auto& person : people) person.runtime_goods = goods;
+        for (auto& business : businesses) business.runtime_goods = goods;
+        government.runtime_goods = lender.runtime_goods = goods;
+        market.bindGoods(goods);
+        std::vector<TradeRoute> routes;
+
+        const auto path = std::filesystem::temp_directory_path() / ("restock-budget-" +
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".journal");
+        struct Cleanup {
+            std::filesystem::path path;
+            ~Cleanup() { std::error_code ignored; std::filesystem::remove(path, ignored); }
+        } cleanup{path};
+        const auto read = [&] {
+            std::ifstream in(path, std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        };
+        goods->startJournal(std::make_shared<SettlementJournal>(path), "local-two-product-budget");
+        goods->beginDay(1);
+        const auto opening = read();
+        ASSERT_FALSE(opening.empty());
+        if (common_opening.empty()) common_opening = opening;
+        EXPECT_EQ(opening, common_opening);
+        const auto& ledger = goods->ledger();
+        EXPECT_EQ(goods->totalCash(), fixture.cash_total.value());
+        ASSERT_EQ(goods->cash(shop), 17);
+        ASSERT_EQ(ledger.saleableQuantity(farm, wheat), Quantity(3));
+        ASSERT_EQ(ledger.saleableQuantity(bakery, bread), Quantity(3));
+        ASSERT_EQ(ledger.saleableQuantity(shop, wheat), Quantity(0));
+        ASSERT_EQ(ledger.saleableQuantity(shop, bread), Quantity(1));
+
+        auto day = village.prepare(1, *goods);
+        day.primary.plans.clear();
+        day.procurement.plans.clear();
+        day.processing.plans.clear();
+        auto& employment = day.employment.plan;
+        employment.businesses = {{shop, EmploymentTarget{
+            Quantity(shop_owner_labor), Quantity(shop_owner_labor), Quantity(shop_owner_labor), Money(2), Money(0)}}};
+        employment.looking_for_work.clear();
+        employment.allowed_employers.clear();
+        day.restock.preferences = {{1, 1}, {1000, 1000}, {0, 0}};
+        const auto facts = [](ProductId product, std::int64_t demand, std::int64_t retail) {
+            return MerchantProductFacts{product, Quantity(demand), {}, Quantity(0), Money(0), {}, Money(7),
+                                        {Money(retail), Money(1), Money(100)}};
+        };
+        // List bread first so the planner must order by shortage share rather than the fixture's input order.
+        day.restock.merchants.at(shop) = {{facts(bread, 2, 8), facts(wheat, 1, cell.wheat_retail)},
+                                         Money(10), Money(0)};
+        day.restock.observe_limits = cell.observe;
+        auto pipeline = day.stages();
+        pipeline.funding = [] {};
+        pipeline.distribution = [] {};
+        ASSERT_TRUE(simulateDay(people, businesses, market, government, lender, routes, nullptr, std::move(pipeline)));
+        village.close(day, *goods, market);
+        goods->commitDay(1);
+        ASSERT_EQ(ledger.lastCommittedDay(), 1U);
+        ASSERT_TRUE(goods->audit());
+        EXPECT_EQ(goods->totalCash(), fixture.cash_total.value());
+        EXPECT_TRUE(goods->incomeHistory().empty());
+        EXPECT_TRUE(goods->loanHistory().empty());
+        EXPECT_TRUE(goods->spendingHistory().empty());
+
+        const auto& restocked = day.restock.results.at(shop);
+        EXPECT_LE(restocked.spending.value(), 7);
+        EXPECT_EQ(goods->cash(shop), 17 - restocked.spending.value());
+        std::array<std::int64_t, 2> acquired{}, spent{};
+        for (const auto& trade : goods->trades()) {
+            EXPECT_EQ(trade.time.phase, 7U);
+            EXPECT_EQ(trade.buyer, shop);
+            ASSERT_TRUE(trade.product == wheat || trade.product == bread);
+            const auto i = trade.product == wheat ? 0U : 1U;
+            EXPECT_EQ(trade.seller, i == 0U ? farm : bakery);
+            EXPECT_EQ(trade.unit_price, Money(7));
+            acquired[i] += trade.quantity.value();
+            spent[i] += trade.amount.value();
+        }
+        EXPECT_EQ(restocked.spending.value(), spent[0] + spent[1]);
+        const auto handling = ledger.merchantHandling(shop, 1);
+        ASSERT_TRUE(handling);
+        EXPECT_EQ(handling->handled.value(), acquired[0] + acquired[1]);
+        EXPECT_EQ(handling->labor_used.value(), (handling->handled.value() + 3) / 4);
+        const auto owner = *registry.actor(shop).owner_person_id;
+        std::int64_t allocated = 0;
+        for (const auto& entry : ledger.laborHistory()) {
+            if (entry.employer != shop || entry.kind != LaborEntryKind::Allocated) continue;
+            EXPECT_EQ(entry.worker, owner);
+            EXPECT_EQ(entry.time.day, 1U);
+            EXPECT_EQ(entry.time.phase, 3U);
+            EXPECT_EQ(entry.wage, Money(0));
+            allocated += entry.units.value();
+        }
+        EXPECT_EQ(allocated, shop_owner_labor);
+        for (const auto i : {0U, 1U}) {
+            const auto product = i == 0U ? wheat : bread;
+            const auto supplier = i == 0U ? farm : bakery;
+            const auto wholesale = ledger.findQuote(supplier, product, 1, TradeChannel::Wholesale);
+            ASSERT_EQ(wholesale.has_value(), i == 1U || cell.publish_wheat);
+            if (wholesale) {
+                EXPECT_EQ(wholesale->unit_price, Money(7));
+            }
+            const auto retail = ledger.findQuote(shop, product, 1, TradeChannel::Retail);
+            ASSERT_TRUE(retail);
+            EXPECT_EQ(retail->unit_price, Money(i == 0U ? cell.wheat_retail : 8));
+            EXPECT_EQ(ledger.saleableQuantity(supplier, product).value(), 3 - acquired[i]);
+            EXPECT_EQ(ledger.saleableQuantity(shop, product).value(), static_cast<std::int64_t>(i) + acquired[i]);
+            EXPECT_EQ(goods->cash(supplier), 100 + spent[i]);
+            const auto secured = restocked.secured.find(product);
+            EXPECT_EQ(secured == restocked.secured.end() ? 0 : secured->second.value(), acquired[i]);
+            const auto intent = ledger.productIntent(shop, 1, product);
+            if (intent) {
+                EXPECT_EQ(intent->purchased_units.value(), acquired[i]);
+                EXPECT_EQ(intent->spent.value(), spent[i]);
+            } else {
+                EXPECT_EQ(acquired[i], 0);
+            }
+            if (cell.observe) {
+                const auto& limits = restocked.observed_limits.at(product);
+                EXPECT_EQ(limits.margin_bps, 1000);
+                EXPECT_EQ(limits.target, Quantity(i + 1));
+                EXPECT_EQ(limits.desired, Quantity(1));
+                EXPECT_EQ(limits.handling.value(), shop_opening_handling - (i == 0U ? 0 : acquired[0]));
+                std::cout << "BUDGET_ROUTE," << cell.name << ',' << (i == 0U ? "wheat" : "bread")
+                          << ',' << wholesale.has_value() << ',' << retail->unit_price.value() << ','
+                          << limits.handling.value() << ',' << limits.target.value() << ',' << limits.desired.value()
+                          << ',' << limits.usable_budget.value() << ',' << intent.has_value() << ',' << acquired[i]
+                          << ',' << spent[i] << ',' << goods->cash(shop) << ','
+                          << ledger.saleableQuantity(shop, product).value() << '\n';
+            }
+        }
+        for (const auto& trace : ledger.committedDecisionDay(1)) {
+            if (trace.actor == shop && trace.time.phase == 7 && trace.kind == DecisionTraceKind::Choice) {
+                std::cout << "BUDGET_ROUTE_CHOICE," << cell.name << ',' << trace.candidate_id << ',' << trace.reason << '\n';
+            }
+        }
+        const auto journal = read();
+        ASSERT_FALSE(journal.empty());
+        if (!cell.observe) {
+            EXPECT_TRUE(restocked.observed_limits.empty());
+            EXPECT_EQ(journal, baseline_journal);
+        } else if (cell.publish_wheat && cell.wheat_retail == 7) {
+            baseline_journal = journal;
+        }
+    }
 }
 
 } // namespace
