@@ -6,6 +6,8 @@
 #include "system/simulation.h"
 
 #include <chrono>
+#include <fstream>
+#include <iostream>
 #include <gtest/gtest.h>
 
 using namespace economy;
@@ -385,6 +387,151 @@ TEST(HouseholdCirculationTest, PreviousMealConstrainsNextDayPaidWorkAndFoodOnlyW
             EXPECT_EQ(committed->fulfilled, meal.fulfilled);
             EXPECT_TRUE(runtime->audit());
             EXPECT_TRUE(runtime->loans().empty());
+        }
+    }
+}
+
+
+TEST(HouseholdCirculationTest, SeparatesQuotedFoodCostFromSpendingInCommittedDay) {
+    struct Cell {
+        const char* name;
+        bool funded;
+        bool listed;
+        bool stocked;
+        bool staffed;
+        bool observe;
+    };
+    const Cell cells[] = {{"normal", true, true, true, true, true},
+        {"stock", true, true, false, true, true},
+        {"cash", false, true, true, true, true},
+        {"stock-and-cash", false, true, false, true, true},
+        {"no-capacity", true, true, true, false, true},
+        {"no-price", true, false, true, true, true},
+        {"observation-off", true, true, true, true, false}};
+    std::string normal_journal;
+    for (const auto& cell : cells) {
+        SCOPED_TRACE(cell.name);
+        ConfiguredVillage village(Money(10));
+        const auto& fixture = village.fixture();
+        const auto buyer = fixture.registry.actorByKey("p0").id;
+        const auto shop = fixture.registry.actorByKey("merchant").id;
+        const auto govt = fixture.registry.actorByKey("government").id;
+        const auto bread = fixture.settings.values().products.bread;
+        auto goods = village.goodsSetup();
+        for (const auto& [resident, values] : fixture.settings.values().life) {
+            if (resident != buyer) goods.balances.emplace(std::make_pair(resident, bread), Quantity(1));
+        }
+        if (cell.stocked) goods.balances.emplace(std::make_pair(shop, bread), Quantity(1));
+        auto cash = fixture.opening_cash;
+        const auto account = [&](ActorId actor) { return fixture.registry.accountFor(actor).id; };
+        if (!cell.funded) {
+            cash.at(account(buyer)) = Money(7);
+            cash.at(account(govt)) = cash.at(account(govt)).add(Money(3));
+        }
+        auto runtime = std::make_shared<RuntimeGoods>(fixture.registry, std::move(goods), fixture.product_labels,
+                                                     cash, fixture.fiscal);
+        std::vector<Person> people;
+        std::vector<Business> businesses;
+        Government government;
+        LoanProvider lender;
+        Market market;
+        std::vector<TradeRoute> routes;
+        village.initialize(people, businesses, government, lender, market);
+        village.install(*runtime);
+        government.daily_budget = 0;
+        market.bindGoods(runtime);
+        for (auto& person : people) person.runtime_goods = runtime;
+        for (auto& business : businesses) business.runtime_goods = runtime;
+        government.runtime_goods = lender.runtime_goods = runtime;
+        const auto path = std::filesystem::temp_directory_path() /
+            ("food-budget-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".journal");
+        struct Cleanup {
+            std::filesystem::path path;
+            ~Cleanup() { std::error_code error; std::filesystem::remove(path, error); }
+        } cleanup{path};
+        runtime->startJournal(std::make_shared<SettlementJournal>(path), "food-budget-test");
+
+        ASSERT_EQ(runtime->totalCash(), fixture.cash_total.value());
+        ASSERT_EQ(runtime->balance(buyer, "パン"), 0);
+        runtime->beginDay(1);
+        auto stages = village.prepare(1, *runtime);
+        stages.households.observe_food_budget = cell.observe;
+        ASSERT_EQ(stages.households.retail.size(), 1u);
+        EXPECT_EQ(stages.households.retail.front().price, Money(8));
+        const auto retail = stages.households.retail;
+        if (!cell.listed) stages.households.retail.clear();
+        auto& employment = stages.employment.plan;
+        employment.businesses.clear();
+        employment.looking_for_work.clear();
+        employment.allowed_employers.clear();
+        if (cell.staffed) {
+            employment.businesses.emplace(shop, EmploymentTarget{Quantity(1), Quantity(1), Quantity(1),
+                                                                  Money(2), Money(0)});
+        }
+        stages.primary.plans.clear();
+        stages.procurement.plans.clear();
+        stages.processing.plans.clear();
+        // Keep wholesale price quotes; omit automatic restocking and its retail publication.
+        stages.restock.merchants.clear();
+        auto pipeline = stages.stages();
+        pipeline.funding = [] {};
+        pipeline.distribution = [] {};
+        ASSERT_TRUE(simulateDay(people, businesses, market, government, lender, routes, nullptr, std::move(pipeline)));
+        if (!cell.listed) {
+            // Publish after the shopping phase; the next-day book still requires
+            // a lawful listing for today's store when the day is committed.
+            stages.households.retail = retail;
+            runtime->openRetailQuotes(stages.households);
+        }
+        village.close(stages, *runtime, market);
+        runtime->commitDay(1);
+        ASSERT_EQ(runtime->ledger().lastCommittedDay(), 1u);
+        ASSERT_TRUE(runtime->audit());
+        EXPECT_EQ(runtime->totalCash(), fixture.cash_total.value());
+        EXPECT_TRUE(runtime->incomeHistory().empty());
+        EXPECT_TRUE(runtime->ledger().spendingHistory().empty());
+        EXPECT_TRUE(runtime->loans().empty());
+        const auto& observation = stages.households.purchases.at(buyer);
+        const auto purchased = cell.funded && cell.listed && cell.stocked && cell.staffed;
+        EXPECT_EQ(observation.spending, Money(purchased ? 8 : 0));
+        EXPECT_EQ(observation.secured, Quantity(purchased ? 2 : 0));
+        const auto meal = runtime->ledger().lastCommittedLife(buyer);
+        ASSERT_TRUE(meal);
+        EXPECT_EQ(meal->fulfilled, observation.secured);
+        const auto trades = runtime->trades();
+        ASSERT_EQ(trades.size(), purchased ? 1u : 0u);
+        if (purchased) {
+            EXPECT_EQ(trades.front().time.phase, 8u);
+            EXPECT_EQ(trades.front().buyer, buyer);
+            EXPECT_EQ(trades.front().seller, shop);
+            EXPECT_EQ(trades.front().amount, observation.spending);
+        }
+        if (cell.observe) {
+            ASSERT_TRUE(observation.budget_observation);
+            const auto& budget = *observation.budget_observation;
+            EXPECT_EQ(budget.need_to_buy, Quantity(2));
+            EXPECT_EQ(budget.opening_cash, Money(cell.funded ? 10 : 7));
+            EXPECT_EQ(budget.reference_cost, cell.listed ? std::make_optional(Money(8)) : std::nullopt);
+            EXPECT_EQ(budget.has_priced_offer, cell.listed);
+            EXPECT_EQ(budget.has_stock, cell.listed && cell.stocked);
+            EXPECT_EQ(budget.has_seller_capacity, cell.listed && cell.staffed);
+            const auto& from_reserve = stages.households.purchases.at(fixture.registry.actorByKey("p1").id);
+            ASSERT_TRUE(from_reserve.budget_observation);
+            EXPECT_EQ(from_reserve.budget_observation->need_to_buy, Quantity(0));
+            EXPECT_EQ(from_reserve.budget_observation->reference_cost, std::make_optional(Money(0)));
+            std::cout << "FOOD_BUDGET," << cell.name << ',' << budget.need_to_buy.value() << ','
+                      << (budget.reference_cost ? std::to_string(budget.reference_cost->value()) : "null") << ','
+                      << budget.opening_cash.value() << ',' << budget.has_stock << ',' << budget.has_seller_capacity
+                      << ',' << observation.spending.value() << ',' << observation.secured.value() << '\n';
+        } else {
+            EXPECT_FALSE(observation.budget_observation);
+        }
+        std::ifstream replay(path, std::ios::binary);
+        const std::string frames{std::istreambuf_iterator<char>(replay), std::istreambuf_iterator<char>()};
+        ASSERT_FALSE(frames.empty());
+        if (cell.name == std::string_view("normal")) normal_journal = frames;
+        if (!cell.observe) {
+            EXPECT_EQ(frames, normal_journal);
         }
     }
 }
