@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <string>
 #include <tuple>
 
@@ -18,6 +19,9 @@ struct Cell {
     bool keep_wage_disrupted = false;
     bool observe = true;
     VillageExercise price_exercise = VillageExercise::FreeMarket;
+    std::optional<Money> day_four_wholesale{};
+    bool observe_restock_limits = false;
+    bool verify_wholesale_rejections = false;
 };
 
 struct DayObservation {
@@ -41,10 +45,23 @@ struct DayObservation {
     std::int64_t shop_sales;
     std::int64_t shop_cost_of_sales;
     std::int64_t shop_profit;
+    std::int64_t shop_opening_cash;
+    std::int64_t shop_opening_stock;
+    std::int64_t supplier_opening_cash;
+    std::int64_t supplier_opening_stock;
+    std::int64_t supplier_closing_cash;
+    std::int64_t debt_remaining;
+    std::optional<MerchantRestockLimits> restock_limits;
+    std::int64_t confirmed_restock_budget;
+    std::int64_t household_opening_stock;
+    std::int64_t household_closing_stock;
+    std::int64_t household_purchases;
+    std::int64_t household_consumption;
 };
 
 struct Result {
     std::string first_day_journal;
+    std::string before_wholesale_change;
     std::string journal;
     std::vector<DayObservation> days;
 };
@@ -105,6 +122,7 @@ void runCell(const Cell& cell, Result& result) {
         const bool suppress_wage = (day == 2 && cell.disrupt_wage) || (day >= 3 && cell.keep_wage_disrupted);
         const bool financing = day == 4 && !cell.keep_wage_disrupted;
         const auto prior_accounts = goods->accounting(shop);
+        const auto household_stock = goods->balance(resident, "パン");
         const auto household_cash = goods->cash(resident), employer_cash = goods->cash(employer),
                    supplier_cash = goods->cash(supplier), government_cash = goods->cash(gov),
                    lender_cash = goods->cash(creditor), shop_cash = goods->cash(shop),
@@ -116,6 +134,7 @@ void runCell(const Cell& cell, Result& result) {
         goods->beginDay(day);
         auto stages = village.prepare(day, *goods);
         stages.households.observe_food_budget = cell.observe;
+        stages.restock.observe_limits = cell.observe_restock_limits;
         ASSERT_EQ(stages.households.retail.size(), 1U);
         const auto price = stages.households.retail.front().price.value();
         ASSERT_EQ(stages.restock.wholesale.size(), 1U);
@@ -146,7 +165,41 @@ void runCell(const Cell& cell, Result& result) {
         };
         pipeline.distribution = [] {};
         ASSERT_TRUE(simulateDay(people, businesses, market, government, lender, routes, nullptr, std::move(pipeline)));
-        village.close(stages, *goods, market);
+        if (day == 3 && cell.observe_restock_limits) {
+            result.before_wholesale_change = readJournal(path);
+            ASSERT_FALSE(result.before_wholesale_change.empty());
+        }
+        if (cell.verify_wholesale_rejections && (day == 2 || day == 3)) {
+            const auto invalid = [&](LocalWholesalePrice setting) {
+                const auto snapshot = readJournal(path);
+                const auto version = goods->ledger().stateVersion();
+                EXPECT_THROW(village.closeWithLocalWholesalePrice(stages, *goods, market, setting), std::invalid_argument);
+                EXPECT_EQ(goods->ledger().stateVersion(), version);
+                EXPECT_EQ(readJournal(path), snapshot);
+            };
+            if (day == 2) {
+                invalid({supplier, bread, 4, Money(4)});
+            } else {
+                invalid({supplier, bread, 3, Money(4)});
+                invalid({employer, bread, 4, Money(4)});
+                invalid({supplier, fixture.settings.values().products.wheat, 4, Money(4)});
+                invalid({supplier, bread, 4, Money(0)});
+                invalid({supplier, bread, 4, Money(static_cast<std::int64_t>(std::numeric_limits<int>::max()) + 1)});
+            }
+        }
+        if (cell.day_four_wholesale && day == 3) {
+            village.closeWithLocalWholesalePrice(stages, *goods, market, {supplier, bread, 4, *cell.day_four_wholesale});
+        } else {
+            village.close(stages, *goods, market);
+        }
+        if (day == 3 && cell.verify_wholesale_rejections) {
+            const auto staged = readJournal(path);
+            const auto version = goods->ledger().stateVersion();
+            EXPECT_THROW(village.closeWithLocalWholesalePrice(stages, *goods, market, (LocalWholesalePrice{
+                supplier, bread, 4, Money(8)})), std::invalid_argument);
+            EXPECT_EQ(goods->ledger().stateVersion(), version);
+            EXPECT_EQ(readJournal(path), staged);
+        }
         goods->commitDay(day);
 
         ASSERT_EQ(goods->ledger().lastCommittedDay(), day);
@@ -158,6 +211,22 @@ void runCell(const Cell& cell, Result& result) {
         }
         std::int64_t gross = 0, tax = 0, wage_net = 0, support = 0, principal = 0;
         const auto& ledger = goods->ledger();
+        if (cell.observe_restock_limits) {
+            const auto quote = ledger.findQuote(supplier, bread, day, TradeChannel::Wholesale);
+            ASSERT_TRUE(quote);
+            EXPECT_EQ(quote->unit_price.value(), wholesale_price);
+            if (day == 3 && cell.day_four_wholesale) {
+                ASSERT_TRUE(ledger.lastCommittedData().village);
+                const auto& next = *ledger.lastCommittedData().village;
+                EXPECT_EQ(next.effective_day, 4U);
+                const auto row = std::find_if(next.prices.begin(), next.prices.end(), [&](const auto& price_row) {
+                    return price_row.seller == supplier && price_row.product == bread &&
+                        price_row.channel == TradeChannel::Wholesale;
+                });
+                ASSERT_NE(row, next.prices.end());
+                EXPECT_EQ(row->price, *cell.day_four_wholesale);
+            }
+        }
         for (const auto& x : goods->incomeHistory()) {
             if (x.time.day != day) continue;
             EXPECT_EQ(x.time.phase, 3U);
@@ -193,6 +262,10 @@ void runCell(const Cell& cell, Result& result) {
         }
         EXPECT_EQ(principal, financing ? 3 : 0);
         EXPECT_EQ(goods->loans().size(), financing ? 1U : 0U);
+        std::int64_t residual_debt = 0;
+        for (const auto& loan : goods->loans()) {
+            if (loan.borrower == resident) residual_debt += loan.principal.value() + loan.accrued_interest.value();
+        }
 
         std::int64_t acquired = 0, wholesale_cost = 0, purchased = 0, spending = 0;
         for (const auto& x : goods->trades()) {
@@ -213,11 +286,22 @@ void runCell(const Cell& cell, Result& result) {
             }
         }
         const auto restocked = stages.restock.results.find(shop);
+        std::optional<MerchantRestockLimits> limits;
         ASSERT_EQ(restocked != stages.restock.results.end(), !suppress_supply);
         if (restocked != stages.restock.results.end()) {
             const auto row = restocked->second.secured.find(bread);
             EXPECT_EQ(row == restocked->second.secured.end() ? 0 : row->second.value(), acquired);
             EXPECT_EQ(restocked->second.spending.value(), wholesale_cost);
+            if (cell.observe_restock_limits) {
+                limits = restocked->second.observed_limits.at(bread);
+                EXPECT_LE(acquired, limits->desired.value());
+                EXPECT_LE(wholesale_cost, limits->usable_budget.value());
+                for (const auto& x : goods->trades()) {
+                    if (x.time.day == day && x.time.phase == 7) EXPECT_EQ(x.unit_price.value(), wholesale_price);
+                }
+            } else {
+                EXPECT_TRUE(restocked->second.observed_limits.empty());
+            }
         }
         EXPECT_LE(acquired, suppress_supply ? 0 : std::max<std::int64_t>(0, 1 - shop_stock));
         EXPECT_EQ(goods->balance(supplier, "パン"), supplier_stock - acquired);
@@ -231,7 +315,7 @@ void runCell(const Cell& cell, Result& result) {
         const auto accounts = goods->accounting(shop);
         const auto shop_sales = accounts.sales.subtract(prior_accounts.sales).value();
         const auto cost_of_sales = accounts.cost_of_sales.subtract(prior_accounts.cost_of_sales).value();
-        std::int64_t book_sold = 0;
+        std::int64_t book_sold = 0, consumed_bread = 0;
         for (const auto& row : goods->costHistory()) {
             if (row.time.day == day && row.actor == shop && row.product == bread && row.kind == CostEntryKind::Sale) {
                 book_sold += row.cost.value();
@@ -239,6 +323,13 @@ void runCell(const Cell& cell, Result& result) {
         }
         EXPECT_EQ(shop_sales, spending);
         EXPECT_EQ(cost_of_sales, book_sold);
+        for (const auto& entry : ledger.goodsHistory()) {
+            if (entry.time.day == day && entry.time.phase == 9 && entry.actor_id == resident &&
+                entry.product_id == bread && entry.kind == GoodsEntryKind::Consumption) {
+                consumed_bread += entry.quantity.value();
+            }
+        }
+        EXPECT_EQ(goods->balance(resident, "パン"), household_stock + purchased - consumed_bread);
         const auto& bought = stages.households.purchases.at(resident);
         EXPECT_EQ(bought.spending.value(), spending);
         const auto meal = ledger.lastCommittedLife(resident);
@@ -287,7 +378,10 @@ void runCell(const Cell& cell, Result& result) {
                                spending, meal->fulfilled.value(), wholesale_price, wage_net, tax, support, principal,
                                goods->cash(resident), wholesale_cost, goods->cash(shop), goods->balance(shop, "パン"),
                                goods->balance(supplier, "パン"), shop_sales, cost_of_sales,
-                               accounts.profit - prior_accounts.profit});
+                               accounts.profit - prior_accounts.profit, shop_cash, shop_stock, supplier_cash,
+                               supplier_stock, goods->cash(supplier), residual_debt, limits,
+                               suppress_supply ? 0 : stages.restock.merchants.at(shop).confirmed_stock_budget->value(),
+                               household_stock, goods->balance(resident, "パン"), purchased, consumed_bread});
         std::cout << "EWI_RECOVERY," << cell.name << ',' << day << ',' << price << ',' << household_cash << ','
                   << wage_net << ',' << tax << ',' << support << ',' << principal << ',' << budget.opening_cash.value()
                   << ',' << budget.has_stock << ',' << acquired << ',' << spending << ',' << goods->cash(resident)
@@ -361,6 +455,75 @@ TEST(EwiRecoveryTest, ComparesEndogenousAndFixedRetailPriceUnderTheSameRestockin
         write("fixed", fixed.days[i]);
     }
     EXPECT_TRUE(changed_offer);
+}
+
+TEST(EwiRecoveryTest, SeparatesWholesaleChangeFromTheRetailPricingRegimeThroughTheCommittedBook) {
+    for (const auto exercise : {VillageExercise::FreeMarket, VillageExercise::Control}) {
+        const auto fixed = exercise == VillageExercise::Control;
+        SCOPED_TRACE(fixed ? "fixed" : "endogenous");
+        Result ordinary, low, flat, high;
+        ASSERT_NO_FATAL_FAILURE(runCell({"wholesale-default", false, false, false, true, exercise}, ordinary));
+        ASSERT_NO_FATAL_FAILURE(runCell({"wholesale-low", false, false, false, true, exercise, Money(4), true, !fixed}, low));
+        ASSERT_NO_FATAL_FAILURE(runCell({"wholesale-flat", false, false, false, true, exercise, Money(5), true}, flat));
+        ASSERT_NO_FATAL_FAILURE(runCell({"wholesale-high", false, false, false, true, exercise, Money(8), true}, high));
+        ASSERT_EQ(ordinary.days.size(), 4U);
+        ASSERT_EQ(low.days.size(), 4U);
+        ASSERT_EQ(flat.days.size(), 4U);
+        ASSERT_EQ(high.days.size(), 4U);
+        EXPECT_EQ(ordinary.journal, flat.journal);
+        EXPECT_EQ(low.before_wholesale_change, flat.before_wholesale_change);
+        EXPECT_EQ(high.before_wholesale_change, flat.before_wholesale_change);
+        const auto& anchor = flat.days.back();
+        const auto common = [](const DayObservation& d) {
+            const auto& l = d.restock_limits.value();
+            return std::tie(d.reference_price, d.net_wage, d.tax, d.support, d.loan_principal, d.opening_cash,
+                            d.before_purchase, d.shop_opening_cash, d.shop_opening_stock,
+                            d.supplier_opening_cash, d.supplier_opening_stock, d.household_opening_stock,
+                            l.handling, l.target, l.desired, d.confirmed_restock_budget, l.margin_bps);
+        };
+        for (const auto& entry : {std::make_pair(4, &low), std::make_pair(5, &flat), std::make_pair(8, &high)}) {
+            const auto& result = *entry.second;
+            for (std::size_t i = 0; i < 3; ++i) EXPECT_EQ(result.days[i].wholesale_price, 5);
+            const auto& d = result.days.back();
+            ASSERT_TRUE(d.restock_limits);
+            ASSERT_TRUE(anchor.restock_limits);
+            EXPECT_EQ(d.wholesale_price, entry.first);
+            EXPECT_EQ(common(d), common(anchor));
+            EXPECT_EQ(d.reference_price, fixed ? 8 : 5);
+            EXPECT_EQ(d.confirmed_restock_budget, 20);
+            const auto& l = *d.restock_limits;
+            EXPECT_LE(l.usable_budget.value(), d.confirmed_restock_budget);
+            std::cout << "WHOLESALE_FACTOR," << (fixed ? "fixed" : "endogenous") << ',' << entry.first
+                      << ',' << d.reference_price << ',' << l.margin_bps << ',' << l.handling.value()
+                      << ',' << l.target.value() << ',' << l.desired.value() << ',' << l.usable_budget.value()
+                      << ',' << d.shop_opening_cash << ',' << d.supplier_opening_stock << ',' << d.shop_opening_stock
+                      << ',' << d.before_purchase << ',' << d.replenished << ',' << d.restock_spending
+                      << ',' << d.shop_sales << ',' << d.shop_cost_of_sales << ',' << d.shop_sales - d.shop_cost_of_sales
+                      << ',' << d.shop_profit << ',' << d.shop_closing_cash << ',' << d.supplier_closing_cash
+                      << ',' << d.shop_closing_stock << ',' << d.wholesale_closing_stock
+                      << ',' << d.spending << ',' << d.resident_closing_cash << ',' << d.fulfilled
+                      << ',' << d.debt_remaining << ',' << d.household_opening_stock << ',' << d.household_purchases
+                      << ',' << d.household_consumption << ',' << d.household_closing_stock << '\n';
+        }
+    }
+}
+
+TEST(EwiRecoveryTest, RejectsLocalWholesaleChangeForTheStandardVillage) {
+    const auto input = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path()
+        / "validation/village-v1/baseline-v1.json";
+    ConfiguredVillage village(loadStandardVillage(input, 42));
+    const auto& f = village.fixture();
+    RuntimeGoods goods(f.registry, village.goodsSetup(), f.product_labels, f.opening_cash, f.fiscal);
+    Market market;
+    auto day = village.prepare(1, goods);
+    day.households.day = 3;
+    const auto& wholesale = day.restock.wholesale.front();
+    try {
+        village.closeWithLocalWholesalePrice(day, goods, market, {wholesale.seller, wholesale.product, 4, Money(4)});
+        FAIL() << "the standard village must reject a local wholesale price";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_STREQ(error.what(), "local wholesale comparison does not support the standard village");
+    }
 }
 
 } // namespace

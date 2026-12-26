@@ -38,6 +38,13 @@ struct LocalOpeningSupplyNotice {
     Quantity maximum;
 };
 
+struct LocalWholesalePrice {
+    ActorId seller;
+    ProductId product;
+    std::uint64_t effective_day;
+    Money price;
+};
+
 class ConfiguredVillage {
 public:
     explicit ConfiguredVillage(Money household_opening_cash = Money(25), Money enterprise_opening_cash = Money(100),
@@ -59,8 +66,12 @@ public:
     void fund(std::uint64_t day, RuntimeGoods& goods, const LoanProvider& lender) const;
     void distribute(std::uint64_t day, RuntimeGoods& goods) const;
     void close(VillageDay& day, RuntimeGoods& goods, Market& market);
+    void closeWithLocalWholesalePrice(VillageDay& day, RuntimeGoods& goods, Market& market,
+                                      LocalWholesalePrice price);
 
 private:
+    void closeWithPrice(VillageDay& day, RuntimeGoods& goods, Market& market,
+                        const std::optional<LocalWholesalePrice>& local_price);
     void initializeProjection();
     const MerchantPreferenceRanges& merchantPreferences() const;
     ActorId actor(const std::string& key) const { return fixture_.registry.actorByKey(key).id; }
