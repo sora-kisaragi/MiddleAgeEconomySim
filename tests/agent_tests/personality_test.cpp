@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <iomanip>
 #include <limits>
+#include <map>
 #include <sstream>
+#include <tuple>
 
 using namespace economy;
 
@@ -68,6 +70,51 @@ TEST(PersonalityTest, SamePersonIsIndependentOfEvaluationOrder) {
     EXPECT_THROW(initial.get(static_cast<Trait>(99)), std::invalid_argument);
     EXPECT_THROW(generatePersonality(42, ActorId(0)), std::invalid_argument);
     EXPECT_THROW((Personality({0, 0, 0, 0, 0, 0, 10001})), std::invalid_argument);
+}
+
+TEST(PersonalityTest, DiscardedAttemptIsRecordedAndOnlyAdvancesThatTrait) {
+    std::vector<PersonalityDraw> draws;
+    const auto values = generatePersonality(42, ActorId(261007), &draws);
+    ASSERT_GE(draws.size(), 3u);
+    EXPECT_EQ(draws[0].trait, Trait::BreadPreference);
+    EXPECT_EQ(draws[0].ordinal, 0u);
+    EXPECT_EQ(draws[0].raw, 4294961697u);
+    EXPECT_FALSE(draws[0].accepted);
+    EXPECT_EQ(draws[1].trait, Trait::BreadPreference);
+    EXPECT_EQ(draws[1].ordinal, 1u);
+    EXPECT_EQ(draws[1].raw, 3557688143u);
+    EXPECT_TRUE(draws[1].accepted);
+    EXPECT_EQ(draws[2].trait, Trait::CashCaution);
+    EXPECT_EQ(draws[2].ordinal, 0u);
+    EXPECT_EQ(values.get(Trait::BreadPreference), 2410u);
+    EXPECT_EQ(values, generatePersonality(42, ActorId(261007)));
+}
+
+TEST(PersonalityTest, SharedDrawKeysMatchAfterReorderingAndInsertingAnotherActor) {
+    const auto collect = [](std::initializer_list<std::uint64_t> actors) {
+        std::vector<PersonalityDraw> draws;
+        for (const auto actor : actors) generatePersonality(42, ActorId(actor), &draws);
+        using Key = std::tuple<std::uint64_t, ActorId, Trait, std::uint64_t>;
+        std::map<Key, std::pair<std::uint32_t, bool>> result;
+        for (const auto& draw : draws) {
+            const auto inserted = result.emplace(Key{draw.seed, draw.actor, draw.trait, draw.ordinal},
+                                                 std::make_pair(draw.raw, draw.accepted)).second;
+            EXPECT_TRUE(inserted);
+        }
+        return result;
+    };
+    const auto before = collect({17, 261007});
+    const auto after = collect({261007, 18, 17});
+    EXPECT_GE(before.size(), 15u);
+    EXPECT_GT(after.size(), before.size());
+    for (const auto& row : before) {
+        const auto found = after.find(row.first);
+        ASSERT_NE(found, after.end());
+        EXPECT_EQ(found->second, row.second);
+    }
+    for (const auto& row : after) {
+        if (!before.count(row.first)) EXPECT_EQ(std::get<1>(row.first), ActorId(18));
+    }
 }
 
 TEST(PersonalityTest, RegistrationGeneratesOnlyPersonalityForPeople) {

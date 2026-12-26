@@ -19,6 +19,7 @@ struct SimulationOptions {
     int days = 5;
     bool help = false;
     bool stop_on_impairment = false;
+    bool inspect_personality = false;
 };
 
 SimulationOptions parseSimulationOptions(const std::vector<std::string>& arguments);

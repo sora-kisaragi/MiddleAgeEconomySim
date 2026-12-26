@@ -40,6 +40,7 @@ int main(int argc, char* argv[]) {
         if (options.help) {
             std::cout << "Usage: MiddleAgeEconomySim [--scenario demo|balanced|shortage|oversupply|village-fixture|village-shortage|village-control|village-wheat-shock|village-standard] [--days 1..10000] [--stop-on-impairment] [--village-config PATH --seed N --village-condition B0|S50|D150|O150|SD|L20|PMIN|PFIX] [--csv PATH] [--timeline PATH] [--journal PATH | --recover-journal PATH | --run-dir DIR]\n";
             std::cout << "       MiddleAgeEconomySim --regenerate-report DIR [--report-out PATH]\n";
+            std::cout << "       MiddleAgeEconomySim --inspect-personality --scenario village-standard --village-config PATH --seed N\n";
             std::cout << "build_revision=" << ECONOMY_BUILD_REVISION << '\n';
             return 0;
         }
@@ -82,6 +83,23 @@ int main(int argc, char* argv[]) {
         }
 #ifndef ECONOMY_LEGACY_CLI_TEST_STUB
         using economy::Money;
+        if (options.inspect_personality) {
+            std::vector<economy::PersonalityDraw> draws;
+            const auto input = economy::circulation::loadStandardVillage(options.village_config, *options.seed, &draws);
+            std::cout << "seed,actor_id,day,phase,trait,ordinal,raw,accepted,trait_value\n";
+            for (const auto& draw : draws) {
+                std::cout << draw.seed << ',' << draw.actor.value() << ",0,0,"
+                          << economy::traitKeys().at(static_cast<std::size_t>(draw.trait)) << ','
+                          << draw.ordinal << ',' << draw.raw << ',' << draw.accepted << ',';
+                if (draw.accepted) {
+                    std::cout << input.fixture.registry.actor(draw.actor).personality.value().get(draw.trait);
+                }
+                std::cout << '\n';
+            }
+            std::cout.flush();
+            if (!std::cout) throw std::runtime_error("Cannot write personality diagnostic CSV");
+            return 0;
+        }
         const bool shortage_fixture = options.scenario == "village-shortage";
         using economy::circulation::VillageExercise;
         const auto exercise = !controlled_fixture ? VillageExercise::FreeMarket :

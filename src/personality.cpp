@@ -157,7 +157,8 @@ Personality::Personality(std::array<std::uint16_t, 7> values) : values_(values) 
     }
 }
 
-Personality generatePersonality(std::uint64_t master_seed, ActorId person_id) {
+Personality generatePersonality(std::uint64_t master_seed, ActorId person_id,
+                                std::vector<PersonalityDraw>* draws) {
     std::array<std::uint16_t, 7> values{};
     constexpr std::uint64_t modulus = 10001;
     constexpr std::uint64_t limit = (std::uint64_t{1} << 32) / modulus * modulus;
@@ -171,9 +172,11 @@ Personality generatePersonality(std::uint64_t master_seed, ActorId person_id) {
             appendLengthPrefixed(input, traitKeys()[index]);
             appendLengthPrefixed(input, std::to_string(draw_index));
             const auto hash = sha256(input);
-            const std::uint64_t value = (std::uint64_t(hash[0]) << 24) |
-                (std::uint64_t(hash[1]) << 16) | (std::uint64_t(hash[2]) << 8) | hash[3];
-            if (value < limit) {
+            const std::uint32_t value = (std::uint32_t(hash[0]) << 24) |
+                (std::uint32_t(hash[1]) << 16) | (std::uint32_t(hash[2]) << 8) | hash[3];
+            const bool accepted = value < limit;
+            if (draws) draws->push_back({master_seed, person_id, static_cast<Trait>(index), draw_index, value, accepted});
+            if (accepted) {
                 values[index] = static_cast<std::uint16_t>(value % modulus);
                 break;
             }

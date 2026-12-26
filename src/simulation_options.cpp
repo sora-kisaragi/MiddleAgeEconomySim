@@ -11,6 +11,8 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
         const auto& argument = arguments[index];
         if (argument == "--help") {
             options.help = true;
+        } else if (argument == "--inspect-personality") {
+            options.inspect_personality = true;
         } else if (argument == "--stop-on-impairment") {
             options.stop_on_impairment = true;
         } else if (argument == "--days" || argument == "--scenario" || argument == "--csv" ||
@@ -77,6 +79,13 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
         }
     } else if (!options.village_config.empty() || options.seed || !options.village_condition.empty()) {
         throw std::invalid_argument("Village configuration, seed and condition belong to the standard village");
+    }
+    if (options.inspect_personality &&
+        (options.scenario != "village-standard" || days_selected || options.stop_on_impairment ||
+         !options.village_condition.empty() || !options.csv_path.empty() || !options.timeline_path.empty() ||
+         !options.journal_path.empty() || !options.recovery_path.empty() || !options.run_directory.empty() ||
+         !options.report_directory.empty() || !options.report_output.empty())) {
+        throw std::invalid_argument("--inspect-personality accepts only village-standard, configuration and seed");
     }
     if (!options.recovery_path.empty() && (!options.journal_path.empty() || !options.csv_path.empty() ||
                                            !options.timeline_path.empty() || days_selected || options.stop_on_impairment)) {

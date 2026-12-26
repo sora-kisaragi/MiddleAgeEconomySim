@@ -72,7 +72,8 @@ public:
         return *this;
     }
 
-    static ActorRegistry fromSpecs(const std::vector<ActorSpec>& specs, std::uint64_t master_seed = 0) {
+    static ActorRegistry fromSpecs(const std::vector<ActorSpec>& specs, std::uint64_t master_seed = 0,
+                                   std::vector<PersonalityDraw>* personality_draws = nullptr) {
         std::vector<std::string> keys;
         std::vector<std::string> store_keys;
         std::map<std::string, ActorSpec> by_key;
@@ -119,7 +120,7 @@ public:
             const ActorId actor_id = actor_ids.at(spec.key);
             const AccountId account_id = account_ids.at(spec.key);
             const std::optional<Personality> personality = spec.kind == ActorKind::Person
-                ? std::optional<Personality>(generatePersonality(master_seed, actor_id)) : std::nullopt;
+                ? std::optional<Personality>(generatePersonality(master_seed, actor_id, personality_draws)) : std::nullopt;
             registry.actors_.emplace(actor_id, ActorRecord{actor_id, account_id, spec.key,
                                                              spec.name, spec.kind, owner, personality, true});
             registry.accounts_.emplace(account_id, CashAccountRecord{account_id, actor_id});
