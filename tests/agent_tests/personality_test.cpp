@@ -113,7 +113,9 @@ TEST(PersonalityTest, SharedDrawKeysMatchAfterReorderingAndInsertingAnotherActor
         EXPECT_EQ(found->second, row.second);
     }
     for (const auto& row : after) {
-        if (!before.count(row.first)) EXPECT_EQ(std::get<1>(row.first), ActorId(18));
+        if (!before.count(row.first)) {
+            EXPECT_EQ(std::get<1>(row.first), ActorId(18));
+        }
     }
 }
 
