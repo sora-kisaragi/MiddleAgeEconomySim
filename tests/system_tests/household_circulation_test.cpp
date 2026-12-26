@@ -1,3 +1,4 @@
+#include "circulation/configured_village.h"
 #include "circulation/employment.h"
 #include "circulation/fixture.h"
 #include "circulation/households.h"
@@ -247,6 +248,145 @@ TEST(HouseholdCirculationTest, HandlingPartialFillKeepsTheSameIntentAndBuysTheRe
     EXPECT_EQ(trades.front().intent_id, trades.back().intent_id);
     EXPECT_EQ(runtime.balance(person, "小麦"), 2);
     EXPECT_TRUE(runtime.audit());
+}
+
+TEST(HouseholdCirculationTest, PreviousMealConstrainsNextDayPaidWorkAndFoodOnlyWhenJobsExist) {
+    struct Observation {
+        bool fed;
+        bool jobs;
+        std::int64_t next_capacity;
+        std::int64_t assigned;
+        std::int64_t gross;
+        std::int64_t tax;
+        std::int64_t spending;
+    };
+    const Observation cases[] = {
+        {false, false, 4, 0,  0, 0,  0},
+        {true,  false, 8, 0,  0, 0,  0},
+        {false, true,  4, 4,  8, 0, 0},
+        {true,  true,  8, 8, 16, 1, 9},
+    };
+    for (const auto& test : cases) {
+        SCOPED_TRACE(testing::Message() << "fed=" << test.fed << " jobs=" << test.jobs);
+        ConfiguredVillage village(Money(0));
+        const auto& fixture = village.fixture();
+        const auto worker = fixture.registry.actorByKey("p1").id;
+        const auto employer = fixture.registry.actorByKey("farm").id;
+        const auto shop = fixture.registry.actorByKey("merchant").id;
+        const auto bread = fixture.settings.values().products.bread;
+        auto initial = village.goodsSetup();
+        initial.balances.emplace(std::make_pair(shop, bread), Quantity(1));
+        initial.book_values.emplace(std::make_pair(shop, bread), Money(9));
+        // This is the only difference between the two meal treatments.
+        if (test.fed) initial.balances.emplace(std::make_pair(worker, bread), Quantity(1));
+        auto runtime = std::make_shared<RuntimeGoods>(fixture.registry, std::move(initial), fixture.product_labels,
+                                                     fixture.opening_cash, fixture.fiscal);
+        std::vector<Person> people;
+        std::vector<Business> businesses;
+        Government government;
+        LoanProvider lender;
+        Market market;
+        std::vector<TradeRoute> routes;
+        village.initialize(people, businesses, government, lender, market);
+        village.install(*runtime);
+        market.bindGoods(runtime);
+        for (auto& person : people) person.runtime_goods = runtime;
+        for (auto& business : businesses) business.runtime_goods = runtime;
+        government.runtime_goods = lender.runtime_goods = runtime;
+
+        for (std::uint64_t day = 1; day <= 2; ++day) {
+            SCOPED_TRACE(day);
+            runtime->beginDay(day);
+            auto stages = village.prepare(day, *runtime);
+            auto& employment = stages.employment.plan;
+            // No competing paid jobs or other capacity/output differences.
+            employment.businesses.clear();
+            employment.looking_for_work.clear();
+            employment.allowed_employers.clear();
+            stages.primary.plans.clear();
+            stages.procurement.plans.clear();
+            stages.processing.plans.clear();
+            if (day == 2) {
+                ASSERT_EQ(runtime->cash(worker), 0);
+                ASSERT_EQ(runtime->cash(employer), 100);
+                ASSERT_EQ(runtime->balance(worker, "パン"), 0);
+                ASSERT_EQ(runtime->balance(shop, "パン"), 1);
+                ASSERT_EQ(stages.households.retail.size(), 1u);
+                // The quote must be the price actually committed at the
+                // previous closing, not a post-checkpoint override.
+                ASSERT_EQ(stages.households.retail.front().price, Money(9));
+                // The shop owner works one unpaid slot in all four cases.
+                employment.businesses.emplace(shop, EmploymentTarget{Quantity(1), Quantity(1), Quantity(1),
+                                                                      Money(2), Money(0)});
+                if (test.jobs) {
+                    employment.businesses.emplace(employer, EmploymentTarget{Quantity(8), Quantity(0), Quantity(8),
+                                                                             Money(2), Money(16)});
+                    employment.looking_for_work.insert(worker);
+                    employment.allowed_employers.emplace(worker, std::set<ActorId>{employer});
+                }
+            }
+            auto pipeline = stages.stages();
+            pipeline.funding = [] {};       // no emergency loan in the paired comparison
+            pipeline.distribution = [] {};  // no after-wage income from a distribution
+            ASSERT_TRUE(simulateDay(people, businesses, market, government, lender, routes, nullptr,
+                                    std::move(pipeline)));
+            ASSERT_TRUE(stages.employment.finished);
+            const auto& employment_day = *stages.employment.finished;
+            const auto& worker_day = employment_day.people.at(worker);
+            const auto& meal = stages.households.meals.at(worker).record;
+            if (day == 1) {
+                EXPECT_EQ(worker_day.capacity, Quantity(8));
+                EXPECT_EQ(worker_day.assigned, Quantity(0));
+                EXPECT_EQ(meal.capacity_today, Quantity(8));
+                EXPECT_EQ(meal.fulfilled, Quantity(test.fed ? 2 : 0));
+                EXPECT_EQ(meal.capacity_next_day, Quantity(test.next_capacity));
+                EXPECT_EQ(stages.households.purchases.at(worker).spending, Money(0));
+            } else {
+                EXPECT_EQ(worker_day.capacity, Quantity(test.next_capacity));
+                EXPECT_EQ(runtime->ledger().laborCapacity(worker, day), Quantity(test.next_capacity));
+                EXPECT_EQ(worker_day.assigned, Quantity(test.assigned));
+                if (test.jobs) {
+                    const auto& employer_day = employment_day.employers.at(employer);
+                    EXPECT_EQ(employer_day.gross_payroll, Money(test.gross));
+                    EXPECT_EQ(employer_day.unfilled_jobs, Quantity(8 - test.assigned));
+                    EXPECT_EQ(employer_day.unfunded_jobs, Quantity(0));
+                }
+                Money gross(0), tax(0);
+                for (const auto& entry : runtime->incomeHistory()) {
+                    if (entry.recipient != worker || entry.kind != IncomeKind::Wage) continue;
+                    EXPECT_EQ(entry.time.day, 2u);
+                    EXPECT_EQ(entry.time.phase, 3u);
+                    EXPECT_EQ(entry.payer, employer);
+                    gross = gross.add(entry.gross);
+                    tax = tax.add(entry.tax);
+                }
+                EXPECT_EQ(gross, Money(test.gross));
+                EXPECT_EQ(tax, Money(test.tax));
+                EXPECT_EQ(stages.households.purchases.at(worker).spending, Money(test.spending));
+                EXPECT_EQ(meal.fulfilled, Quantity(test.spending ? 2 : 0));
+                EXPECT_EQ(runtime->cash(worker), test.gross - test.tax - test.spending);
+                EXPECT_EQ(runtime->cash(employer), 100 - test.gross);
+                EXPECT_EQ(runtime->balance(shop, "パン"), test.spending ? 0 : 1);
+                const auto trades = runtime->trades();
+                ASSERT_EQ(trades.size(), test.spending ? 1u : 0u);
+                if (test.spending) {
+                    EXPECT_EQ(trades.front().buyer, worker);
+                    EXPECT_EQ(trades.front().seller, shop);
+                    EXPECT_EQ(trades.front().time.phase, 8u);
+                    EXPECT_EQ(trades.front().amount, Money(9));
+                }
+            }
+            village.close(stages, *runtime, market);
+            runtime->commitDay(day);
+            EXPECT_EQ(runtime->ledger().lastCommittedDay(), day);
+            const auto committed = runtime->ledger().lastCommittedLife(worker);
+            ASSERT_TRUE(committed);
+            EXPECT_EQ(committed->next_capacity, meal.capacity_next_day);
+            EXPECT_EQ(committed->fulfilled, meal.fulfilled);
+            EXPECT_TRUE(runtime->audit());
+            EXPECT_TRUE(runtime->loans().empty());
+        }
+    }
 }
 
 } // namespace
