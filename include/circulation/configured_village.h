@@ -32,6 +32,12 @@ struct VillageDay {
 // separate from the planned population and long-run calibration.
 enum class VillageExercise { FreeMarket, Control, WheatShock };
 
+struct LocalOpeningSupplyNotice {
+    ActorId seller;
+    ProductId product;
+    Quantity maximum;
+};
+
 class ConfiguredVillage {
 public:
     explicit ConfiguredVillage(Money household_opening_cash = Money(25), Money enterprise_opening_cash = Money(100),
@@ -44,6 +50,9 @@ public:
                     Government& government, LoanProvider& lender, Market& market) const;
     void install(RuntimeGoods& goods) const;
     VillageDay prepare(std::uint64_t day, const RuntimeGoods& goods, bool observe_primary_inputs = false) const;
+    // Four-person opening-day trial only. This changes a planning estimate, not a live quote or reservation.
+    VillageDay prepareOpeningSupplyTrial(std::uint64_t day, const RuntimeGoods& goods,
+                                        std::optional<LocalOpeningSupplyNotice> notice) const;
     Quantity wheatCapacity(std::uint64_t day) const;
     void fund(std::uint64_t day, RuntimeGoods& goods, const LoanProvider& lender) const;
     void distribute(std::uint64_t day, RuntimeGoods& goods) const;
@@ -55,6 +64,10 @@ private:
     ActorId actor(const std::string& key) const { return fixture_.registry.actorByKey(key).id; }
     std::vector<MaterialOffer> expectedProducerInputs(std::uint64_t day) const;
     std::map<ActorId, BusinessPlan> plan(std::uint64_t day, const RuntimeGoods& goods) const;
+    std::map<ActorId, BusinessPlan> plan(std::uint64_t day, const RuntimeGoods& goods,
+                                        const std::vector<MaterialOffer>& expected_inputs) const;
+    VillageDay prepareWithNotice(std::uint64_t day, const RuntimeGoods& goods, bool observe_primary_inputs,
+                                 const std::optional<LocalOpeningSupplyNotice>& notice) const;
     std::pair<std::string, FixtureQuote> retailListing(ActorId merchant) const;
     MerchantProductFacts merchantFacts(ActorId merchant, std::uint64_t day, const RuntimeGoods& goods) const;
     Quantity wheatCapacity(ActorId farm, std::uint64_t day) const;

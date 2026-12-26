@@ -265,8 +265,12 @@ std::vector<MaterialOffer> ConfiguredVillage::expectedProducerInputs(std::uint64
 }
 
 std::map<ActorId, BusinessPlan> ConfiguredVillage::plan(std::uint64_t day, const RuntimeGoods& goods) const {
+    return plan(day, goods, expectedProducerInputs(day));
+}
+
+std::map<ActorId, BusinessPlan> ConfiguredVillage::plan(std::uint64_t day, const RuntimeGoods& goods,
+                                                       const std::vector<MaterialOffer>& expected_inputs) const {
     const auto& config = fixture_.settings.values();
-    const auto expected_inputs = expectedProducerInputs(day);
     std::map<ActorId, BusinessPlan> plans;
     for (const auto& [actor_id, producer] : config.producers) {
         const auto& recipe = config.recipes.at(producer.recipe);
@@ -324,7 +328,43 @@ MerchantProductFacts ConfiguredVillage::merchantFacts(ActorId merchant, std::uin
 }
 
 VillageDay ConfiguredVillage::prepare(std::uint64_t day, const RuntimeGoods& goods, bool observe_primary_inputs) const {
+    return prepareWithNotice(day, goods, observe_primary_inputs, std::nullopt);
+}
+
+VillageDay ConfiguredVillage::prepareOpeningSupplyTrial(std::uint64_t day, const RuntimeGoods& goods,
+                                                        std::optional<LocalOpeningSupplyNotice> notice) const {
+    const auto& ledger = goods.ledger();
+    if (standard_ || day != 1 || ledger.openDay() != day ||
+        ledger.lastCommittedDay() != 0 || !next_plans_.empty()) {
+        throw std::invalid_argument("supply notice requires the four-person opening day");
+    }
+    return prepareWithNotice(day, goods, true, notice);
+}
+
+VillageDay ConfiguredVillage::prepareWithNotice(std::uint64_t day, const RuntimeGoods& goods, bool observe_primary_inputs,
+                                               const std::optional<LocalOpeningSupplyNotice>& notice) const {
     const auto& settings = fixture_.settings;
+    const auto capacity_offers = (next_plans_.empty() || observe_primary_inputs)
+        ? expectedProducerInputs(day) : std::vector<MaterialOffer>{};
+    std::optional<std::vector<MaterialOffer>> noticed_offers;
+    if (notice) {
+        const auto& config = settings.values();
+        auto& adjusted = noticed_offers.emplace(capacity_offers);
+        const auto offer = std::find_if(adjusted.begin(), adjusted.end(), [&](const MaterialOffer& candidate) {
+            return candidate.quote.seller == notice->seller && candidate.quote.product == notice->product;
+        });
+        if (offer == adjusted.end() || notice->product == config.products.tools) {
+            throw std::invalid_argument("supply notice must refer to a primary input listing");
+        }
+        const auto& producer = config.producers.at(notice->seller);
+        const auto& recipe = config.recipes.at(producer.recipe);
+        if (!recipe.inputs.empty() || recipe.output != notice->product ||
+            notice->maximum.value() > offer->available.value()) {
+            throw std::invalid_argument("invalid primary input supply notice");
+        }
+        offer->available = notice->maximum;
+    }
+    const auto& planning_offers = noticed_offers ? *noticed_offers : capacity_offers;
     const auto limit = standard_ ? standard_->order_limit : order_limit;
     const auto meal_limit = standard_ ? standard_->meal_limit : 64;
     const auto job_search = standard_ ? standard_->employment_search_limit : order_limit;
@@ -342,7 +382,7 @@ VillageDay ConfiguredVillage::prepare(std::uint64_t day, const RuntimeGoods& goo
             if (!(life.needs().food_required == need)) life = life.withScheduledFoodNeed(need);
         }
     }
-    const auto plans = next_plans_.empty() ? plan(day, goods) : next_plans_;
+    const auto plans = next_plans_.empty() ? plan(day, goods, planning_offers) : next_plans_;
     for (const auto& [actor_id, plan_for_business] : plans) {
         if (plan_for_business.day != day) throw std::logic_error("prepared operating plan belongs to another day");
         const auto& recipe = settings.values().recipes.at(plan_for_business.recipe);
@@ -369,13 +409,15 @@ VillageDay ConfiguredVillage::prepare(std::uint64_t day, const RuntimeGoods& goo
     }
     if (observe_primary_inputs) {
         auto& observation = result.procurement.supply_observation.emplace();
-        for (const auto& offer : expectedProducerInputs(day)) {
+        for (std::size_t i = 0; i < capacity_offers.size(); ++i) {
+            const auto& offer = capacity_offers[i];
             const auto& quote = offer.quote;
             const auto primary = result.primary.plans.find(quote.seller);
             if (primary == result.primary.plans.end()) continue;
             const auto& recipe = settings.values().recipes.at(primary->second.recipe);
             if (quote.product != recipe.output || quote.product == settings.values().products.tools) continue;
             observation.sellers.push_back({quote.seller, quote.product, offer.available,
+                planning_offers[i].available, planning_offers[i].quote.unit_price,
                 primary->second.planned_batches.multiply(recipe.units_per_batch),
                 goods.ledger().saleableQuantity(quote.seller, quote.product)});
         }
