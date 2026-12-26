@@ -122,6 +122,11 @@ MerchantRestockResult RuntimeGoods::restockMerchant(const MerchantRestockCycle& 
         const auto future = std::min(spare - today * 2,
             std::max<std::int64_t>(0, plan.shortage.value() - std::max(today, wanted_for_today)));
         const Quantity desired(today + future);
+        const Money usable_budget(std::min(cash(merchant), plan.restock_budget.value()));
+        if (cycle.observe_limits) {
+            result.observed_limits.emplace(plan.product, MerchantRestockLimits{
+                Quantity(capacity), plan.target, desired, usable_budget, plan.target_margin_bps});
+        }
         if (!desired.value() || !plan.restock_budget.value() || result.orders >= cycle.maximum_orders_per_business) continue;
         plan.target = stock.add(desired);
         plan.shortage = desired;
@@ -129,7 +134,7 @@ MerchantRestockResult RuntimeGoods::restockMerchant(const MerchantRestockCycle& 
         params.purpose = "merchant-restock";
         params.target_product = plan.product;
         params.required = plan.target;
-        params.budget = Money(std::min(cash(merchant), plan.restock_budget.value()));
+        params.budget = usable_budget;
         params.constraints.channels = {TradeChannel::Wholesale};
         params.constraints.max_quantity = desired;
         params.constraints.max_amount = params.budget;

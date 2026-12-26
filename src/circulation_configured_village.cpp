@@ -2,6 +2,8 @@
 #include "core/runtime_goods.h"
 #include "decision/decision_execution.h"
 
+#include <limits>
+
 namespace economy::circulation {
 namespace {
 
@@ -590,6 +592,34 @@ void ConfiguredVillage::distribute(std::uint64_t day, RuntimeGoods& goods) const
 }
 
 void ConfiguredVillage::close(VillageDay& day, RuntimeGoods& goods, Market& market) {
+    closeWithPrice(day, goods, market, std::nullopt);
+}
+
+void ConfiguredVillage::closeWithLocalWholesalePrice(VillageDay& day, RuntimeGoods& goods, Market& market,
+                                                      LocalWholesalePrice price) {
+    const auto today = day.households.day;
+    if (standard_) throw std::invalid_argument("local wholesale comparison does not support the standard village");
+    if (today != 3 || goods.ledger().openDay() != today || price.effective_day != 4 ||
+        !price.price.value() || price.price.value() > std::numeric_limits<int>::max() ||
+        price.product != fixture_.settings.values().products.bread) {
+        throw std::invalid_argument("local wholesale comparison requires the four-person day-three close");
+    }
+    if (goods.hasStagedVillageClosing()) {
+        throw std::invalid_argument("local wholesale comparison cannot change a staged closing");
+    }
+    const auto published = goods.ledger().findQuote(price.seller, price.product, today, TradeChannel::Wholesale);
+    const auto listing = std::find_if(fixture_.quotes.begin(), fixture_.quotes.end(), [&](const auto& row) {
+        return row.second.seller == price.seller && row.second.product == price.product &&
+            row.second.channel == TradeChannel::Wholesale;
+    });
+    if (!published || listing == fixture_.quotes.end() || !day.economic.result) {
+        throw std::invalid_argument("local wholesale comparison requires today's settled village and matching quote");
+    }
+    closeWithPrice(day, goods, market, price);
+}
+
+void ConfiguredVillage::closeWithPrice(VillageDay& day, RuntimeGoods& goods, Market& market,
+                                      const std::optional<LocalWholesalePrice>& local_price) {
     const auto today = day.households.day;
     const auto decideTomorrow = [&](ActorId actor_id, std::string slot, ObservationParameters parameters, Candidate candidate,
                                     ReasonCode reason) {
@@ -619,6 +649,10 @@ void ConfiguredVillage::close(VillageDay& day, RuntimeGoods& goods, Market& mark
         for (const auto& key : price_owners.at(seller_id)) {
             const auto& listing = fixture_.quotes.at(key);
             SetNextPriceAction proposed{listing.product, listing.channel, prices_.at(key), today + 1};
+            if (local_price && listing.channel == TradeChannel::Wholesale &&
+                local_price->seller == listing.seller && local_price->product == listing.product) {
+                proposed.unit_price = local_price->price;
+            }
             auto bound = std::make_pair(proposed.unit_price, proposed.unit_price);
             if (listing.channel == TradeChannel::Retail) {
                 const auto& facts = price_observations.at(seller_id);

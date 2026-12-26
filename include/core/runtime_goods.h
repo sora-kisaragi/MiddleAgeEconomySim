@@ -81,6 +81,7 @@ public:
     economy::DecisionExecution choose(const economy::DecisionRequest& request, const economy::DecisionResponse& response);
     economy::GameTime nextDecisionTime(unsigned phase) { return economy::GameTime(day_, phase, ++sequence_); }
     const economy::SettlementService& ledger() const noexcept { return service_; }
+    bool hasStagedVillageClosing() const noexcept { return pending_village_.has_value(); }
     void stageVillageClosing(economy::CommittedVillageData data) {
         if (pending_village_ || data.effective_day != day_ + 1) throw std::invalid_argument("invalid next village day");
         pending_village_.emplace(std::move(data));

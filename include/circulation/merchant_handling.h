@@ -21,11 +21,20 @@ struct MerchantDailyPlan {
     std::optional<Money> confirmed_stock_budget{};
 };
 
+struct MerchantRestockLimits {
+    Quantity handling;
+    Quantity target;
+    Quantity desired;
+    Money usable_budget;
+    std::int64_t margin_bps;
+};
+
 struct MerchantRestockResult {
     std::map<ProductId, Quantity> secured{};
     Money spending{0};
     std::size_t orders = 0;
     Quantity capacity_reserved_for_sales{0};
+    std::map<ProductId, MerchantRestockLimits> observed_limits{};
 };
 
 struct MerchantRestockCycle {
@@ -37,6 +46,7 @@ struct MerchantRestockCycle {
     std::vector<WholesaleListing> wholesale;
     std::map<ActorId, MerchantDailyPlan> merchants;
     std::map<ActorId, MerchantRestockResult> results{};
+    bool observe_limits = false;
 };
 
 } // namespace economy::circulation
