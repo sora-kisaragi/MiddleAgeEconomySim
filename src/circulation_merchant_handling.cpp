@@ -93,8 +93,10 @@ MerchantRestockResult RuntimeGoods::restockMerchant(const MerchantRestockCycle& 
             offers.push_back({quote, service_.saleableQuantity(quote.seller, quote.product)});
         }
     }
+    // Reserve budget only for offers the default restock policy can select.
     const auto plans = planMerchantRestocking(merchant, day_, products, offers, Money(cash(merchant)),
-        input.tomorrow_reserve, input.repayment_reserve, cycle.preferences, *person.personality);
+        input.tomorrow_reserve, input.repayment_reserve, cycle.preferences, *person.personality,
+        MerchantBudgetOffers::MeetsTargetMargin);
     MerchantRestockResult result;
     std::map<ProductId, Quantity> today_sales;
     for (const auto& plan : plans) {

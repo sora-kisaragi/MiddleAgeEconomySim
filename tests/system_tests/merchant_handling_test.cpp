@@ -363,6 +363,7 @@ TEST(MerchantHandlingTest, ObservesBudgetRoutingBetweenTwoProductsInACommittedDa
             allocated += entry.units.value();
         }
         EXPECT_EQ(allocated, shop_owner_labor);
+        const bool wheat_can_use_the_budget = cell.publish_wheat && cell.wheat_retail == 8;
         for (const auto i : {0U, 1U}) {
             const auto product = i == 0U ? wheat : bread;
             const auto supplier = i == 0U ? farm : bakery;
@@ -380,7 +381,13 @@ TEST(MerchantHandlingTest, ObservesBudgetRoutingBetweenTwoProductsInACommittedDa
             const auto secured = restocked.secured.find(product);
             EXPECT_EQ(secured == restocked.secured.end() ? 0 : secured->second.value(), acquired[i]);
             const auto intent = ledger.productIntent(shop, 1, product);
+            // With funding for one unit, the first eligible product in shortage order is funded.
+            const bool funded = i == (wheat_can_use_the_budget ? 0U : 1U);
+            EXPECT_EQ(intent.has_value(), funded);
+            EXPECT_EQ(acquired[i], funded ? 1 : 0);
+            EXPECT_EQ(spent[i], funded ? 7 : 0);
             if (intent) {
+                EXPECT_EQ(intent->initial_budget, Money(7));
                 EXPECT_EQ(intent->purchased_units.value(), acquired[i]);
                 EXPECT_EQ(intent->spent.value(), spent[i]);
             } else {
@@ -392,6 +399,7 @@ TEST(MerchantHandlingTest, ObservesBudgetRoutingBetweenTwoProductsInACommittedDa
                 EXPECT_EQ(limits.target, Quantity(i + 1));
                 EXPECT_EQ(limits.desired, Quantity(1));
                 EXPECT_EQ(limits.handling.value(), shop_opening_handling - (i == 0U ? 0 : acquired[0]));
+                EXPECT_EQ(limits.usable_budget, Money(funded ? 7 : 0));
                 std::cout << "BUDGET_ROUTE," << cell.name << ',' << (i == 0U ? "wheat" : "bread")
                           << ',' << wholesale.has_value() << ',' << retail->unit_price.value() << ','
                           << limits.handling.value() << ',' << limits.target.value() << ',' << limits.desired.value()

@@ -55,6 +55,7 @@ struct DayObservation {
     std::int64_t debt_remaining;
     std::optional<MerchantRestockLimits> restock_limits;
     std::int64_t confirmed_restock_budget;
+    std::int64_t funds_after_reserves;
     std::int64_t household_opening_stock;
     std::int64_t household_closing_stock;
     std::int64_t household_purchases;
@@ -408,6 +409,13 @@ void runCell(const Cell& cell, Result& result, std::uint64_t days = 4) {
                 EXPECT_EQ(meal->fulfilled, Quantity(2));
             }
         }
+        std::int64_t funds_after_reserves = 0;
+        if (!suppress_supply) {
+            const auto& plan = stages.restock.merchants.at(shop);
+            // No wages or financing are paid to this shop before restocking in the fixture.
+            funds_after_reserves = std::max<std::int64_t>(
+                0, shop_cash - plan.tomorrow_reserve.add(plan.repayment_reserve).value());
+        }
         result.days.push_back({price, household_cash, budget.opening_cash.value(), acquired, budget.has_stock,
                                spending, meal->fulfilled.value(), wholesale_price, wage_net, tax, support, principal,
                                goods->cash(resident), wholesale_cost, goods->cash(shop), goods->balance(shop, "パン"),
@@ -415,6 +423,7 @@ void runCell(const Cell& cell, Result& result, std::uint64_t days = 4) {
                                accounts.profit - prior_accounts.profit, shop_cash, shop_stock, supplier_cash,
                                supplier_stock, goods->cash(supplier), residual_debt, limits,
                                suppress_supply ? 0 : stages.restock.merchants.at(shop).confirmed_stock_budget->value(),
+                               funds_after_reserves,
                                household_stock, goods->balance(resident, "パン"), purchased, consumed_bread,
                                budget.has_seller_capacity, shop_allocated, shop_used});
         std::cout << "EWI_RECOVERY," << cell.name << ',' << day << ',' << price << ',' << household_cash << ','
@@ -623,7 +632,7 @@ TEST(EwiRecoveryTest, SeparatesPositiveMarginFromCommittedHandlingCapacity) {
         return std::tie(day.reference_price, day.opening_cash, day.before_purchase, day.net_wage,
                         day.tax, day.support, day.loan_principal, day.shop_opening_cash,
                         day.shop_opening_stock, day.supplier_opening_cash, day.supplier_opening_stock,
-                        day.household_opening_stock, day.confirmed_restock_budget);
+                        day.household_opening_stock, day.confirmed_restock_budget, day.funds_after_reserves);
     };
     ASSERT_EQ(margin_with_work.days.size(), 4U);
     EXPECT_EQ(margin_with_work.third_day_journal, margin_without_work.third_day_journal);
@@ -650,7 +659,9 @@ TEST(EwiRecoveryTest, SeparatesPositiveMarginFromCommittedHandlingCapacity) {
         EXPECT_GE(day.before_purchase, day.reference_price);
         EXPECT_EQ(limits.target, Quantity(1));
         EXPECT_EQ(limits.margin_bps, anchor.restock_limits->margin_bps);
-        EXPECT_GE(limits.usable_budget.value(), wholesale);
+        // Liquidity is unchanged; the executable budget also reflects the policy's margin check.
+        EXPECT_GE(day.funds_after_reserves, wholesale);
+        EXPECT_EQ(limits.usable_budget, Money(wholesale < day.reference_price ? wholesale : 0));
         // The current policy measures markup against wholesale cost: (8 - 5) / 5 = 60%.
         EXPECT_GT(limits.margin_bps, 0);
         EXPECT_LE(limits.margin_bps, 6000);

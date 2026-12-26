@@ -75,6 +75,30 @@ TEST(MerchantPolicyTest, AllocatesOneCashBalanceInRelativeShortageOrder) {
     EXPECT_EQ(plan[1].restock_budget, Money(0));
 }
 
+TEST(MerchantPolicyTest, EligibleBudgetSkipsBelowThresholdAndIncludesExactBoundary) {
+    const ProductId wheat(1), bread(2);
+    const ActorId merchant(7), producer(8);
+    const auto grains = item(wheat, 9, 10);
+    const auto baked = item(bread, 9, 11);
+    const std::vector<ObservedQuote> offers{
+        {{QuoteId(1), producer, wheat, Money(10), 1, 1, TradeChannel::Wholesale, {}}, Quantity(1)},
+        {{QuoteId(2), producer, bread, Money(10), 1, 1, TradeChannel::Wholesale, {}}, Quantity(1)}};
+    const MerchantPreferenceRanges rules{{1, 1}, {1000, 1000}, {0, 0}};
+    const auto personality = traits(0, 0);
+    const auto prospects = planMerchantRestocking(merchant, 1, {baked, grains}, offers, Money(15), Money(3),
+                                                   Money(2), rules, personality);
+    const auto eligible = planMerchantRestocking(merchant, 1, {baked, grains}, offers, Money(15), Money(3),
+        Money(2), rules, personality, MerchantBudgetOffers::MeetsTargetMargin);
+    ASSERT_EQ(prospects.size(), 2U);
+    ASSERT_EQ(eligible.size(), 2U);
+    EXPECT_EQ(eligible[0].product, wheat);
+    EXPECT_EQ(eligible[1].product, bread);
+    EXPECT_EQ(prospects[0].restock_budget, Money(10));
+    EXPECT_EQ(prospects[1].restock_budget, Money(0));
+    EXPECT_EQ(eligible[0].restock_budget, Money(0));
+    EXPECT_EQ(eligible[1].restock_budget, Money(10));
+}
+
 TEST(MerchantPolicyTest, StandardPolicyPassesLowMarginButItRemainsAValidCommonOrder) {
     const auto registry = ActorRegistry::fromSpecs({
         {"shopper", "商人", ActorKind::Person}, {"owner", "農場主", ActorKind::Person},
