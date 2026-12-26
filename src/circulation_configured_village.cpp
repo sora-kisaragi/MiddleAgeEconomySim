@@ -20,8 +20,9 @@ std::vector<DemandDay> purchaseHistory(const RuntimeGoods& goods, ActorId seller
                                         std::uint64_t closing_day) {
     std::vector<DemandDay> days;
     const auto first_day = closing_day > 7 ? closing_day - 6 : 1;
-    const auto trades = goods.ledger().recentTrades(first_day);
-    const auto history = goods.ledger().recentOrderHistory(first_day);
+    const auto& ledger = goods.ledger();
+    const auto trades = ledger.recentTrades(first_day);
+    const auto history = ledger.recentOrderHistory(first_day);
     for (std::uint64_t day = first_day; day <= closing_day; ++day) {
         std::map<IntentId, DemandOutcome> figures;
         for (const auto& trade : trades) {
@@ -32,19 +33,20 @@ std::vector<DemandDay> purchaseHistory(const RuntimeGoods& goods, ActorId seller
             }
         }
         std::map<QuoteId, Quote> locations;
-        for (const auto& quote : goods.ledger().publicQuotes(day)) {
+        for (const auto& quote : ledger.publicQuotes(day)) {
             if (quote.seller == seller && quote.product == product) locations.emplace(quote.id, quote);
         }
-        std::set<IntentId> seen;
         for (auto at = history.rbegin(); at != history.rend(); ++at) {
             const auto& event = at->event;
             if (event.time.day < day) break;
             if (event.time.day != day ||
-                (event.state != PurchaseOrderState::Filled && event.state != PurchaseOrderState::PartiallyFilled &&
-                 event.state != PurchaseOrderState::Rejected) || !seen.insert(event.intent_id).second) continue;
-            if (at->reason != SettlementReason::InsufficientGoods &&
-                !(at->reason == SettlementReason::None && event.state == PurchaseOrderState::PartiallyFilled)) continue;
-            const auto order = goods.ledger().order(event.order_id);
+                (at->reason != SettlementReason::InsufficientGoods &&
+                 !(at->reason == SettlementReason::None && event.state == PurchaseOrderState::PartiallyFilled))) continue;
+            // A rejected retry can appear after the valid plan without changing
+            // it. Only the intent's live order owns the residual; a cancellation
+            // or replacement must not expose an earlier residual again.
+            if (ledger.intent(event.intent_id).current_plan != event.order_id) continue;
+            const auto order = ledger.order(event.order_id);
             if (!locations.count(order.quote_id) || !order.planned_quantity.value()) continue;
             auto& row = figures.try_emplace(event.intent_id,
                 DemandOutcome{event.intent_id, event.revision, Quantity(0), Quantity(0)}).first->second;
