@@ -24,6 +24,16 @@ struct FoodPurchases;
 struct CompletedLifeDay;
 struct EconomicCycle;
 struct EconomyDay;
+
+// Explicit in-memory research switches. All-off is the production default.
+struct LocalOrderTrial {
+    bool reverse_job_seekers = false;
+    bool reverse_household_buyers = false;
+    bool reverse_equal_price_inputs = false;
+    bool active() const noexcept {
+        return reverse_job_seekers || reverse_household_buyers || reverse_equal_price_inputs;
+    }
+};
 }
 
 class Market;
@@ -34,15 +44,24 @@ class RuntimeGoods {
 public:
     RuntimeGoods(std::shared_ptr<const economy::ActorRegistry> registry, economy::GoodsSetup setup,
                  std::map<std::string, economy::ProductId> products,
-                 std::map<economy::AccountId, economy::Money> cash = {}, economy::FiscalSetup fiscal = {})
+                 std::map<economy::AccountId, economy::Money> cash = {}, economy::FiscalSetup fiscal = {},
+                 economy::circulation::LocalOrderTrial trial = {})
         : registry_owner_(std::move(registry)), registry_(requireRegistry(registry_owner_)), products_(std::move(products)), food_units_(setup.food_units),
-          service_(registry_, cash, {}, setup, fiscal) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
+          service_(registry_, cash, {}, setup, fiscal), local_order_trial_(trial) {
+        validateProducts(setup.products);
+        initial_cash_ = service_.totalCash();
+    }
     RuntimeGoods(const economy::ActorRegistry& registry, economy::GoodsSetup setup,
                  std::map<std::string, economy::ProductId> products,
-                 std::map<economy::AccountId, economy::Money> cash = {}, economy::FiscalSetup fiscal = {})
+                 std::map<economy::AccountId, economy::Money> cash = {}, economy::FiscalSetup fiscal = {},
+                 economy::circulation::LocalOrderTrial trial = {})
         : registry_(registry), products_(std::move(products)), food_units_(setup.food_units),
-          service_(registry, cash, {}, setup, fiscal) { validateProducts(setup.products); initial_cash_ = service_.totalCash(); }
+          service_(registry, cash, {}, setup, fiscal), local_order_trial_(trial) {
+        validateProducts(setup.products);
+        initial_cash_ = service_.totalCash();
+    }
     void startJournal(std::shared_ptr<economy::SettlementJournal> journal, const std::string& scenario) {
+        if (local_order_trial_.active()) throw std::invalid_argument("local order trial cannot write a standard journal");
         service_.startJournal(std::move(journal), scenario);
     }
     void enableDecisions(const std::string& run_id, const std::string& config_hash);
@@ -96,6 +115,7 @@ private:
     }
 public:
     economy::JournalRecovery recoverJournal(economy::JournalReader& reader, const std::string& scenario) {
+        if (local_order_trial_.active()) throw std::invalid_argument("local order trial cannot recover a standard journal");
         return service_.recoverJournal(reader, scenario);
     }
     std::int64_t cash(economy::ActorId actor) const {
@@ -482,6 +502,7 @@ private:
     std::map<std::string, economy::ProductId> products_;
     const std::map<economy::ProductId,economy::Quantity> food_units_;
     economy::SettlementService service_;
+    const economy::circulation::LocalOrderTrial local_order_trial_;
     economy::Money initial_cash_{0};
     std::optional<economy::SettlementResult> last_trade_result_;
     std::uint64_t day_ = 0, sequence_ = 0, command_ = 0;

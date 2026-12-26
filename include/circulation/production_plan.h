@@ -3,6 +3,8 @@
 #include "circulation/settings.h"
 #include "market/quote.h"
 
+#include <tuple>
+
 namespace economy::circulation {
 
 // Cumulative quantities for one seller and the original purchase intent.
@@ -250,7 +252,7 @@ inline std::optional<RequiredSpending> costBatches(
 
 
 inline std::vector<MaterialOffer> eligibleOffers(const ValidatedSettings& settings, const Producer& producer,
-                                                 const PlanningFacts& input) {
+                                                 const PlanningFacts& input, bool reverse_equal_priority = false) {
     const auto& s = settings.values();
     std::set<QuoteId> seen;
     std::set<std::pair<ActorId, ProductId>> source;
@@ -276,6 +278,21 @@ inline std::vector<MaterialOffer> eligibleOffers(const ValidatedSettings& settin
         if (!(a.quote.unit_price == b.quote.unit_price)) return a.quote.unit_price.value() < b.quote.unit_price.value();
         return a.quote.id < b.quote.id;
     });
+    if (reverse_equal_priority) {
+        // Reverse within equivalent offers, without moving other products,
+        // price levels, quote versions or procurement routes.
+        std::map<std::tuple<ProductId, std::int64_t, std::uint64_t, bool>, std::vector<std::size_t>> groups;
+        for (std::size_t i = 0; i < offers.size(); ++i) {
+            const auto& q = offers[i].quote;
+            if (q.product == s.products.tools) continue;
+            groups[{q.product, q.unit_price.value(), q.price_version, s.merchants.count(q.seller) != 0}].push_back(i);
+        }
+        for (const auto& [key, positions] : groups) {
+            for (std::size_t i = 0; i < positions.size() / 2; ++i) {
+                std::swap(offers[positions[i]], offers[positions[positions.size() - 1 - i]]);
+            }
+        }
+    }
     return offers;
 }
 
