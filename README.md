@@ -248,6 +248,18 @@ manifestが欠けていても、`--scenario balanced --recover-journal balanced-
 計算状態、レポート状態、参照した確定日と収録日、保存先がCLIに表示されます。
 途中終了の実行からは公開済みの確定日だけをHTMLに載せます。
 
+### 期首の性格生成を調べる
+
+標準村の性格生成を確認するには、同じ設定とseedで次を実行します。日次処理は開始せず、日0の乱数試行をCSVで標準出力へ出します。
+
+```bash
+./build/MiddleAgeEconomySim --inspect-personality --scenario village-standard \
+  --village-config validation/village-v1/baseline-v1.json --seed 42
+```
+
+`actor_id` を固定して `(seed, actor_id, day, phase, trait, ordinal)` で比較します。
+`accepted=0` の試行は `trait_value` が空です。日次実行・保存・回復・レポート再生成のオプションとは併用できません。
+
 ## 生活と生産の設定 v1（#61）
 
 `circulation::validateSettings` で、ゲームを開始する前に食料換算・必要量・Day 0充足、

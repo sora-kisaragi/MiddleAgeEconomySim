@@ -30,6 +30,7 @@ struct StandardVillageInput {
     StandardVillagePolicy policy;
 };
 
-StandardVillageInput loadStandardVillage(const std::filesystem::path& path, std::uint64_t seed);
+StandardVillageInput loadStandardVillage(const std::filesystem::path& path, std::uint64_t seed,
+                                         std::vector<PersonalityDraw>* personality_draws = nullptr);
 
 } // namespace economy::circulation

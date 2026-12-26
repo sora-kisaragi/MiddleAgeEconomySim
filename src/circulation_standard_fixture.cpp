@@ -89,7 +89,8 @@ struct OpeningCompany {
 
 } // namespace
 
-StandardVillageInput loadStandardVillage(const std::filesystem::path& path, std::uint64_t seed) try {
+StandardVillageInput loadStandardVillage(const std::filesystem::path& path, std::uint64_t seed,
+                                         std::vector<PersonalityDraw>* personality_draws) try {
     constexpr std::size_t limit = 65536;
     std::ifstream input(path, std::ios::binary);
     if (!input) throw std::invalid_argument("cannot open standard village configuration");
@@ -170,7 +171,7 @@ StandardVillageInput loadStandardVillage(const std::filesystem::path& path, std:
             companies.push_back({key, &role});
         }
     }
-    auto registry = ActorRegistry::fromSpecs(specs, seed);
+    auto registry = ActorRegistry::fromSpecs(specs, seed, personality_draws);
     auto labels = bindProductIds({{"wheat", "小麦"}, {"wood", "木材"}, {"bread", "パン"}, {"tools", "道具"}});
     const Products products{labels.at("小麦"), labels.at("木材"), labels.at("パン"), labels.at("道具")};
     const Tools tools{positive(tool_input, "durability"), positive(tool_input, "wear"),
