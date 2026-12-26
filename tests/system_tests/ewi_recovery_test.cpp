@@ -1,4 +1,5 @@
 #include "circulation/configured_village.h"
+#include "circulation/food_recovery_window.h"
 
 #include <chrono>
 #include <fstream>
@@ -64,6 +65,9 @@ struct Result {
     std::string before_wholesale_change;
     std::string journal;
     std::vector<DayObservation> days;
+    std::vector<CommittedFoodPoint> committed_food;
+    std::vector<std::int64_t> committed_debt;
+    std::string fourth_day_journal;
 };
 
 std::string readJournal(const std::filesystem::path& path) {
@@ -71,7 +75,7 @@ std::string readJournal(const std::filesystem::path& path) {
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-void runCell(const Cell& cell, Result& result) {
+void runCell(const Cell& cell, Result& result, std::uint64_t days = 4) {
     ConfiguredVillage village(Money(0), Money(100), cell.price_exercise);
     const auto& fixture = village.fixture();
     const auto actor = [&](const char* key) { return fixture.registry.actorByKey(key).id; };
@@ -116,7 +120,7 @@ void runCell(const Cell& cell, Result& result) {
     goods->startJournal(std::make_shared<SettlementJournal>(path), "ewi-recovery");
     ASSERT_EQ(goods->totalCash(), fixture.cash_total.value());
 
-    for (std::uint64_t day = 1; day <= 4; ++day) {
+    for (std::uint64_t day = 1; day <= days; ++day) {
         SCOPED_TRACE(testing::Message() << cell.name << " day " << day);
         const bool suppress_supply = day == 2 && cell.disrupt_supply;
         const bool suppress_wage = (day == 2 && cell.disrupt_wage) || (day >= 3 && cell.keep_wage_disrupted);
@@ -209,6 +213,10 @@ void runCell(const Cell& cell, Result& result) {
             result.first_day_journal = readJournal(path);
             ASSERT_FALSE(result.first_day_journal.empty());
         }
+        if (day == 4) {
+            result.fourth_day_journal = readJournal(path);
+            ASSERT_FALSE(result.fourth_day_journal.empty());
+        }
         std::int64_t gross = 0, tax = 0, wage_net = 0, support = 0, principal = 0;
         const auto& ledger = goods->ledger();
         if (cell.observe_restock_limits) {
@@ -261,7 +269,7 @@ void runCell(const Cell& cell, Result& result) {
             principal += x.principal.value();
         }
         EXPECT_EQ(principal, financing ? 3 : 0);
-        EXPECT_EQ(goods->loans().size(), financing ? 1U : 0U);
+        EXPECT_EQ(goods->loans().size(), day >= 4 && !cell.keep_wage_disrupted ? 1U : 0U);
         std::int64_t residual_debt = 0;
         for (const auto& loan : goods->loans()) {
             if (loan.borrower == resident) residual_debt += loan.principal.value() + loan.accrued_interest.value();
@@ -336,6 +344,13 @@ void runCell(const Cell& cell, Result& result) {
         ASSERT_TRUE(meal);
         EXPECT_EQ(meal->need, Quantity(2));
         EXPECT_EQ(meal->fulfilled, bought.secured);
+        result.committed_food.push_back({ledger.lastCommittedDay(), meal->need, meal->fulfilled});
+        result.committed_debt.push_back(residual_debt);
+        if (day > 4 && !cell.keep_wage_disrupted) {
+            ASSERT_EQ(goods->loans().size(), 1U);
+            EXPECT_EQ(goods->loans().front().principal, Money(3));
+            EXPECT_EQ(goods->loans().front().accrued_interest, Money(0));
+        }
         if (!cell.observe) {
             EXPECT_FALSE(bought.budget_observation);
             continue;
@@ -394,6 +409,71 @@ void runCell(const Cell& cell, Result& result) {
     }
     result.journal = readJournal(path);
     ASSERT_FALSE(result.journal.empty());
+}
+
+TEST(EwiRecoveryTest, FollowsCommittedRelapseAndCensoringBeyondInitialRelease) {
+    const Cell cells[] = {{"control-window", false, false}, {"supply-window", true, false},
+                          {"cash-window", false, true}, {"both-window", true, true},
+                          {"supply-only-window", true, true, true}};
+    for (const auto& cell : cells) {
+        SCOPED_TRACE(cell.name);
+        Result short_run, extended;
+        ASSERT_NO_FATAL_FAILURE(runCell(cell, short_run));
+        ASSERT_NO_FATAL_FAILURE(runCell(cell, extended, 8));
+        EXPECT_EQ(short_run.journal, extended.fourth_day_journal);
+        ASSERT_EQ(extended.committed_food.size(), 8U);
+        ASSERT_EQ(extended.committed_debt.size(), 8U);
+        ASSERT_EQ(extended.days.size(), 8U);
+        const auto window = measureFoodRecovery(
+            {extended.committed_food.begin() + 1, extended.committed_food.end()}, 3);
+        EXPECT_EQ(window.observed_through, 8U);
+        EXPECT_EQ(window.first_shortfall, cell.disrupt_supply || cell.disrupt_wage ? 2U : 4U);
+        const auto print = [](const auto& day) { return day ? std::to_string(*day) : "none"; };
+        std::cout << "RECOVERY_WINDOW," << cell.name << ',' << print(window.first_shortfall) << ','
+                  << print(window.first_full_after_shortfall) << ',' << print(window.first_sustained_full)
+                  << ',' << print(window.first_relapse) << ',' << window.longest_full_run << ','
+                  << window.longest_full_run_after_shortfall << ','
+                  << window.first_full_right_censored() << ',' << window.first_relapse_right_censored()
+                  << ',' << window.observed_through << '\n';
+        for (std::size_t i = 0; i < extended.days.size(); ++i) {
+            const auto& point = extended.committed_food[i];
+            const auto& d = extended.days[i];
+            std::cout << "RECOVERY_WINDOW_DAY," << cell.name << ',' << point.day << ',' << point.fulfilled.value()
+                      << ',' << d.reference_price << ',' << d.wholesale_price << ',' << d.resident_closing_cash
+                      << ',' << d.shop_closing_cash << ',' << d.wholesale_closing_stock << ',' << d.replenished
+                      << ',' << d.net_wage << ',' << d.support << ',' << d.loan_principal
+                      << ',' << extended.committed_debt[i] << '\n';
+        }
+    }
+}
+
+TEST(EwiRecoveryTest, DistinguishesMissingEventsAndValidatesRecoveryObservations) {
+    const auto sample = [](std::uint64_t day, std::int64_t food) {
+        return CommittedFoodPoint{day, Quantity(2), Quantity(food)};
+    };
+    EXPECT_THROW(measureFoodRecovery({}, 3), std::invalid_argument);
+    EXPECT_THROW(measureFoodRecovery({sample(2, 1), sample(4, 2)}, 3), std::invalid_argument);
+    EXPECT_THROW(measureFoodRecovery({sample(2, 3)}, 3), std::invalid_argument);
+    EXPECT_THROW(measureFoodRecovery({sample(2, 1)}, 0), std::invalid_argument);
+    const auto healthy = measureFoodRecovery({sample(2, 2), sample(3, 2)}, 3);
+    EXPECT_FALSE(healthy.first_shortfall);
+    EXPECT_EQ(healthy.longest_full_run, 2U);
+    EXPECT_EQ(healthy.longest_full_run_after_shortfall, 0U);
+    EXPECT_FALSE(healthy.first_full_right_censored());
+    const auto shortfall = measureFoodRecovery({sample(2, 1), sample(3, 0)}, 3);
+    EXPECT_TRUE(shortfall.first_full_right_censored());
+    EXPECT_FALSE(shortfall.first_relapse_right_censored());
+    const auto sustained = measureFoodRecovery({sample(2, 1), sample(3, 2), sample(4, 2), sample(5, 2)}, 3);
+    EXPECT_EQ(sustained.first_full_after_shortfall, 3U);
+    EXPECT_EQ(sustained.first_sustained_full, 5U);
+    EXPECT_TRUE(sustained.first_relapse_right_censored());
+    const auto relapsed = measureFoodRecovery({sample(2, 1), sample(3, 2), sample(4, 2), sample(5, 1)}, 3);
+    EXPECT_EQ(relapsed.first_relapse, 5U);
+    EXPECT_FALSE(relapsed.first_sustained_full);
+    EXPECT_FALSE(relapsed.first_relapse_right_censored());
+    const auto late_shortage = measureFoodRecovery({sample(2, 2), sample(3, 2), sample(4, 1), sample(5, 2)}, 3);
+    EXPECT_EQ(late_shortage.longest_full_run, 2U);
+    EXPECT_EQ(late_shortage.longest_full_run_after_shortfall, 1U);
 }
 
 TEST(EwiRecoveryTest, SeparatesShocksAndFollowsCommittedFoodAndCashAfterRelease) {
