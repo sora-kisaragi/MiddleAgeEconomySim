@@ -83,7 +83,7 @@ SimulationOptions parseSimulationOptions(const std::vector<std::string>& argumen
         throw std::invalid_argument("Journal recovery does not run days or open output files");
     }
     if (!options.run_directory.empty() && (!options.journal_path.empty() || !options.recovery_path.empty() ||
-                                            !options.timeline_path.empty() || !options.csv_path.empty())) {
+                                            !options.csv_path.empty())) {
         throw std::invalid_argument("Run directory manages its own journal and CSV files");
     }
     if (!options.report_output.empty() && options.report_directory.empty()) {
