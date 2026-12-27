@@ -39,7 +39,8 @@ enum class MerchantBudgetOffers { VisibleWholesale, MeetsTargetMargin };
 std::vector<MerchantProductPlan> planMerchantRestocking(ActorId merchant, std::uint64_t day,
     const std::vector<MerchantProductFacts>& products, const std::vector<ObservedQuote>& offers, Money cash,
     Money tomorrow_reserve, Money repayment_reserve, const MerchantPreferenceRanges& settings,
-    const Personality& personality, MerchantBudgetOffers budget_offers = MerchantBudgetOffers::VisibleWholesale);
+    const Personality& personality, MerchantBudgetOffers budget_offers = MerchantBudgetOffers::VisibleWholesale,
+    const std::map<ProductId, Quantity>& confirmed_targets = {});
 
 SetNextPriceAction planMerchantNextPrice(std::uint64_t today, const MerchantProductFacts& product,
     const MerchantPreferenceRanges& settings, const Personality& personality);
