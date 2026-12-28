@@ -228,6 +228,8 @@ struct BudgetRoutingCell {
     std::int64_t wheat_retail;
     bool observe;
     std::optional<std::int64_t> confirmed_wheat_target{};
+    std::int64_t spendable = 7;
+    std::optional<std::int64_t> confirmed_budget{};
 };
 
 void exerciseBudgetRouting(std::initializer_list<BudgetRoutingCell> cells) {
@@ -248,8 +250,9 @@ void exerciseBudgetRouting(std::initializer_list<BudgetRoutingCell> cells) {
             configured.quotes.emplace("wheat-wholesale", FixtureQuote{configured_actor("farm"), products.wheat,
                 TradeChannel::Wholesale, Money(7), {}});
         }
-        configured.opening_cash.at(configured.registry.accountFor(configured_shop).id) = Money(17);
-        configured.opening_cash.at(configured.registry.accountFor(configured_actor("government")).id) = Money(83);
+        const auto shop_cash = 10 + cell.spendable;
+        configured.opening_cash.at(configured.registry.accountFor(configured_shop).id) = Money(shop_cash);
+        configured.opening_cash.at(configured.registry.accountFor(configured_actor("government")).id) = Money(100 - shop_cash);
         ConfiguredVillage village(std::move(configured));
         const auto& fixture = village.fixture();
         const auto& registry = fixture.registry;
@@ -298,7 +301,7 @@ void exerciseBudgetRouting(std::initializer_list<BudgetRoutingCell> cells) {
         EXPECT_EQ(opening, common_opening);
         const auto& ledger = goods->ledger();
         EXPECT_EQ(goods->totalCash(), fixture.cash_total.value());
-        ASSERT_EQ(goods->cash(shop), 17);
+        ASSERT_EQ(goods->cash(shop), shop_cash);
         ASSERT_EQ(ledger.saleableQuantity(farm, wheat), Quantity(3));
         ASSERT_EQ(ledger.saleableQuantity(bakery, bread), Quantity(3));
         ASSERT_EQ(ledger.saleableQuantity(shop, wheat), Quantity(0));
@@ -321,6 +324,9 @@ void exerciseBudgetRouting(std::initializer_list<BudgetRoutingCell> cells) {
         // List bread first so the planner must order by shortage share rather than the fixture's input order.
         day.restock.merchants.at(shop) = {{facts(bread, 2, 8), facts(wheat, 1, cell.wheat_retail)},
                                          Money(10), Money(0)};
+        if (cell.confirmed_budget) {
+            day.restock.merchants.at(shop).confirmed_stock_budget = Money(*cell.confirmed_budget);
+        }
         if (cell.confirmed_wheat_target) {
             auto& plan = day.restock.merchants.at(shop);
             plan.confirmed_target = {{wheat, Quantity(*cell.confirmed_wheat_target)}, {bread, Quantity(2)}};
@@ -352,8 +358,9 @@ void exerciseBudgetRouting(std::initializer_list<BudgetRoutingCell> cells) {
         EXPECT_TRUE(goods->spendingHistory().empty());
 
         const auto& restocked = day.restock.results.at(shop);
-        EXPECT_LE(restocked.spending.value(), 7);
-        EXPECT_EQ(goods->cash(shop), 17 - restocked.spending.value());
+        const auto budget_ceiling = std::min(cell.spendable, cell.confirmed_budget.value_or(cell.spendable));
+        EXPECT_LE(restocked.spending.value(), budget_ceiling);
+        EXPECT_EQ(goods->cash(shop), shop_cash - restocked.spending.value());
         std::array<std::int64_t, 2> acquired{}, spent{};
         for (const auto& trade : goods->trades()) {
             EXPECT_EQ(trade.time.phase, 7U);
@@ -381,7 +388,10 @@ void exerciseBudgetRouting(std::initializer_list<BudgetRoutingCell> cells) {
             allocated += entry.units.value();
         }
         EXPECT_EQ(allocated, shop_owner_labor);
-        const bool wheat_can_use_the_budget = cell.publish_wheat && cell.wheat_retail == 8;
+        const auto wheat_target = cell.confirmed_wheat_target.value_or(1);
+        const auto wheat_units = cell.publish_wheat && cell.wheat_retail == 8
+            ? std::min(wheat_target, budget_ceiling / 7) : 0;
+        const auto bread_units = std::min<std::int64_t>(1, budget_ceiling / 7 - wheat_units);
         for (const auto i : {0U, 1U}) {
             const auto product = i == 0U ? wheat : bread;
             const auto supplier = i == 0U ? farm : bakery;
@@ -399,18 +409,12 @@ void exerciseBudgetRouting(std::initializer_list<BudgetRoutingCell> cells) {
             const auto secured = restocked.secured.find(product);
             EXPECT_EQ(secured == restocked.secured.end() ? 0 : secured->second.value(), acquired[i]);
             const auto intent = ledger.productIntent(shop, 1, product);
-            // With funding for one unit, the first eligible product in shortage order is funded.
-            const bool funded = i == (wheat_can_use_the_budget ? 0U : 1U);
-            if (!cell.confirmed_wheat_target) {
-                EXPECT_EQ(intent.has_value(), funded);
-                EXPECT_EQ(acquired[i], funded ? 1 : 0);
-                EXPECT_EQ(spent[i], funded ? 7 : 0);
-            } else if (i == 0U && *cell.confirmed_wheat_target == 0) {
-                EXPECT_FALSE(intent);
-                EXPECT_EQ(acquired[i], 0);
-            }
+            const auto units = i == 0U ? wheat_units : bread_units;
+            EXPECT_EQ(intent.has_value(), units != 0);
+            EXPECT_EQ(acquired[i], units);
+            EXPECT_EQ(spent[i], units * 7);
             if (intent) {
-                EXPECT_EQ(intent->initial_budget, Money(7));
+                EXPECT_EQ(intent->initial_budget, Money(units * 7));
                 EXPECT_EQ(intent->purchased_units.value(), acquired[i]);
                 EXPECT_EQ(intent->spent.value(), spent[i]);
             } else {
@@ -418,14 +422,15 @@ void exerciseBudgetRouting(std::initializer_list<BudgetRoutingCell> cells) {
             }
             if (cell.observe) {
                 const auto& limits = restocked.observed_limits.at(product);
-                const auto target = i == 0U ? cell.confirmed_wheat_target.value_or(1) : 2;
+                const auto target = i == 0U ? wheat_target : 2;
                 EXPECT_EQ(limits.margin_bps, 1000);
                 EXPECT_EQ(limits.target, Quantity(target));
-                EXPECT_EQ(limits.desired, Quantity(target == 0 ? 0 : 1));
-                EXPECT_EQ(limits.handling.value(), shop_opening_handling - (i == 0U ? 0 : acquired[0]));
-                if (!cell.confirmed_wheat_target) {
-                    EXPECT_EQ(limits.usable_budget, Money(funded ? 7 : 0));
-                }
+                EXPECT_EQ(limits.desired, Quantity(i == 0U ? wheat_target : 1));
+                // A zero shortage moves wheat behind bread in the existing shortage-rate order.
+                const auto earlier_fills = wheat_target == 0
+                    ? (i == 0U ? acquired[1] : 0) : (i == 0U ? 0 : acquired[0]);
+                EXPECT_EQ(limits.handling.value(), shop_opening_handling - earlier_fills);
+                EXPECT_EQ(limits.usable_budget, Money(units * 7));
                 std::cout << "BUDGET_ROUTE," << cell.name << ',' << (i == 0U ? "wheat" : "bread")
                           << ',' << wholesale.has_value() << ',' << retail->unit_price.value() << ','
                           << limits.handling.value() << ',' << limits.target.value() << ',' << limits.desired.value()
@@ -458,6 +463,12 @@ TEST(MerchantHandlingTest, ObservesBudgetRoutingBetweenTwoProductsInACommittedDa
 TEST(MerchantHandlingTest, ObservesBudgetRoutingWithAConfirmedZeroRestockTarget) {
     exerciseBudgetRouting({{"confirmed-zero", true, 8, true, 0}, {"confirmed-zero-no-wheat", false, 8, true, 0},
                            {"confirmed-one", true, 8, true, 1}, {"confirmed-zero-off", true, 8, false, 0}});
+}
+
+TEST(MerchantHandlingTest, FundsIncreasedRestockTargetWithoutExceedingConfirmedBudget) {
+    exerciseBudgetRouting({{"confirmed-two", true, 8, true, 2, 14},
+                           {"forecast-fallback", true, 8, true, {}, 14},
+                           {"confirmed-two-capped", true, 8, true, 2, 14, 7}});
 }
 
 } // namespace

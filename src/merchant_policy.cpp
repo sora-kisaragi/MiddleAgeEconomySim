@@ -69,7 +69,8 @@ void validateMerchantPreferenceRanges(const MerchantPreferenceRanges& ranges) {
 std::vector<MerchantProductPlan> planMerchantRestocking(ActorId merchant, std::uint64_t day,
     const std::vector<MerchantProductFacts>& products, const std::vector<ObservedQuote>& offers, Money cash,
     Money tomorrow_reserve, Money repayment_reserve, const MerchantPreferenceRanges& settings,
-    const Personality& personality, MerchantBudgetOffers budget_offers) {
+    const Personality& personality, MerchantBudgetOffers budget_offers,
+    const std::map<ProductId, Quantity>& confirmed_targets) {
     std::set<ProductId> seen;
     std::vector<MerchantProductPlan> result;
     const auto inventory_days = coefficient(settings.inventory_days, Trait::InventoryPreference, personality);
@@ -79,7 +80,9 @@ std::vector<MerchantProductPlan> planMerchantRestocking(ActorId merchant, std::u
             throw std::invalid_argument("duplicate merchant product or invalid retail price");
         }
         const auto demand = circulation::forecastDemand(day, item.history, item.initial_forecast);
-        const auto target = circulation::detail::stockTarget(demand, inventory_days);
+        const auto confirmed = confirmed_targets.find(item.product);
+        const auto target = confirmed == confirmed_targets.end()
+            ? circulation::detail::stockTarget(demand, inventory_days) : confirmed->second;
         const Quantity shortage(std::max<Count>(0, target.value() - item.stock.value()));
         result.push_back({item.product, demand, target, shortage, Money(0), item.price.today, margin});
     }

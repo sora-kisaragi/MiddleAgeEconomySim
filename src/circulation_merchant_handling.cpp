@@ -96,7 +96,7 @@ MerchantRestockResult RuntimeGoods::restockMerchant(const MerchantRestockCycle& 
     // Reserve budget only for offers the default restock policy can select.
     const auto plans = planMerchantRestocking(merchant, day_, products, offers, Money(cash(merchant)),
         input.tomorrow_reserve, input.repayment_reserve, cycle.preferences, *person.personality,
-        MerchantBudgetOffers::MeetsTargetMargin);
+        MerchantBudgetOffers::MeetsTargetMargin, input.confirmed_target);
     MerchantRestockResult result;
     std::map<ProductId, Quantity> today_sales;
     for (const auto& plan : plans) {
@@ -111,10 +111,6 @@ MerchantRestockResult RuntimeGoods::restockMerchant(const MerchantRestockCycle& 
         const auto capacity = service_.merchantHandling(merchant, day_)->remaining.value();
         const auto spare = std::max<std::int64_t>(0, capacity - result.capacity_reserved_for_sales.value());
         const auto stock = holdings.at(plan.product);
-        if (const auto frozen = input.confirmed_target.find(plan.product); frozen != input.confirmed_target.end()) {
-            plan.target = frozen->second;
-            plan.shortage = Quantity(std::max<std::int64_t>(0, plan.target.value() - stock.value()));
-        }
         if (input.confirmed_stock_budget) {
             const auto left = std::max<std::int64_t>(0, input.confirmed_stock_budget->value() - result.spending.value());
             plan.restock_budget = Money(std::min(left, plan.restock_budget.value()));
