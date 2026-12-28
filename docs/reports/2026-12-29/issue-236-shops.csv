@@ -1,0 +1,10 @@
+scenario,day,merchant,product,retail_products,prior_target,prior_budget,opening_stock,stage7_choices,wholesale_trades,wholesale_units,wholesale_cash,closing_stock,next_target,next_budget
+village-fixture,1,6,1,1,,,0,2,1,4,20,0,4,20
+village-fixture,2,6,1,1,4,20,0,2,1,4,20,0,4,20
+village-fixture,3,6,1,1,4,20,0,2,1,4,20,0,4,20
+village-standard,1,109,1,1,,,0,2,1,50,450,0,50,450
+village-standard,1,110,1,1,,,0,3,2,50,450,0,50,450
+village-standard,2,109,1,1,50,450,0,3,2,50,450,0,50,450
+village-standard,2,110,1,1,50,450,0,2,1,50,450,0,50,450
+village-standard,3,109,1,1,50,450,0,2,1,50,450,0,50,450
+village-standard,3,110,1,1,50,450,0,3,2,50,450,0,50,450
