@@ -1,0 +1,18 @@
+# 先行研究の追加・反例（2026-12-23 JST）
+
+#184 / #192。12/05–22の18文献台帳を取得して DOI・題名・作品名を照合。独立エージェントなし、分野別探索。今回は既出のGrimm et al. (2005, DOI 10.1126/science.1116681)、Bekar (2019)、Schneider (2014) を重複加算しない。新規候補は査読誌5件、研究書章1件、既出ゲームの追加公式記事1件。確認できた節と書誌掲載頁を区別し、全文精読・PDF紙面・原データ再現は未実施。
+
+|領域・書誌|確認箇所・条件・結果|適用と限界|
+|---|---|---|
+|生存・農業：Lars Nyström (2019), Scattered Land, Scattered Risks? Harvest Variations on Open Fields and Enclosed Land in Southern Sweden C. 1750–1850, Research in Economic History 35, 165–202. [DOI](https://doi.org/10.1108/S0363-326820190000035008), [発行元](https://www.emerald.com/books/edited-volume/13185/chapter-abstract/83661961/Scattered-Land-Scattered-Risks-Harvest-Variations)|抄録。1715–1860の南スウェーデン約1700農場の十分の一税史料。分散耕地は局地的凶作には防御となるが広域的凶作への効果は限定的。効果量・該当本文頁未確認。研究書章で査読誌論文数に算入しない。|農家数を増やすだけでは共通ショックを分散できない。H1で個別/共通の収穫ショックを分離。B0の四農家は日次計画のモデルで、地理的な収穫相関は未表現。|
+|農業：Alexandra Sapoznik (2013), The productivity of peasant agriculture: Oakington, Cambridgeshire, 1360–99, Economic History Review 66(2), 518–544. [DOI](https://doi.org/10.1111/j.1468-0289.2011.00654.x)|学会・発行元抄録。十分の一税・荘園裁判記録から農民と領主直営地の土地利用を比較。農民の土地面積当たり生産がより高かったと報告、飼料・自家消費・販売等の制約が関連。数値・該当本文頁未確認。|所有形態・現物消費・土地利用の違いを無視した単一生産性は歴史的に支持されない可能性。地域の特定事例で現行の固定日次係数への直接移植は不可。|
+|貨幣・所得：Antonio Avalos (2016), Household Consumption Response to Food Price Shocks and the Vulnerability of the Poor in Mexico, Journal of International Development 28(8), 1294–1312. [DOI](https://doi.org/10.1002/jid.3127)|発行元抄録（online 2015）。2006–08/2010–12の世界食料価格ショックとメキシコ家計データ。食料/非食料間の代替を含め、都市・農村貧困家計の多くは食料の純購入者で価格高騰に脆弱。弾力性・効果量・該当本文頁未確認。|農村家計をすべて食料純販売者扱いしない。EWI2に現金残高だけでなく必要支出、純所得、現物所得、購入/販売者区分を検討。現代開放経済の因果・数値を中世閉鎖村に外挿しない。|
+|市場・価格：Douglas D. Davis, Charles A. Holt (1996), Consumer Search Costs and Market Performance, Economic Inquiry 34(1), 133–151. [DOI](https://doi.org/10.1111/j.1465-7295.1996.tb01368.x)|発行元抄録。posted-offer市場で買手の探索費用を操作。探索費用による独占価格への収束は一貫して観測されなかったが価格上昇傾向を報告。人数、費用水準、効果量・該当本文頁未確認。|価格/IDだけでなく探索費用・情報制約を独立因子にする。単に候補数を増やせば競争が完全になるという仮定を置かない。実験室の人間の判断をNPCの実装済み挙動と混同しない。|
+|ABM・農業：Christian Troost, Thomas Berger (2015), Dealing with Uncertainty in Agent-Based Simulation: Farm-Level Modeling of Adaptation to Climate Change in Southwest Germany, American Journal of Agricultural Economics 97(3), 833–854. [DOI](https://doi.org/10.1093/ajae/aau076)|公開HTML、校正および Documenting Uncertainty 節。3観測年×3作柄系列×土地利用・農場類型の2指標で頑健な場合のみパラメータを固定/絞込。校正2367run後も16パラメータ未確定、将来条件では19。2007年の独立年100runで土地利用ESAE 0.73–0.84、農場類型0.62–0.71。小麦等の過大推定・サイレージ用トウモロコシ等の過小推定も記載。該当紙面頁は未照合。|B0/Z10の単一生活指標で校正終了としない。制度・環境の不確かさを保持し、予備探索・独立評価・感度分析を分離。現代ドイツの農業政策・技術と中世村の条件は異なる。|
+|ABM：Jennifer Badham, Chipp Jansen, Nigel Shardlow, Thomas French (2017), Calibrating with Multiple Criteria: A Demonstration of Dominance, JASSS 20(2), article 11. [DOI](https://doi.org/10.18564/jasss.3212), [本文](https://www.jasss.org/20/2/11.html)|HTML Methods/Results/Table 3/Figure 4/Discussion/Conclusion。TELL ME感染症ABM、813条件各10回、非支配15条件各50回で再比較。MSE等が近くても観測された行動ピークが感染ピークより先に生じるパターンを規則上再現できず、政策評価に十分な校正ができなかった。論文番号形式、頁なし。|構造上の限界はパラメータ探索で修復できない反例。B0の食料量・所得分布・危機発生時期・回復・処理順依存を複数指標にする。ただしPareto順位を既存正式ゲートの代わりにしない。感染症モデルであり経済係数の根拠ではない。|
+
+## ゲーム経済（既出Bannerlord追補）
+TaleWorlds, [Beta Patch Notes v1.3.0](https://www.taleworlds.com/en/News/581), 2025-09-15（配信日については[SteamDBミラー](https://steamdb.info/patchnotes/19986897/)で補足）。公式検索表示 Economy and Trade 節では、穀物不足時に魚へ予算の90%を振り替える代替、反乱都市の工房が生産を停止しても費用が継続する変更、同じ都市で競合する工房を開く頻度をAI選択で抑える改良を確認。公式ページ直接openは失敗したため検索取得範囲のみ。90%はゲーム設計値であり中世の代替弾力性の実測ではない。収益と稼働停止、代替食料と在庫、参入の競合を分離する設計参考。実プレイ・コード・失敗率は未検証、都市集約で個人NPC家計と異なる。新規作品数へ加えない。
+
+## 統合
+今回のT10/Z10へのEWI移送は、価格で正規化しても旧B0で完全識別した警報がT10では3人全員を見逃す反例になった。これは上記の複数指標/モデル不確実性の研究を直接検証したものではないが、同一原本での校正・探索結果だけで一般化を主張しないという方法論と整合。既存文献を優先して精読・定量化し、候補件数を受入済み件数にしない。モデル/設定/正式基準・正式実行変更なし。
